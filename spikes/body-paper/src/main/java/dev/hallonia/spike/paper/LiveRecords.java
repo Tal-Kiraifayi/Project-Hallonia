@@ -2,6 +2,7 @@ package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.BoundedLog;
 import dev.hallonia.spike.core.CompanionRecord;
+import dev.hallonia.spike.core.KnownError;
 import dev.hallonia.spike.core.LookThreads;
 import dev.hallonia.spike.core.MemberMaker;
 import dev.hallonia.spike.core.OwnerSeat;
@@ -167,6 +168,6 @@ final class LiveRecords implements OwnerRecords {
 
     private void say(String line) {
         seams.lines().accept(line);
-        plugin.getLogger().warning("HALLONIA|record|live|" + line);
+        plugin.getLogger().warning(KnownError.withPrefix("HALLONIA|record|live|", line));
     }
 }

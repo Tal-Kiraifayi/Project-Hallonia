@@ -707,6 +707,14 @@ with the count not reset.
 | `loop_call_limit_counts_anew_after_a_stop_and_after_two_minutes_with_no_call` | A stop one call short of the limit, and the next attach has all 50 again. After its end, 120 seconds with no call on a clock the check moves, and the next wait call attaches the AI with all 50 again |
 | `loop_call_limit_the_order_for_the_event_in_hand_is_still_served` | Call 50 of 50 delivers the owner's request. The order for it, `follow`, is done and the companion follows; the same order again answers `session_ended`, and the owner hears the gone line once. Planted fault: `Loop.isForTheEventInHand` answering false |
 
+Two checks more, what the AI app is told of a companion that does not come (loop contract, section 1): 845 in all, 841
+expected to pass, the same 4 known gaps. Hypothesis: no server has run them.
+
+| Check | What it shows |
+|---|---|
+| `loop_a_join_that_throws_is_told_to_the_ai_with_its_code` | The welcome line throws, so the join is undone: one line `HALLONIA\|error\|unknown\|joining\|...` in the plugin's log, the owner hears "Ranger could not join you because of a problem on the server. Leave and join again to try once more.", and `get_status`, `give_order` and `wait_for_event` carry `error` with that code. After the owner leaves, and after a sound join, none does |
+| `loop_a_refused_body_is_told_to_the_ai_with_its_code` | A listener cancels the body's spawn: one line `HALLONIA\|error\|body-refused\|...`, `get_status` has the snapshot and that code, `follow` is `refused_not_arrived` with it. Once the listener lets it, the body comes and no error is told |
+
 | Check | What it shows |
 |---|---|
 | `follow_opens_a_door_its_owner_may_use` | One question, both halves of an oak door opened together, the owner reached, the door shut behind and still shut 30 ticks later, nothing told |

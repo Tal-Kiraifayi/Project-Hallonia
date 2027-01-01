@@ -1,6 +1,7 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.CompanionEvents;
+import dev.hallonia.spike.core.KnownError;
 import dev.hallonia.spike.core.Presence;
 import dev.hallonia.spike.core.Triage;
 import dev.hallonia.spike.core.WaitingCompanions;
@@ -114,6 +115,19 @@ final class PaperLoopGame implements LoopGame, LoopCompanions {
     @Override
     public void cameBack(UUID ownerId) {
         loop.companionCameBack(ownerId.toString());
+    }
+
+    /** Told of an owner whose companion the calls could act on, as {@link #candidates} says; of another, nothing. */
+    @Override
+    public void didNotCome(UUID ownerId, String ownerName, KnownError why) {
+        if (settings.drives(ownerName)) {
+            loop.didNotCome(ownerId.toString(), why);
+        }
+    }
+
+    @Override
+    public void leftWithNobody(UUID ownerId) {
+        loop.leftWithNobody(ownerId.toString());
     }
 
     @Override
@@ -244,6 +258,11 @@ final class PaperLoopGame implements LoopGame, LoopCompanions {
         }
         return Optional.ofNullable(companions.get(companionKey))
                 .map(known -> CompanionSnapshot.of(known.companion(), known.owner()));
+    }
+
+    @Override
+    public Optional<KnownError> errorOf(String companionKey) {
+        return Optional.ofNullable(companions.get(companionKey)).flatMap(known -> known.companion().error());
     }
 
     /**

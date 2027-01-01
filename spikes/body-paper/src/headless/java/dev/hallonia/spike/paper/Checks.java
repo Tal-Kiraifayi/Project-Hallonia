@@ -143,6 +143,8 @@ final class Checks {
         checks.addAll(FightPushChecks.all());
         // The same: how many tool calls an AI's loop may make (loop contract, N16).
         checks.addAll(AiCallLimitChecks.all());
+        // The same: what the AI app is told of a companion that does not come.
+        checks.addAll(AiKnownErrorChecks.all());
         return checks;
     }
 

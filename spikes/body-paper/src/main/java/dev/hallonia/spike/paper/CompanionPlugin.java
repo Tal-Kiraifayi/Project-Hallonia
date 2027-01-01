@@ -4,6 +4,7 @@ import dev.hallonia.spike.core.EarlierBuild;
 import dev.hallonia.spike.core.EarlierDataFolder;
 import dev.hallonia.spike.core.BedMarks;
 import dev.hallonia.spike.core.HeldBodies;
+import dev.hallonia.spike.core.KnownError;
 import dev.hallonia.spike.core.StartMode;
 import dev.hallonia.spike.core.TickParts;
 import dev.hallonia.spike.core.loop.LoopSettings;
@@ -73,13 +74,14 @@ public class CompanionPlugin extends JavaPlugin {
                 EarlierBuild.pluginsFolderOf(getDataFolder().toPath()));
         if (refused.isPresent()) {
             getLogger().severe(refused.get());
+            getLogger().severe(KnownError.EARLIER_BUILD.line());
             Bukkit.getPluginManager().disablePlugin(this);
             return;
         }
         // Only now: what an earlier test build saved in its folder is moved to this plugin's, and its plugin is not there.
         EarlierDataFolder.moveTo(getDataFolder().toPath(), DemoMode.RIGHTS_RECORD, getLogger()::info);
         String asked = System.getProperty(MODE_PROPERTY);
-        StartMode.of(asked).ifPresentOrElse(this::startCompanions, () -> startInAnotherMode(asked));
+        StartMode.of(asked).ifPresentOrElse(this::startOrSayWhyNot, () -> startInAnotherMode(asked));
     }
 
     /** The plugin's version ends in the commit it was built from. The checks' plugin says more. */
@@ -91,6 +93,7 @@ public class CompanionPlugin extends JavaPlugin {
     void startInAnotherMode(String asked) {
         getLogger().severe("HALLONIA|not started: -D" + MODE_PROPERTY + " was \"" + asked + "\". Leave it out for the"
                 + " normal start; " + otherModes() + ". Nothing in any world was touched.");
+        getLogger().severe(KnownError.START_MODE.line());
         Bukkit.getPluginManager().disablePlugin(this);
     }
 
@@ -103,6 +106,16 @@ public class CompanionPlugin extends JavaPlugin {
     private void takeBackRightsIn(Path folder) {
         if (EarlierDataFolder.mayBeReplayed(folder, DemoMode.RIGHTS_RECORD, getLogger()::info)) {
             DemoMode.takeBackRightsLeftFromAStop(this, folder);
+        }
+    }
+
+    /** What a start that throws is told as; the server then logs its stack trace, and stops the plugin. */
+    private void startOrSayWhyNot(StartMode mode) {
+        try {
+            startCompanions(mode);
+        } catch (RuntimeException threw) {
+            getLogger().severe(KnownError.unknownLine("starting the plugin", threw));
+            throw threw;
         }
     }
 

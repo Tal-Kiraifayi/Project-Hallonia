@@ -10,6 +10,7 @@ import dev.hallonia.spike.core.JoinLines;
 import dev.hallonia.spike.core.JoinRule;
 import dev.hallonia.spike.core.KeptIds;
 import dev.hallonia.spike.core.KeptIdsFile;
+import dev.hallonia.spike.core.KnownError;
 import dev.hallonia.spike.core.MemberMaker;
 import dev.hallonia.spike.core.OpenedDoors;
 import dev.hallonia.spike.core.OwnerSeat;
@@ -331,6 +332,16 @@ final class DemoMode implements Listener, CompanionRoster {
             public void cameBack(UUID ownerId) {
                 loop.cameBack(ownerId);
             }
+
+            @Override
+            public void didNotCome(UUID ownerId, PlayerOwner owner, KnownError why) {
+                loop.didNotCome(ownerId, owner.player().getName(), why);
+            }
+
+            @Override
+            public void leftWithNobody(UUID ownerId) {
+                loop.leftWithNobody(ownerId);
+            }
         };
     }
 
@@ -381,6 +392,16 @@ final class DemoMode implements Listener, CompanionRoster {
             @Override
             public void cameBack(UUID ownerId) {
                 inner.cameBack(ownerId);
+            }
+
+            @Override
+            public void didNotCome(UUID ownerId, PlayerOwner owner, KnownError why) {
+                inner.didNotCome(ownerId, owner, why);
+            }
+
+            @Override
+            public void leftWithNobody(UUID ownerId) {
+                inner.leftWithNobody(ownerId);
             }
         };
     }

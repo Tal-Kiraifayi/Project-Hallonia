@@ -33,6 +33,8 @@ The plugin must be in the server folder: the task normalStartCheck puts it there
 WORLD = "demo-normal-start"
 MODE_OFF = "-Dhallonia.spike.mode=off"
 NOT_STARTED = "HALLONIA|not started"
+# The known error beside it (core KnownError.START_MODE).
+START_MODE_ERROR = "HALLONIA|error|start-mode|"
 NORMAL_START = "HALLONIA|normal start"
 # LoopLines.off and LoopLines.listening; the first begins the line that says how to switch the port on.
 LOOP_IS_OFF = "HALLONIA|ai-loop|off|"
@@ -65,6 +67,7 @@ class Shown:
     loop_listening_said: bool = False
     port_answers: bool | None = False
     entry_files: tuple = ()
+    start_mode_error: bool = False
 
 
 def command(java, jar, *flags):
@@ -87,6 +90,8 @@ def problems(off, normal):
             found.append(f"the operator list changed {name}")
     if not off.not_started:
         found.append("the plugin was not off in the first start, so there is nothing to compare with")
+    elif not off.start_mode_error:
+        found.append("the log has no line of the known error start-mode with the plugin off")
     if off.difficulty == PEACEFUL:
         found.append("the difficulty is peaceful without the plugin, so this proves nothing: give the check server"
                      " another one")
@@ -162,6 +167,7 @@ def observe(start, server, output, limits, stays_up, port):
         return any(LOOP_IS_OFF in line and HOW_TO_SWITCH_ON in line for line in running.lines)
 
     return Shown(up=up, stayed_up=stayed_up, ended_by_stop=ended_by_stop, not_started=said(NOT_STARTED),
+                 start_mode_error=said(START_MODE_ERROR),
                  normal_start=said(NORMAL_START), ready=said(start_check.DEMO_IS_READY),
                  failed=said(start_check.ENABLING_FAILED), difficulty=difficulty, operators=len(after),
                  operators_changed=after != before, loop_off_said=said_how_to_switch_on(),

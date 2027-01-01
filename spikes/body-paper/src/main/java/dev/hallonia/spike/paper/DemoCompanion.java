@@ -17,6 +17,7 @@ import dev.hallonia.spike.core.Hunger;
 import dev.hallonia.spike.core.HungerRules;
 import dev.hallonia.spike.core.ItemMoves;
 import dev.hallonia.spike.core.JoinRule;
+import dev.hallonia.spike.core.KnownError;
 import dev.hallonia.spike.core.NoWayNotice;
 import dev.hallonia.spike.core.OpenedDoors;
 import dev.hallonia.spike.core.Posture;
@@ -650,6 +651,11 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
     @Override
     public void tellOwner(String line) {
         owner.tell(line);
+    }
+
+    /** The known error that keeps its body out of the world now, if one does. */
+    Optional<KnownError> error() {
+        return presence.error();
     }
 
     @Override
