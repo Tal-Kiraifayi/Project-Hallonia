@@ -45,7 +45,7 @@ final class DropAtACornerChecks {
         /** Where the drop is put. */
         abstract Location dropAt(Arena arena);
 
-        /** True if the scene is the one the case names, from where the body was put and how high it then rested. */
+        /** True if the scene is the one the case names, from where the body really stood once it rested, and how high. */
         abstract boolean sceneHappened(Location bodyPlaced, double restedHigherBy);
 
         /** Takes the blocks of the case down again. */
@@ -66,7 +66,8 @@ final class DropAtACornerChecks {
         void watch(Arena arena, int tick, List<String> fresh) {
             broken |= !breakTicks(fresh, "oak_log").isEmpty();
             if (staged && Double.isNaN(bodyHigherBy) && tick > stagedAt && body().isOnGround()) {
-                bodyHigherBy = body().getLocation().getY() - dropPlacedAt.getY();
+                bodyPlacedAt = body().getLocation();
+                bodyHigherBy = bodyPlacedAt.getY() - dropPlacedAt.getY();
             }
             if (!broken || staged) {
                 return;
@@ -81,7 +82,6 @@ final class DropAtACornerChecks {
                         && FollowSteering.horizontalDistance(drop.getLocation(), dropAt) <= OFF_BY_AT_MOST
                         && FollowSteering.horizontalDistance(body().getLocation(), bodyAt) <= OFF_BY_AT_MOST;
                 drop.setVelocity(new Vector());
-                bodyPlacedAt = bodyAt;
                 dropPlacedAt = dropAt;
                 stagedAt = tick;
                 staged = true;
@@ -98,7 +98,7 @@ final class DropAtACornerChecks {
                     putInPlace, bodyHigherBy, standing, pickedUp("oak_log"), inPack(Material.OAK_LOG),
                     lyingInArena(arena, Material.OAK_LOG), timesSaid("left "), timesSaid("gave up on a drop"),
                     walksRound(), log());
-            boolean happened = putInPlace && sceneHappened(bodyPlacedAt, bodyHigherBy);
+            boolean happened = putInPlace && bodyPlacedAt != null && sceneHappened(bodyPlacedAt, bodyHigherBy);
             if (!happened) {
                 return verdict(false, "the scene did not happen; " + detail);
             }
