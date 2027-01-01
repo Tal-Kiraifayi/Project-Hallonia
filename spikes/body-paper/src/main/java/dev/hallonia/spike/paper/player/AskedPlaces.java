@@ -198,7 +198,7 @@ public record AskedPlaces(Player owner) implements ProtectedPlaces {
     }
 
     private boolean canBeAskedIn(World where) {
-        return owner.isOnline() && owner.getWorld().equals(where);
+        return owner.isOnline() && !owner.isDead() && owner.getWorld().equals(where);
     }
 
     private boolean noPluginObjectsToPlacing(Block placed, BlockState before, ItemStack seed) {

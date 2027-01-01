@@ -638,6 +638,9 @@ companion and its owner; a stand-in for a protection plugin hears each question 
 right click with an empty hand on the door's lower half. Every check ends by what it sees of the door, not at a set
 tick, and listeners and doors are taken away however it ends. The unit tests are `DoorsOnTheWayTest`,
 `OpenedDoorsTest`, `OwnerPassagesTest`, `WayRoundDoorsTest` (in `core`) and `NoWayNoticeTest`.
+One check more, `follow_leaves_a_door_shut_while_its_owner_is_dead`: 821 in all, 817 expected to pass, the same 4 known gaps
+(Hypothesis: written, not run on a server). Planted fault: `AskedPlaces.canBeAskedIn`, take out `&& !owner.isDead()`; the
+check must then fail, as the companion asks a dead player and the door opens.
 
 | Check | What it shows |
 |---|---|
@@ -648,6 +651,7 @@ tick, and listeners and doors are taken away however it ends. The unit tests are
 | `follow_waits_at_a_door_while_its_owner_holds_a_tool` | A golden shovel, then a sign in the off hand: it stands at the door, asks nothing and says nothing; with a stick and a wooden axe in the hands instead it asks once and goes through |
 | `follow_goes_through_a_door_a_plugin_opened_itself` | The plugin cancels the click and opens the door: gone through, and shut behind |
 | `follow_leaves_a_door_shut_while_its_owner_is_away` | The player asked for is in another world, then back as a spectator: no question, the door shut, nothing told; in survival again, it asks once and goes through |
+| `follow_leaves_a_door_shut_while_its_owner_is_dead` | The player asked for is dead where the companion stands at the shut door: no question, the door shut, nothing told; alive again, it asks once and goes through. Hypothesis until a server ran it |
 | `follow_asks_again_at_a_refused_door_after_come` | Refused with the owner 45 blocks off, who reads the door's line and not "cannot keep up"; then allowed and brought by "come": the second question comes long before the five minutes are over |
 | `follow_opens_one_leaf_of_a_double_door` | The other leaf never moves |
 | `door_its_owner_left_open_is_shut_behind_the_companion` | The owner opens it with a click, goes through and leaves it: no question from the companion, and shut once the companion is through |
