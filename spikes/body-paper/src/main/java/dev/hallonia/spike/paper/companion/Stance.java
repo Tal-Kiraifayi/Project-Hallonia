@@ -1,14 +1,14 @@
 package dev.hallonia.spike.paper.companion;
 
+import dev.hallonia.spike.paper.owner.Locations;
 import dev.hallonia.spike.paper.owner.Owner;
-import dev.hallonia.spike.paper.work.WorkArea;
 import dev.hallonia.spike.paper.world.FollowSteering;
 import org.bukkit.Location;
 import org.bukkit.entity.Mannequin;
 
 /**
  * The companion's standing order, which is the core's, with what only the Paper side asks of it: being put beside its
- * owner, and the leash a fight keeps to. It keeps no body: each call is given the body or its steering.
+ * owner, and the leash asked of the game's own body. It keeps no body: each call is given the body or its steering.
  */
 public final class Stance extends dev.hallonia.spike.core.Stance {
     private final Owner owner;
@@ -25,11 +25,9 @@ public final class Stance extends dev.hallonia.spike.core.Stance {
         return place != null && steering.putAt(place);
     }
 
-    /** A fight never pulls the companion further from its owner than this; past it, following wins. */
+    /** As the core has it, for the game's own body. */
     public boolean ownerWithinLeash(Mannequin body) {
-        Location at = owner.location();
-        return at.getWorld() == body.getWorld()
-                && FollowSteering.horizontalDistance(body.getLocation(), at) <= WorkArea.LEASH;
+        return ownerWithinLeash(Locations.position(body.getLocation()));
     }
 
     /**

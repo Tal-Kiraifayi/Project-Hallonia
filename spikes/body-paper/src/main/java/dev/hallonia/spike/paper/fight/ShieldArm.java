@@ -10,9 +10,11 @@ import org.bukkit.inventory.EquipmentSlot;
  * players: wearing the shield down, and the cooldown after an axe knocks it aside.
  *
  * @platform.paper shield-raise: startUsingItem(EquipmentSlot.OFF_HAND) and clearActiveItem. Tested.
- * @platform.neoforge shield-raise: The game's startUsingItem(InteractionHand.OFF_HAND) and stopUsingItem. Untested.
+ * @platform.neoforge shield-raise: The game's startUsingItem(InteractionHand.OFF_HAND) and stopUsingItem, in the mod's
+ *     ShieldArm. Tested headless on the mod (GitHub run 53082608062).
  * @platform.both shield-wear: The game wears a shield down, and lets an axe knock it aside, for players only.
- *     A companion's shield does neither unless Hallonia adds it. Read from code.
+ *     A companion's shield does neither unless Hallonia adds it: only Player#blockUsingItem calls
+ *     BlocksAttacks#disable. Read from code.
  */
 public final class ShieldArm {
     private ShieldArm() {

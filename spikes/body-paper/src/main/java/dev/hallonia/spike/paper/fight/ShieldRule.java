@@ -34,7 +34,7 @@ import org.bukkit.event.entity.EntityDamageEvent;
  * @platform.paper shield-block: Needed. Paper's damage event keeps a shield block only for players, so this
  *     listener applies the block from the shield's own data. Tested. Remove when shield_alone_blocks passes.
  * @platform.neoforge shield-block: Not needed. The game's own blocking runs for any living entity.
- *     Read from code, untested.
+ *     Tested on the mod by shield_alone_blocks (GitHub run 53082608062).
  */
 public final class ShieldRule implements Listener {
     private final BiConsumer<Mannequin, Double> onBlocked;

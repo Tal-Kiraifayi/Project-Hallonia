@@ -182,11 +182,7 @@ record LevelDoors(Supplier<MinecraftServer> server, Supplier<Optional<ServerPlay
     @Override
     public List<Position> playersNear(Place place) {
         return Levels.named(server.get(), place.world()).map(level -> level.players().stream()
-                .filter(player -> !player.isSpectator()).map(LevelDoors::positionOf).toList()).orElse(List.of());
-    }
-
-    static Position positionOf(ServerPlayer player) {
-        return new Position(Levels.nameOf(player.level()), player.getX(), player.getY(), player.getZ());
+                .filter(player -> !player.isSpectator()).map(Levels::positionOf).toList()).orElse(List.of());
     }
 
     @Override
