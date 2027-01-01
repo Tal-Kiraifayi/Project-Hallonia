@@ -3,7 +3,6 @@ package dev.hallonia.spike;
 import dev.hallonia.spike.core.CompanionSession;
 import dev.hallonia.spike.core.EachTried;
 import dev.hallonia.spike.core.SessionLog;
-import dev.hallonia.spike.core.Owner;
 import dev.hallonia.spike.core.SessionCompanion;
 import java.util.List;
 import java.util.UUID;
@@ -61,14 +60,13 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
  *     to.
  * @platform.neoforge join-settings: Not built: no settings file is read; the kept-place minutes are the core's default,
  *     30 (CompanionSettings.DEFAULTS), the expiry of the place the core's session keeps.
- * @platform.neoforge death-return: Not built: the core's session, which the mod's play start uses, gives each
- *     companion a death return that is never under way (NoDeathReturn), so a dead companion stays gone until their
- *     owner leaves and joins again. The dead body stays referenced and its id held until the owner leaves, a throw
- *     takes the companion out, or the server stops. A leave while they are dead keeps no place (a dead companion
- *     stood nowhere, BodyPresence), so the next join is beside the owner, as on Paper; unit tested in the core, not
- *     staged on the mod.
+ * @platform.neoforge death-return: The session's own tick runs the return (the core's Respawn, asking LevelReturn);
+ *     no event is listened to for a death. A leave, a throw that takes the companion out and the server's stop end it
+ *     with the companion. A leave while they are dead keeps no place (a dead companion stood nowhere, BodyPresence), so
+ *     the next join is beside the owner, as on Paper. Not run yet: Hypothesis
+ *     (session_owner_leaves_in_its_return_and_joins_again).
  */
-record DemoEvents(CompanionSession<Owner, SessionCompanion<MannequinBody>> session, CompanionDoors doors,
+record DemoEvents(CompanionSession<ModOwner, SessionCompanion<MannequinBody>> session, CompanionDoors doors,
         SessionLog log) {
     void onLogin(PlayerEvent.PlayerLoggedInEvent event) {
         ServerPlayer player = (ServerPlayer) event.getEntity();

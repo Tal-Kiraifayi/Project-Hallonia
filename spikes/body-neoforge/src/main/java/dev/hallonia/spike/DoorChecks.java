@@ -6,7 +6,6 @@ import com.mojang.authlib.GameProfile;
 import dev.hallonia.spike.core.CompanionSession;
 import dev.hallonia.spike.core.HeldBodies;
 import dev.hallonia.spike.core.OpenedDoors;
-import dev.hallonia.spike.core.Owner;
 import dev.hallonia.spike.core.SessionCompanion;
 import java.util.ArrayList;
 import java.util.List;
@@ -153,7 +152,7 @@ final class DoorChecks {
         }
 
         @Override
-        final CompanionSession<Owner, SessionCompanion<MannequinBody>> session(MinecraftServer server) {
+        final CompanionSession<ModOwner, SessionCompanion<MannequinBody>> session(MinecraftServer server) {
             return session(server, new LevelGround(server), doors);
         }
 

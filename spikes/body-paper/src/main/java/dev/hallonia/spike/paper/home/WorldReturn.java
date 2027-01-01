@@ -61,8 +61,8 @@ public final class WorldReturn implements ReturnWorld {
 
     /**
      * @platform.paper owner-dimension: World#getEnvironment, NETHER or THE_END for the Nether and the End; a custom
-     *     dimension is not "away" by itself. Tested headless in the normal world only.
-     * @platform.neoforge owner-dimension: ServerLevel#dimension() compared with Level.NETHER and Level.END. Not built.
+     *     dimension is not "away" by itself. Tested headless in the normal world only. The mod's note is in its
+     *     LevelReturn.
      */
     @Override
     public boolean isOwnerInNetherOrEnd() {
@@ -83,8 +83,7 @@ public final class WorldReturn implements ReturnWorld {
 
     /**
      * @platform.paper world-spawn: Bukkit.getWorlds().getFirst().getSpawnLocation(), the world a player without a
-     *     respawn point comes back in. Tested headless.
-     * @platform.neoforge world-spawn: MinecraftServer.overworld().getSharedSpawnPos(). Not built.
+     *     respawn point comes back in. Tested headless. The mod's note is in its LevelReturn.
      */
     @Override
     public Optional<Standing> worldSpawn() {

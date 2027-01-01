@@ -70,11 +70,6 @@ import org.slf4j.Logger;
  * @platform.neoforge ai-loop-orders: Not built: the AI loop runs on Paper only in Epic 0 (decision 6). The mod has no
  *     /companion command and no order entry point; once it has both, the AI's order would reach the one entry point the
  *     typed order reaches, on the server thread the server's executor hands work to.
- *
- * <p>The companion's return on Paper holds a home whose world is not loaded as lack of ground. Its note for this side:
- *
- * @platform.neoforge home-world-loaded: Not built. A home would carry its dimension's key, and
- *     MinecraftServer.getLevel(key) is null while that level is not loaded.
  */
 @Mod(value = SpikeMod.MOD_ID, dist = Dist.DEDICATED_SERVER)
 public final class SpikeMod {
@@ -114,7 +109,7 @@ public final class SpikeMod {
         CompanionDoors doors = RunningServer.doors(LOGGER::info);
         DemoEvents events = new DemoEvents(new CompanionSession<>(words,
                 SessionCompanion.maker(words, name -> RunningServer.makerFor(name, HELD_BODIES), RunningServer.ground(),
-                        RunningServer.turns(), IronKit::putOn, LOGGER::info),
+                        RunningServer.turns(), IronKit::putOn, RunningServer::returnFor, LOGGER::info),
                 new JoinRule(CompanionSettings.DEFAULTS, InstantSource.system()), doors, LOGGER::info,
                 CompanionSettings.DEFAULTS.secondLoginWait(), InstantSource.system()), doors, LOGGER::info);
         NeoForge.EVENT_BUS.addListener(events::onLogin);

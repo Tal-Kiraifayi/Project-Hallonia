@@ -5,7 +5,6 @@ import static dev.hallonia.spike.CheckAnswers.fmt;
 import dev.hallonia.spike.core.CompanionSession;
 import dev.hallonia.spike.core.HeldBodies;
 import dev.hallonia.spike.core.HorizontalDistance;
-import dev.hallonia.spike.core.Owner;
 import dev.hallonia.spike.core.Position;
 import dev.hallonia.spike.core.SessionCompanion;
 import java.util.ArrayList;
@@ -175,7 +174,7 @@ final class FollowWaterAndIceChecks {
         private static final int ICE_TO_DX = 8;
         private static final int LATER_BY = 20;
         private static final double NEARER_BY = 1.0;
-        private CompanionSession<Owner, SessionCompanion<MannequinBody>> session;
+        private CompanionSession<ModOwner, SessionCompanion<MannequinBody>> session;
         private Lane ice;
         private Lane stone;
 

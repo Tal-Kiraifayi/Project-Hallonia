@@ -1801,7 +1801,8 @@ A second retest by play on a played world found issue 10: twice it walked itself
 [StandingPlace.java](../../core/src/main/java/dev/hallonia/spike/core/StandingPlace.java),
 [Home.java](../../core/src/main/java/dev/hallonia/spike/core/Home.java)). In play, only `/companion come`, and
 `/companion fresh` (an operator's test command), put them beside their owner (the owner, 2026-12-05:
-"Only on /companion come"). Joining is the Epic 0 design's decision 38 (the owner, 2026-12-08: companions appear at login "within 1 chunk"; of the
+"Only on /companion come"). Joining is the Epic 0 design's decision 38 (the owner, 2026-12-08: companions appear at
+login "within 1 chunk"; of the
 ruling of 2026-12-05, "I didn't want them constantly moving to in front of me no matter what was happening during the
 early tests"). One rule in the core decides it, and the demo asks it on every join
 ([JoinRule.java](../../core/src/main/java/dev/hallonia/spike/core/JoinRule.java)): they appear where their body stood

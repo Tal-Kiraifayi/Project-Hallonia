@@ -5,7 +5,6 @@ import static dev.hallonia.spike.CheckAnswers.fmt;
 import dev.hallonia.spike.core.CompanionSession;
 import dev.hallonia.spike.core.HeldBodies;
 import dev.hallonia.spike.core.HorizontalDistance;
-import dev.hallonia.spike.core.Owner;
 import dev.hallonia.spike.core.Position;
 import dev.hallonia.spike.core.SessionCompanion;
 import dev.hallonia.spike.core.Standing;
@@ -50,7 +49,7 @@ final class KeptPlaceChecks {
         final UUID id;
         /** Blocks the scene sets, put back on every way out. */
         final SetBlocks blocks = new SetBlocks();
-        CompanionSession<Owner, SessionCompanion<MannequinBody>> session;
+        CompanionSession<ModOwner, SessionCompanion<MannequinBody>> session;
         /** Where the body stood, facing as it did, as their owner left. */
         Standing stood;
 

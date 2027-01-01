@@ -4,7 +4,6 @@ import static dev.hallonia.spike.CheckAnswers.fmt;
 
 import dev.hallonia.spike.core.CompanionSession;
 import dev.hallonia.spike.core.HeldBodies;
-import dev.hallonia.spike.core.Owner;
 import dev.hallonia.spike.core.Position;
 import dev.hallonia.spike.core.SessionCompanion;
 import java.util.List;
@@ -44,7 +43,7 @@ final class IronKitCheck extends SessionCheck {
             new Worn(EquipmentSlot.MAINHAND, "minecraft:iron_sword", 1),
             new Worn(EquipmentSlot.OFFHAND, "minecraft:shield", 1));
     private final UUID id = idOf("iron kit");
-    private CompanionSession<Owner, SessionCompanion<MannequinBody>> session;
+    private CompanionSession<ModOwner, SessionCompanion<MannequinBody>> session;
     private CheckOwner owner;
     private ChunkPos floor;
     private boolean forced;

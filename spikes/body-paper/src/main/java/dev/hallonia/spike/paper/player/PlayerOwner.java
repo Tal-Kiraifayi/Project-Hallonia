@@ -51,9 +51,7 @@ public record PlayerOwner(Player player) implements Owner {
      * @platform.paper respawn-point: Player#getRespawnLocation (checked, where the player would stand up) and
      *     getPotentialRespawnLocation (the bed or anchor block) for what it is called. The checked call reads the block
      *     there (CraftPlayer#getRespawnLocation(true) through ServerPlayer.findRespawnAndUseSpawnBlock, read in Paper's
-     *     source) and so loads its chunk. Tested with a stand-in only.
-     * @platform.neoforge respawn-point: ServerPlayer.getRespawnConfig() and its position, and
-     *     ServerPlayer.findRespawnAndUseSpawnBlock for where they would stand. Not built.
+     *     source) and so loads its chunk. Tested with a stand-in only. The mod's note is in its PlayerOwner.
      */
     @Override
     public Optional<RespawnPoint> respawnPoint() {

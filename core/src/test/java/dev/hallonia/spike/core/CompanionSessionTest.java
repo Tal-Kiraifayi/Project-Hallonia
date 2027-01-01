@@ -88,6 +88,11 @@ class CompanionSessionTest {
     /** The session's clock: it stands still unless a test moves it. */
     private Instant now = LEFT;
     private final BlockWorld blocks = new BlockWorld().floor(-20, -20, 20, 20);
+    /**
+     * What each companion's return asks, in the order they were made. A dead one stays dead here: its owner has no bed,
+     * and a monster stands at the world's spawn. Coming back is {@link CompanionSessionReturnTest}'s.
+     */
+    private final List<FakeReturnWorld> returns = new ArrayList<>();
     private final Function<String, BodyMaker<FakeBody>> makerFor = name -> standing -> {
         FakeBody body = new FakeBody(name + " " + (made.size() + 1), standing, done);
         made.add(body);
@@ -111,9 +116,14 @@ class CompanionSessionTest {
             SessionWords words, Ground ground, Function<String, ? extends BodyMaker<B>> maker,
             Consumer<B> onBodyMade) {
         return new CompanionSession<>(words, SessionCompanion.maker(words, maker, ground,
-                WayTurns.unlimited(), onBodyMade, lines::add),
+                WayTurns.unlimited(), onBodyMade, this::heldReturnFor, lines::add),
                 new JoinRule(CompanionSettings.DEFAULTS, () -> now), SessionListener.none(), lines::add,
                 Duration.ZERO, () -> now);
+    }
+
+    private ReturnWorld heldReturnFor(OwnerSeat<Owner> owner) {
+        returns.add(new FakeReturnWorld(owner).spawnAt(STOOD).monsterAt(STOOD.at()));
+        return returns.getLast();
     }
 
     private static <B extends BodyLife & BodyPose & SteeredBody> Optional<B> bodyOf(
@@ -357,6 +367,27 @@ class CompanionSessionTest {
         assertAll(
                 () -> assertEquals(1, made.size(), "bodies made"),
                 () -> assertEquals(0, told(owner, RESET_TOLD), "the reset line told"));
+    }
+
+    /** A death ends the trouble: 99 throws before it and 99 after it are no hundred in a row. */
+    @Test
+    void theThrowsBeforeADeathAreNotCountedForTheBodyThatComesBack() {
+        SessionOwner owner = ownerAt(0);
+        session.joined(idOf("fails"), owner);
+        owner.throwWhenAskedIfSneaking();
+        tickTimes(99);
+        owner.stopThrowing();
+        bodyOf(session, idOf("fails")).orElseThrow().killed();
+        returns.getFirst().monsterGone();
+        tickTimes(101);
+        assertEquals(2, made.size(), "bodies made once it is back");
+        owner.throwWhenAskedIfSneaking();
+        tickTimes(99);
+        assertAll(
+                () -> assertEquals(2, made.size(), "bodies made after 99 throws more"),
+                () -> assertEquals(0, told(owner, RESET_TOLD), "the reset line told"));
+        tickTimes(1);
+        assertEquals(3, made.size(), "bodies made after the hundredth");
     }
 
     @Test
