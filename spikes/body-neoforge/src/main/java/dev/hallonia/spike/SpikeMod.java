@@ -103,7 +103,8 @@ public final class SpikeMod {
 
     /**
      * The entry rule, the summon's refusal and the session's four handlers, and nothing else: the mannequin attributes
-     * that only the checks register are read by nothing on the session's way (the README says which).
+     * that only the checks register are read by nothing on the session's way yet (the README says which). The strike
+     * (slice 4 of docs/neoforge-body-design.md) will read attack damage, so it has to be registered here with it.
      */
     private static void startDemo() {
         registerBodyEntry();
@@ -146,7 +147,8 @@ public final class SpikeMod {
     /**
      * A mannequin has neither attribute in vanilla; this is the supported NeoForge way to add them.
      * Attack damage lets a held weapon count. Follow range is read by vanilla's nearest-entity sensor.
-     * Neither attribute is marked syncable, so neither is ever sent to a client.
+     * Neither attribute is marked syncable, so neither is ever sent to a client. Only the checks register this: the
+     * play start needs attack damage too once a companion strikes (slice 4), with a proof in that mode.
      *
      * @platform.neoforge attack-attribute: EntityAttributeModificationEvent adds the attribute to the mannequin
      *     type once at startup. Tested on 26.1.2.

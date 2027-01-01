@@ -348,7 +348,7 @@ The mod's first, [accesstransformer.cfg](src/main/resources/META-INF/accesstrans
 
 ### The kept place on a rejoin
 
-The session keeps where a companion stood when their owner leaves, and the next join uses it by the core's join rule (decision 38), as the Paper plugin does: within 16 blocks of the owner and before the expiry (30 minutes by default): exactly 16 blocks counts as within, exactly the expiry as expired, they appear there, facing as they did, or at the nearest place near it a body can stand; otherwise beside the owner. Each check is the relative of the Paper check of the same name after `demo_` ([KeptPlaceChecks.java](src/main/java/dev/hallonia/spike/KeptPlaceChecks.java)). The mod's companion does not walk, so where they stood is where they appeared, or where the check turned them; every threshold is Paper's.
+The session keeps where a companion stood when their owner leaves, and the next join uses it by the core's join rule (decision 38), as the Paper plugin does: within 16 blocks of the owner and before the expiry (30 minutes by default): exactly 16 blocks counts as within, exactly the expiry as expired, they appear there, facing as they did, or at the nearest place near it a body can stand; otherwise beside the owner. Each check is the relative of the Paper check of the same name after `demo_` ([KeptPlaceChecks.java](src/main/java/dev/hallonia/spike/KeptPlaceChecks.java)). In these checks the companion has no time to walk, so where they stood is where they appeared, or where the check turned them; every threshold is Paper's.
 
 | Check | Result | What it asserts |
 |---|---|---|

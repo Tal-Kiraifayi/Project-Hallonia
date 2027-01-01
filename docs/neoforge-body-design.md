@@ -1,7 +1,7 @@
 # The body on NeoForge: design
 
 - **Status:** Proposed. Slice 1 is built in the commits after this page (Hypothesis: no server has run it). Slices 2 to 6 are not built.
-- **Answers:** known limit [LIM-13](known-issues.md) (the mod's companion stands still) and feature F0.4 of [Epic 0](epic-0-proof-of-direction.md#f04-the-body-on-neoforge-seen-in-a-client).
+- **Answers:** known limit [LIM-13](known-issues.md) (the mod's companion stood still) and feature F0.4 of [Epic 0](epic-0-proof-of-direction.md#f04-the-body-on-neoforge-seen-in-a-client).
 - **Read at:** `main`, `d04a2e42`. Paper classes are in `spikes/body-paper/src/main/java/dev/hallonia/spike/paper/`, the mod's in `spikes/body-neoforge/src/main/java/dev/hallonia/spike/`, core classes in `core/src/main/java/dev/hallonia/spike/core/`.
 
 **The aim.** On NeoForge the companion walks, follows, holds, fights, eats and comes back after death as it does on Paper. The rules are the same code. Only what touches the game is written twice.
@@ -21,10 +21,12 @@
 | Fight | Nothing: which mob, when to strike and the cooldown are in Paper's `Fight` | `Fight` | A check's own mannequin strikes back | `Fight`'s rules in the core; the strike | Middle: slice 4 |
 | Shield | Nothing | `ShieldArm`, `ShieldRule` | Held, never raised | Raising it. No rule, if the game blocks by itself there (Hypothesis) | Small: slice 4 |
 | Hunted by monsters | Nothing | `MobHunting`, `HuntCompanionGoal` | Checks add the goal to their own mobs | The goal, added as a mob enters the world | Small: slice 4 |
+| Touch of slimes and magma cubes | Nothing | `CubeMobTouch`: the game's touch hurts only players and iron golems | Nothing | The same rule, in the mod's tick, or they chase it and never hurt it | Small: slice 4 |
 | Eat | `Hunger` and its rules | `Meal`, `HungerUpkeep`, `CompanionPack` | No hunger, no pack | A pack; the meal; the upkeep's rules in the core | Large: slice 5 |
 | Heal | `HungerRules` | `HungerUpkeep` | Health is only kept over a new body | Comes with hunger | Small: slice 5 |
 | Death and return | `Resurrection`, `ReturnRule`, `DeathLines`, `Arrival` | `Respawn`, `Home`, `ReturnPlace` | A dead companion stays gone | The home place, and a `DeathReturn` for the session | Middle: slice 6 |
 | Far owner | `WayRound` ("behind") | `FollowSteering.whyOutOfReach`, `NoWayNotice` | Nothing | Both in the core | Small: slice 1, its checks in slice 2 |
+| Brought to its owner (`/companion come`) | `Arrival` | `Stance.moveTo`, `FollowSteering.putAt` | Nothing: a companion left in another dimension comes back only when its owner leaves and joins again | The command, and `teleportTo` for the body | Small: in no slice yet, as it is a command (ruling NF3; question 1 asks for two others) |
 | Log-out and join | `CompanionSession`, `JoinRule`, `Arrival` | `DemoMode` | Built and checked | Stopping the walk as its owner leaves | Small: slice 1 |
 
 ## 2. What would be written twice
@@ -47,6 +49,11 @@ Decisions that sit in the Paper adapter. Each moves to the core before the mod n
 The last row stays written twice. `DemoCompanion` also holds sleep and errands, which the mod does not get in Epic 0 ([postponed features](neoforge-postponed-features.md), row 1). Each slice keeps Paper's order, and its review compares the two.
 
 `FollowSteering` stays on Paper as a thin adapter with the methods it has. Some 45 source files, checks included, use it with the game's `Location`, and none of them has to change.
+
+Two things differ on Paper after the move. By reading, neither is reached in play, where a player's place always has a loaded world:
+
+- **An owner's place without a world throws.** `owner.position()` names the world, so it throws where the steering used to say "in another world". The tick reports it like any other throw.
+- **Worlds are compared by name**, not as the same object. Names are unique among a server's loaded worlds (the `join-world` note).
 
 ## 3. Moving by input: what the arena checks prove
 
@@ -77,7 +84,7 @@ Each is one review and one server run. Check names are Paper's where the rule is
 
 | # | What a player sees | Checks | Planted fault, one for each check |
 |---|---|---|---|
-| 1 | It walks after you, goes round a fence, jumps a step, waits and says so when there is no way | `follow_a_walked_owner_rests_near_them`, `follow_jumps_a_step`, `follow_round_fenced_yard`, `follow_no_way_waits`; the mod's own `session_hold_stays_at_its_post` and `session_lets_the_body_go_when_following_throws` | The input is not let go when it stands; the jump is never passed on; every way is straight; the notice is never given; hold follows; the input is not let go when a rule throws |
+| 1 | It walks after you, goes round a fence, jumps a step, waits and says so when there is no way | `follow_a_walked_owner_rests_near_them`, `follow_jumps_a_step`, `follow_round_fenced_yard`, `follow_no_way_waits`; the mod's own `session_hold_stays_at_its_post` and `session_lets_the_body_go_when_following_throws` | It stops 1 block from its owner instead of 3; the jump is never passed on; every way is straight; the notice is never given; hold follows; the input is not let go when a rule throws |
 | 2 | It keeps up at a run, in water and off a ledge, and says when it can't. If the owner agrees (question 1): `/companion follow` and `/companion hold` | `sprint_through_water_keeps_a_players_nine_tenths`, `sprint_jump_pushes_a_players_twenty_six_thousandths`, `follow_across_water_two_deep_afloat`, `follow_slides_on_ice_rests_later_and_nearer`, `follow_cannot_keep_up`, `follow_unloaded_as_its_owner_went_says_it_cannot_keep_up` | The water keep left at 0.8; the air push left at 0.02; no jump in water; a fixed braking distance; reach without limit; nothing said as its area goes |
 | 3 | It opens wooden doors and gates on its way, and shuts them | `follow_opens_a_door_its_owner_may_use`, `follow_opens_and_closes_a_fence_gate`, `follow_leaves_copper_and_iron_doors_shut`, `follow_leaves_a_cancelled_door_shut` | The door left open; the gate left open; any door opened; the event's answer not read |
 | 4 | Monsters go for it. It raises its shield, closes in and strikes back, for you too | `demo_fight`, `demo_fight_hold`, `shield_alone_blocks`, `shield_against_zombie`, `defend_pets_owners_sitting_wolf_is_defended` | No goal added; closes in on hold; (none for the game's own block: it is recorded as seen); shield never raised; pets not asked about |
@@ -85,6 +92,12 @@ Each is one review and one server run. Check names are Paper's where the rule is
 | 6 | After a death it comes back at your bed, the world's spawn or beside you, and says when | `demo_return_at_respawn_point`, `demo_safe_return`, `demo_return_beside_an_owner_far_from_home`, `demo_return_tells_its_owner_once` | The spawn instead of the bed; monsters not asked about; always home; told in each tick |
 
 Slice 5 may need cutting in two (pack, then hunger). That is decided when it is reached, with its own count.
+
+**Recommended order: 1, 2, 3, 6, 4, 5.** From slice 4 on monsters can kill it, and until slice 6 a dead companion stays gone until its owner joins again. The return needs nothing from slices 4 and 5: a companion can already die of a fall or in lava. The numbers stay as names.
+
+**Slice 4 also registers the attack damage in the play start.** A mannequin has no `ATTACK_DAMAGE` of its own. Only the checks mode adds it (`SpikeMod.giveMannequinAttributes`); `startDemo` does not, so a strike there would have no damage to read, with every check green. The proof has to be in that mode: the play start reads the attribute back from the mannequin's type and says so in its "started" line, and a played case sees a monster hurt by a strike.
+
+**Slice 4 also has the touch of slimes and magma cubes:** `slime_touch_damage`, with the touch rule left out as its fault.
 
 **In slice 1, not in it:** it sprints on the ground only. A shut door is a wall. It walks out of water at a walk. Hold is in the code and its check, but **no player can give the order yet** (question 1).
 
@@ -98,6 +111,8 @@ Slice 5 may need cutting in two (pack, then hunger). That is decided when it is 
 | The input outlives the rule that wrote it | Let go at the start of each tick, at a pause and when it is put away; its own check |
 | Its chunk unloads while it walks | The game removes the body and `BodyPresence` notices, as today. Following an owner out of reach, its owner is told once that it cannot keep up. Every block read asks first whether the chunk is full, and a search loads nothing |
 | The owner in another dimension | The core compares the worlds' names: it stands and says it cannot keep up. It does not follow through a portal, as on Paper |
+| Monsters can kill it before it can come back | From slice 4 until slice 6, if they are built in number order. The recommended order puts the return first |
+| The checks mode has what the play start lacks | The two mannequin attributes today. Slice 4 registers the attack damage in both, with a proof in the play start |
 | Many companions at once | One queue of searches for the server, 5 a tick (`WayTurns`), shared by all, as on Paper |
 | Nothing was compiled here | The moves and slice 1 were written with no Java on the machine. The names were checked by script and by reading; the build on GitHub is the first compiler |
 
