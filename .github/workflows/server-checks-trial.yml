@@ -13,10 +13,10 @@ permissions:
   contents: read
 
 env:
-  # Small batch of 2027-01-01, with main after the follow and hold commands (1540ad9b), at 1540ad9b4d2098ab1ff1e8c0d2b225760b0ed095. Five passes of Paper, five of NeoForge and five of the normal start.
-  BASELINE: 1540ad9b4d2098ab1ff1e8c0d2b225760b0ed095
+  # The mod's phantom check, twin of Paper's (#204, ffcce37b), at ffcce37b0ee96760812187b782b7d2e4135cd9ac. Five passes of Paper, five of NeoForge and five of the normal start.
+  BASELINE: ffcce37b0ee96760812187b782b7d2e4135cd9ac
   # The data reload check runs alone, four times, on the same commit.
-  RELOAD_COMMIT: 1540ad9b4d2098ab1ff1e8c0d2b225760b0ed095
+  RELOAD_COMMIT: ffcce37b0ee96760812187b782b7d2e4135cd9ac
   PAPER_JAR: paper-26.3-273.jar
   PAPER_SHA256: 2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364
 

@@ -1,5 +1,5 @@
-# Not counted: planted faults of a stack in the pack that cannot be written, on NeoForge (branch fix/small-0101), in two
-# starts, in the runs 1 and 2.
+# Not counted: planted faults of the phantom's check in the mod (branch test/phantom-neoforge), in two starts, in the
+# runs 1 and 2.
 # Usage: python3 faults.py <spikes/body-neoforge> <output folder> <counted spike-results.tsv>   (--check: only that every
 # edit fits once; the environment variable TRIAL_RUN names the job, and only the starts of that run are made)
 import os, re, shutil, subprocess, sys
@@ -7,37 +7,34 @@ from pathlib import Path
 
 MOD = "src/main/java/dev/hallonia/spike/"
 
-PACK = MOD + "CompanionPack.java"
-EACH = MOD + "EachOnItsOwn.java"
+ARENA = MOD + "Arena.java"
+CHECKS = MOD + "Checks.java"
 
-ID = 'pack_in_the_file_without_a_piece_that_cannot_be_written'
+ID = 'phantom_hunt_goal'
 
 STARTS = {
-    # As it was before the mend: the pack's list has no rule of its own.
-    'slots-as-before': {
+    # The sky stays shut: the loop that takes the roof away and clears the air above it has nothing to run over. The
+    # phantom starts above the roof, and the roof's stone is in the way of its line of sight to the mannequin.
+    'roof-stays': {
         'run': 1,
         'edits': [
-            (PACK, "            new EachOnItsOwn<>(Codec.either(ItemStackWithSlot.CODEC, CompoundTag.CODEC), \"in the pack\")\n"
-             "                    .fieldOf(",
-             "            Codec.either(ItemStackWithSlot.CODEC, CompoundTag.CODEC).listOf()\n                    .fieldOf("),
+            (ARENA, "                for (int dy = ROOF_DY; dy <= OPEN_SKY_DY; dy++) {\n                    BlockPos pos = pos(dx, dy, dz);",
+             "                for (int dy = OPEN_SKY_DY + 1; dy <= OPEN_SKY_DY; dy++) {\n                    BlockPos pos = pos(dx, dy, dz);"),
         ],
         'proofs': [
-            ("A stack that cannot be written keeps the pack out of the file", ID, 'FAIL',
-             r"the pack read back: \{\} \([^)]*\) \(not as expected\)"),
+            ("The roof stays, and the phantom never has a target", ID, 'FAIL', r"never targeted"),
         ],
         'only': True,
     },
-    # The rule is there and the error has nothing to write beside it: both lists, in the pack and beside it.
-    'nothing-to-write': {
+    # Out of the target goal's reach: 30 blocks up is over the follow range of 16, so the game's goal never picks it.
+    'out-of-reach': {
         'run': 2,
         'edits': [
-            (EACH, "\" cannot be written\", list));", "\" cannot be written\"));"),
+            (CHECKS, "private static final int PHANTOM_START_UP = 8;", "private static final int PHANTOM_START_UP = 30;"),
         ],
         'proofs': [
-            ("The error has nothing to write beside it", ID, 'FAIL',
-             r"the pack read back: \{\} \([^)]*\) \(not as expected\)"),
-            ("The error has nothing to write beside it", 'hunger_never_keeps_the_pack_from_its_file', 'FAIL',
-             r"after a piece of 100 that cannot be written: nothing \(5 bread\) \(not as expected\)"),
+            ("The phantom starts 30 blocks up, over the follow range, and is never targeted", ID, 'FAIL',
+             r"never targeted"),
         ],
         'only': True,
     },
