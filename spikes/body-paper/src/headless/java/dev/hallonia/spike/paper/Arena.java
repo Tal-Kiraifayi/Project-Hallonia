@@ -10,10 +10,12 @@ import java.util.Optional;
 import org.bukkit.Chunk;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.Tag;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.block.data.BlockData;
 import org.bukkit.entity.Entity;
+import org.bukkit.entity.Item;
 import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Mob;
 
@@ -46,6 +48,11 @@ final class Arena {
      * ({@code PhantomCircleAroundAnchorGoal}: {@code -4 + height}, height up to 5). 48 clears all of that.
      */
     private static final int OPEN_SKY_DY = 48;
+    /**
+     * How far from the middle a loose item of an earlier start is looked for: further than a check standing at the
+     * arena's edge counts ({@link ItemCount}, 20 from there), and short of the next arena's floor, 81 away.
+     */
+    private static final double LEFT_ITEMS_WITHIN = 40.0;
 
     final World world;
     /** The plugin's one set of held body ids, which the entry rule asks ({@link BodyEntry}). */
@@ -125,7 +132,9 @@ final class Arena {
                 + ", all nine chunks ticking " + isTicking();
     }
 
+    /** What an earlier start left is taken away first, so that no check finds an item that this clearing made. */
     void build() {
+        takeEarlierBedsAway();
         for (int dx = -HALF_LENGTH; dx <= HALF_LENGTH; dx++) {
             for (int dz = -HALF_WIDTH; dz <= HALF_WIDTH; dz++) {
                 block(dx, 0, dz, Material.STONE);
@@ -135,6 +144,26 @@ final class Arena {
                 block(dx, ROOF_DY, dz, Material.STONE);
                 for (int dy = ROOF_DY + 1; dy <= CLEAR_TO_DY; dy++) {
                     block(dx, dy, dz, Material.AIR);
+                }
+            }
+        }
+    }
+
+    /**
+     * The beds an earlier start of the kept world left here, and the loose bed items its own clearing made. A bed's
+     * halves go without updates: cleared one by one with them, the foot first, the head finds its foot gone and drops a
+     * bed, one more for each start.
+     */
+    private void takeEarlierBedsAway() {
+        world.getNearbyEntitiesByType(Item.class, at(0, 0, 0.0F), LEFT_ITEMS_WITHIN,
+                item -> Tag.ITEMS_BEDS.isTagged(item.getItemStack().getType())).forEach(Entity::remove);
+        for (int dx = -HALF_LENGTH; dx <= HALF_LENGTH; dx++) {
+            for (int dz = -HALF_WIDTH; dz <= HALF_WIDTH; dz++) {
+                for (int dy = 1; dy <= CLEAR_TO_DY; dy++) {
+                    Block block = world.getBlockAt(centerX + dx, FLOOR_Y + dy, CENTER_Z + dz);
+                    if (Tag.BEDS.isTagged(block.getType())) {
+                        blockWithoutUpdates(block, Material.AIR.createBlockData());
+                    }
                 }
             }
         }
