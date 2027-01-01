@@ -15,8 +15,8 @@ public interface Carried<B> {
     void dress(B body);
 
     /**
-     * True if its owner clicked in the pack's screen since this was last asked. What is worn and held is then put on
-     * anew, also in the middle of a meal, which ends ({@link Feeding#stopEating}), as on Paper.
+     * True if its owner clicked in the pack's screen, or closed it, since this was last asked. What is worn and held is
+     * then put on anew, also in the middle of a meal, which ends ({@link Feeding#stopEating}), as on Paper.
      */
     boolean wasClicked();
 

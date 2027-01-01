@@ -117,6 +117,8 @@ final class CompanionPacks implements SessionListener<ModOwner, SessionCompanion
 
     private void tellWhatCouldNotBeRead(String ownerInTheLog, OwnersPack pack) {
         CompanionPack items = pack.items();
+        items.condition().sayWhyItWasSetAside(why -> log.line("the stored hunger and health of " + ownerInTheLog
+                + " could not be read and are taken as full; they are kept in the record as they were: " + why));
         items.whatCouldNotBeRead().ifPresent(unread -> {
             if (pack.inTheLog != unread) {
                 pack.inTheLog = unread;

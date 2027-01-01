@@ -55,7 +55,7 @@ final class PackMenu extends AbstractContainerMenu {
         /** What shows its hunger now. */
         ItemStack gauge();
 
-        /** Its owner clicked in this screen. */
+        /** Its owner clicked in this screen, or it closed while it was open to them. */
         void isClicked();
     }
 
@@ -112,6 +112,15 @@ final class PackMenu extends AbstractContainerMenu {
                     player.getInventory().placeItemBackInInventory(noRoom, Prediction.SERVER_ONLY));
         } finally {
             inAClick = false;
+            host.isClicked();
+        }
+    }
+
+    /** As on Paper, closing the screen counts as a click: the companion is dressed anew, and a meal ends. */
+    @Override
+    public void removed(Player player) {
+        super.removed(player);
+        if (host.isOpen()) {
             host.isClicked();
         }
     }

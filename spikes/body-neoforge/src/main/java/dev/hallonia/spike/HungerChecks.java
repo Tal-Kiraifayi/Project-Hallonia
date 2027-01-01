@@ -14,6 +14,7 @@ import dev.hallonia.spike.core.Position;
 import dev.hallonia.spike.core.Standing;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalDouble;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.StringTag;
@@ -30,9 +31,8 @@ import net.minecraft.world.item.Items;
 
 /**
  * Checks of a companion's hunger, meals and healing. The names, scenes and numbers are those of the Paper plugin's
- * {@code HungerChecks}, written out here; hunger_kept_over_a_restart and hunger_meal_at_a_leave_with_a_full_pack are
- * the mod's own. A scene is set after the tick of
- * its number, so what it does is read whole ticks later.
+ * {@code HungerChecks}, written out here; those from hunger_kept_over_a_restart on are the mod's own. A scene is set
+ * after the tick of its number, so what it does is read whole ticks later.
  */
 final class HungerChecks {
     /** The game's use time for bread: 1.6 seconds (Consumables.DEFAULT_FOOD), times 20. */
@@ -44,7 +44,8 @@ final class HungerChecks {
     static List<Check> all(HeldBodies held) {
         return List.of(new EatBread(), new EatsBread(held), new StewBowl(held), new HealsWhenFed(held),
                 new NoSprintWhenLow(held), new SprintAtSeven(held), new HitCost(held), new AfterReturn(held),
-                new Gauge(held), new OverARestart(held), new AtALeaveWithAFullPack(held));
+                new Gauge(held), new OverARestart(held), new AtALeaveWithAFullPack(held),
+                new AConditionNotWritten(held), new AWrongNumber(held), new AsThePackCloses(held));
     }
 
     /** What the game does by itself when a mannequin uses bread, with no companion there: the meals rest on it. */
@@ -141,6 +142,22 @@ final class HungerChecks {
 
         final void recordPack(String what, int slot, String expected) {
             record(what, PackChecks.named(player.pack().getItem(slot)), expected);
+        }
+
+        final void recordBeside(String when, String expected) {
+            record("beside the pack " + when, player.pack().condition().now().beside().stream().map(PackChecks::named)
+                    .toList().toString(), expected);
+        }
+
+        /** The server comes up again on this file: a session and a login of their own, and no tick yet. */
+        final void isBackFrom(Arena arena, CompoundTag file) {
+            player = readFrom(file, arena);
+            session = session(arena.level.getServer());
+            joins(arena, 0);
+        }
+
+        static CompoundTag conditionIn(CompoundTag file) {
+            return PackChecks.packIn(file).getCompoundOrEmpty("condition");
         }
     }
 
@@ -619,13 +636,7 @@ final class HungerChecks {
         }
 
         private static int besideIn(CompoundTag file) {
-            return PackChecks.packIn(file).getCompoundOrEmpty("condition").getListOrEmpty("beside").size();
-        }
-
-        private void isBackFrom(Arena arena, CompoundTag file) {
-            player = readFrom(file, arena);
-            session = session(arena.level.getServer());
-            joins(arena, 0);
+            return conditionIn(file).getListOrEmpty("beside").size();
         }
     }
 
@@ -705,6 +716,154 @@ final class HungerChecks {
                     player.getBoundingBox().inflate(2.0), item -> item.getItem().is(Items.BREAD));
             lying.forEach(ItemEntity::discard);
             return lying.stream().mapToInt(item -> item.getItem().getCount()).sum();
+        }
+    }
+
+    private static final class AConditionNotWritten extends Hungry {
+        AConditionNotWritten(HeldBodies held) {
+            super(held);
+        }
+
+        @Override
+        public String id() {
+            return "hunger_never_keeps_the_pack_from_its_file";
+        }
+
+        @Override
+        public String claim() {
+            return "A stored saturation of 1e300 is read as a finite one, and the pack is in the file again at the next"
+                    + " save. With a piece beside the pack that the game cannot write, the pack, the hunger and the"
+                    + " other piece are in the file all the same";
+        }
+
+        @Override
+        Outcome step(Arena arena, int tick) {
+            // Not the 8 of a new companion, which a pack that is not in the file might bring.
+            joinsWith(arena, 0, new ItemStack(Items.BREAD, 5));
+            hunger().set(12, 3.0F);
+            CompoundTag file = player.saved();
+            session.left(id);
+            conditionIn(file).putDouble("saturation", 1.0e300);
+            isBackFrom(arena, file);
+            record("saturation is finite", yesNo(Float.isFinite(hunger().saturation())), "yes");
+            savedAndBack(arena);
+            recordPack("in the pack after the next save", 0, "5 bread");
+            record("food after the next save", "" + hunger().foodLevel(), "12");
+
+            session.left(id);
+            player.pack().condition().staysAs(new KeptCondition<>(List.of(new ItemStack(Items.BREAD, 100),
+                    new ItemStack(Items.APPLE)), 12, 3.0, OptionalDouble.empty()));
+            CompoundTag withoutOne = player.saved();
+            isBackFrom(arena, withoutOne);
+            recordPack("in the pack after a piece of 100 that cannot be written", 0, "5 bread");
+            recordBeside("then", "[1 apple]");
+            recordFood("then", "food 12, saturation 3.0, health 20.0");
+            return finish(arena.level);
+        }
+
+        private void savedAndBack(Arena arena) {
+            CompoundTag file = player.saved();
+            session.left(id);
+            isBackFrom(arena, file);
+        }
+    }
+
+    private static final class AWrongNumber extends Hungry {
+        private static final String SET_ASIDE = "the stored hunger and health of owner ";
+
+        AWrongNumber(HeldBodies held) {
+            super(held);
+        }
+
+        @Override
+        public String id() {
+            return "hunger_piece_kept_with_a_wrong_number";
+        }
+
+        @Override
+        public String claim() {
+            return "Stored in the middle of a meal, a food level of 21 is read as 20 and nothing else changes. One that"
+                    + " is no number has the condition set aside, with one line in the log, and the companion is fed;"
+                    + " the meal's piece is kept both times, and is there once";
+        }
+
+        @Override
+        Outcome step(Arena arena, int tick) {
+            joinsWith(arena, 0, new ItemStack(Items.BREAD, 8));
+            hunger().set(12, 3.0F);
+            session.tick();
+            body().setHealth(7.0);
+            CompoundTag file = player.saved();
+            session.left(id);
+
+            conditionIn(file).putInt("food", 21);
+            isBackFrom(arena, file);
+            recordFood("back with a food level of 21", "food 20, saturation 3.0, health 7.0");
+            recordBeside("with a food level of 21", "[1 bread]");
+            recordLogLines("with a food level of 21", 0);
+            session.left(id);
+
+            conditionIn(file).putString("food", "plenty");
+            isBackFrom(arena, file);
+            recordFood("back with one that is no number", "food 20, saturation 5.0, health 20.0");
+            recordBeside("with one that is no number", "[1 bread]");
+            recordLogLines("with one that is no number", 1);
+            CompoundTag again = player.saved();
+            session.left(id);
+            CompoundTag setAside = PackChecks.packIn(again).getListOrEmpty("unread_conditions").getCompoundOrEmpty(0);
+            record("set aside in the file", fmt("food %s, the piece too: %s", setAside.getStringOr("food", "none"),
+                    yesNo(setAside.contains("beside"))), "food plenty, the piece too: no");
+            isBackFrom(arena, again);
+            recordBeside("after one more save", "[1 bread]");
+            recordLogLines("after one more save", 0);
+            return finish(arena.level);
+        }
+
+        private void recordLogLines(String when, int expected) {
+            record("log lines " + when, "" + linesOfTwoTicks().stream().filter(line -> line.startsWith(SET_ASIDE))
+                    .count(), "" + expected);
+        }
+    }
+
+    /** Paper's rule: {@code PackScreens.onPackClose} there has the companion dressed anew, which ends a meal. */
+    private static final class AsThePackCloses extends Hungry {
+        AsThePackCloses(HeldBodies held) {
+            super(held);
+        }
+
+        @Override
+        public String id() {
+            return "hunger_meal_ends_as_the_pack_closes";
+        }
+
+        @Override
+        public String claim() {
+            return "With its owner looking into its pack a companion goes on eating; as they close the screen, without"
+                    + " a click, the meal ends, and the next one begins with the same piece";
+        }
+
+        @Override
+        Outcome step(Arena arena, int tick) {
+            joinsWith(arena, 0, new ItemStack(Items.BREAD, 8));
+            opens();
+            if (!answers.staged()) {
+                return finish(arena.level);
+            }
+            hunger().set(12, 0.0F);
+            session.tick();
+            session.tick();
+            recordMeals("with the screen open", "1 begun, 0 stopped");
+            player.doCloseContainer();
+            session.tick();
+            session.tick();
+            recordMeals("after it closed", "2 begun, 1 stopped");
+            recordPack("in the pack", 0, "7 bread");
+            return finish(arena.level);
+        }
+
+        private void recordMeals(String when, String expected) {
+            record("meals " + when, fmt("%d begun, %d stopped", said("eating bread"), said("stopped eating")),
+                    expected);
         }
     }
 }
