@@ -215,8 +215,7 @@ owner's player, after the game's own refusals (`ServerLevel#mayInteract`). Cance
 is a no. The event has no way to say that the hand is empty: a listener reads what the owner holds, so the limits named
 above for a stick, an axe or a compass are wider there. The tools waited for are Paper's list; no NeoForge mod's claim
 tool was looked for. NeoForge's bus passes on what a listener throws: in the question that is a no, and as a door moves
-it is logged and the door counts as what the level then says it is. A dead owner is not asked for there; on Paper they
-still are, which is a gap to be closed.
+it is logged and the door counts as what the level then says it is. A dead owner is not asked for on either side.
 
 ### D7. Which doors
 
@@ -257,7 +256,7 @@ On a server, by the same names on both platforms (the one after "come" on Paper 
 
 | Check | Passes when |
 |---|---|
-| `way_terrain_opened_wooden_door_is_a_way` | As if opened: oak, bamboo and crimson doors and a gate are passed straight on, not on a diagonal and not through the open leaf from the side. A gate standing free is not passed on a diagonal either. A gate over a slab is passed. Copper and iron doors, two gates one on the other and a gate at the height of a head are not. No block changed |
+| `way_terrain_opened_wooden_door_is_a_way` | As if opened: oak, bamboo and crimson doors and a gate are passed straight on, not on a diagonal and not through the open leaf from the side. A gate standing free is not passed on a diagonal either. A gate over a slab is passed, and a gate over water, where a body floats. Copper and iron doors, two gates one on the other and a gate at the height of a head are not. No block changed |
 | `follow_opens_a_door_its_owner_may_use` | The only way to the owner is one shut wooden door. One question in the owner's name, the body reaches them, and the door is shut after |
 | `follow_opens_and_closes_a_fence_gate` | The same with a gate. It opens away from the body, and a listener for the game event hears one opening and one closing |
 | `follow_leaves_copper_and_iron_doors_shut` | The body says that it finds no way |
@@ -267,6 +266,7 @@ On a server, by the same names on both platforms (the one after "come" on Paper 
 | `follow_goes_through_a_door_a_plugin_opened_itself` | A listener cancels and opens the door: gone through, and shut after |
 | `follow_waits_at_a_door_while_its_owner_holds_a_tool` | No question while a golden shovel or a sign is held; goes on with a stick and a wooden axe in the hands instead |
 | `follow_leaves_a_door_shut_while_its_owner_is_away` | No question and no sentence while the player is in another world, nor while they are a spectator, nor, on NeoForge, while they are dead; goes on once they are back in survival |
+| `follow_leaves_a_door_shut_while_its_owner_is_dead` | No question and no sentence while the player is dead; goes on once they are alive (Paper; on NeoForge in the row above; Hypothesis until a server ran it) |
 | `door_its_owner_left_open_is_shut_behind_the_companion` | D9, with an owner who clicks the door and walks through |
 | `door_closed_when_the_body_goes` | Shut 10 ticks after the body was brought to its owner (on NeoForge: after its owner left), and at once when the plugin stops. A death and a removal are in the unit test only: they end in the same rule, no companion there |
 | `follow_leaves_a_door_shut_whose_use_a_mod_denies`, `follow_leaves_a_door_shut_beyond_the_worlds_border`, `follow_leaves_a_door_shut_whose_question_throws` | NeoForge only. The other ways to a no: `useBlock` FALSE, the game's own no before any mod is asked, and a listener that throws. As for the cancelled one |

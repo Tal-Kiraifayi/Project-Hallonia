@@ -631,7 +631,7 @@ Not covered by any check: a spawn outside the world's border, where the game tak
 `GameLimitsTest` has that case, and its expected value is our own reading of the game's code, not the game's answer.
 
 Doors and fence gates on the way to the owner (issue 45) add 13 checks, twelve in `DoorChecks` and one in
-`WayTerrainRuleChecks`, so the list is 820 in all, 816 expected to pass and the same 4 known gaps. Tested: GitHub
+`WayTerrainRuleChecks`; the list was then 820 in all, 816 expected to pass and 4 known gaps. Tested: GitHub
 server run 166 at c7d18158, 2026-12-31, five of five passes as expected; 17 proofs with planted faults, each check
 among them. In each scene of `DoorChecks` a stone wall across the arena, with the shut door in it, stands between the
 companion and its owner; a stand-in for a protection plugin hears each question and notes any that is not the owner's
@@ -639,6 +639,9 @@ right click with an empty hand on the door's lower half. Every check ends by wha
 tick, and listeners and doors are taken away however it ends. The unit tests are `DoorsOnTheWayTest`,
 `OpenedDoorsTest`, `OwnerPassagesTest`, `ServerDoorsTest`, `AskedDoorTest`, `WayRoundDoorsTest` and
 `NoWayNoticeTest`, all in `core`.
+One check more, `follow_leaves_a_door_shut_while_its_owner_is_dead`: 821 in all, 817 expected to pass, the same 4
+known gaps (Hypothesis: written, not run on a server). Planted fault: `AskedPlaces.ignoresClicks` answers false; the
+check must then fail, as the companion asks a dead player and the door opens.
 
 | Check | What it shows |
 |---|---|
@@ -649,12 +652,13 @@ tick, and listeners and doors are taken away however it ends. The unit tests are
 | `follow_waits_at_a_door_while_its_owner_holds_a_tool` | A golden shovel, then a sign in the off hand: it stands at the door, asks nothing and says nothing; with a stick and a wooden axe in the hands instead it asks once and goes through |
 | `follow_goes_through_a_door_a_plugin_opened_itself` | The plugin cancels the click and opens the door: gone through, and shut behind |
 | `follow_leaves_a_door_shut_while_its_owner_is_away` | The player asked for is in another world, then back as a spectator: no question, the door shut, nothing told; in survival again, it asks once and goes through |
+| `follow_leaves_a_door_shut_while_its_owner_is_dead` | The player asked for is dead where the companion stands at the shut door: no question, the door shut, nothing told; alive again, it asks once and goes through. Hypothesis until a server ran it |
 | `follow_asks_again_at_a_refused_door_after_come` | Refused with the owner 45 blocks off, who reads the door's line and not "cannot keep up"; then allowed and brought by "come": the second question comes long before the five minutes are over |
 | `follow_opens_one_leaf_of_a_double_door` | The other leaf never moves |
 | `door_its_owner_left_open_is_shut_behind_the_companion` | The owner opens it with a click, goes through and leaves it: no question from the companion, and shut once the companion is through |
 | `door_does_not_close_on_a_body` | An animal in the doorway holds the door open; it is shut 10 to 14 ticks after the animal has gone |
 | `door_closed_when_the_body_goes` | Brought away from a door it has just opened: shut 10 to 14 ticks later. Opened again, it is shut at once when the plugin's doors are stopped |
-| `way_terrain_opened_wooden_door_is_a_way` | The terrain as if opened: oak, bamboo and crimson doors and a gate are passed straight on, not across a corner and not through the open leaf, and a gate over a slab is stood in; a refused one, a copper door, an iron door, two gates one on the other and a gate at the height of the head are not passed; no block is changed by asking |
+| `way_terrain_opened_wooden_door_is_a_way` | The terrain as if opened: oak, bamboo and crimson doors and a gate are passed straight on, not across a corner and not through the open leaf, and a gate over a slab or over water is stood in; a refused one, a copper door, an iron door, two gates one on the other and a gate at the height of the head are not passed; no block is changed by asking |
 
 Issue 115 adds ten checks (`RequestReachChecks`), 713 in all
 (two checks of the normal start came after that run, 715 in all: Tested, GitHub server run 52632621909, 2026-12-29); 709 are

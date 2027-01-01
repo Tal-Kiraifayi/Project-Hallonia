@@ -1729,6 +1729,7 @@ classDiagram
         <<interface>>
         +canBeAskedAbout(Block) boolean
         +mayGoOnUsing(Block) boolean
+        +ignoresClicks() boolean
         +mayBreak(Block) BreakAnswer
         +mayPlant(Block, BlockData, ItemStack) PlantAnswer
     }

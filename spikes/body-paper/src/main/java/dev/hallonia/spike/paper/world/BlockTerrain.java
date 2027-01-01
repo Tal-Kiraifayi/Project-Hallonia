@@ -160,8 +160,8 @@ public final class BlockTerrain implements Terrain {
      * gate at the height of a head, or the upper one of two.
      *
      * @platform.paper way-terrain-opened: BlockData#getCollisionShape of a copy of the block's data, set open, at the
-     *     block's place; no block is changed. Its check way_terrain_opened_wooden_door_is_a_way has not run on a
-     *     server: Hypothesis.
+     *     block's place; no block is changed. Tested headless by way_terrain_opened_wooden_door_is_a_way (GitHub run
+     *     53070047511).
      * @platform.neoforge way-terrain-opened: BlockState#getCollisionShape of the state with OPEN set, in the mod's
      *     LevelTerrain. Not run yet: Hypothesis.
      */
@@ -436,7 +436,15 @@ public final class BlockTerrain implements Terrain {
     private Optional<HandDoor> readAsOpened(Block block) {
         return asTheyStand.flatMap(butFor -> HandDoor.in(block).filter(HandDoor::isShut)
                 .filter(door -> !butFor.contains(WorldDoors.placeOf(door.lower())))
-                .filter(door -> holdingTop(door.lower().getRelative(0, -1, 0)) >= FLOOR_UNDER_A_GATE));
+                .filter(door -> isFloorUnderAGate(door.lower().getRelative(0, -1, 0))));
+    }
+
+    /**
+     * True if what is under a gate holds a body as high as a slab, or is water, where a body floats with its feet half
+     * a block up, as {@link #standingHeight} reads the same cell with no gate over it (an irrigated farm's gate).
+     */
+    private boolean isFloorUnderAGate(Block under) {
+        return under.getType() == Material.WATER || holdingTop(under) >= FLOOR_UNDER_A_GATE;
     }
 
     /**

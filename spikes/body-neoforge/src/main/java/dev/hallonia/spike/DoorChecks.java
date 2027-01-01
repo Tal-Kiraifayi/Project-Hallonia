@@ -523,7 +523,7 @@ final class DoorChecks {
 
         @Override
         Outcome judge(Arena arena, int tick) {
-            String where = "SPIKE|demo|a listener threw as the door at " + door.toShortString()
+            String where = "SPIKE|demo|something threw as the door at " + door.toShortString()
                     + " in minecraft:overworld was ";
             String why = ": java.lang.IllegalStateException: staged: the door";
             return !isThroughAndTheDoorStaysShut(tick) ? null

@@ -240,6 +240,10 @@ final class StandInPlayer implements InvocationHandler {
         dead = true;
     }
 
+    void revive() {
+        dead = false;
+    }
+
     void sneak(boolean nowSneaking) {
         sneaking = nowSneaking;
     }
