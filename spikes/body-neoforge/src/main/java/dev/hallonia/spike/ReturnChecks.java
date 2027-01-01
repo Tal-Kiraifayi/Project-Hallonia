@@ -12,6 +12,7 @@ import dev.hallonia.spike.core.Position;
 import dev.hallonia.spike.core.SessionCompanion;
 import dev.hallonia.spike.core.Standing;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
@@ -27,6 +28,7 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.zombie.Zombie;
 import net.minecraft.world.item.DyeColor;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
@@ -220,6 +222,13 @@ final class ReturnChecks {
     private static final class AtTheBed extends Returning {
         private static final int WALKS_WITHIN = 300;
         private static final double STOP = 3.0;
+        private static final Map<EquipmentSlot, Item> KIT = Map.of(
+                EquipmentSlot.HEAD, Items.IRON_HELMET,
+                EquipmentSlot.CHEST, Items.IRON_CHESTPLATE,
+                EquipmentSlot.LEGS, Items.IRON_LEGGINGS,
+                EquipmentSlot.FEET, Items.IRON_BOOTS,
+                EquipmentSlot.MAINHAND, Items.IRON_SWORD,
+                EquipmentSlot.OFFHAND, Items.SHIELD);
         private BlockPos head;
         private double fromBed;
         private Vec3 last;
@@ -284,17 +293,23 @@ final class ReturnChecks {
 
         private void recordTheNewBody(Arena arena) {
             MannequinBody body = made.getLast();
-            boolean dressed = body.mannequin().getItemBySlot(EquipmentSlot.CHEST).is(Items.IRON_CHESTPLATE);
+            List<EquipmentSlot> without = KIT.keySet().stream()
+                    .filter(slot -> !body.mannequin().getItemBySlot(slot).is(KIT.get(slot))).sorted().toList();
             int lying = arena.level.getEntitiesOfClass(ItemEntity.class,
                     AABB.ofSize(new Vec3(arena.x(0), FEET + 2, arena.z(0)), 32, 8, 14)).size();
-            answers.record(fmt("health %.1f (20.0), the iron chestplate on: %s (yes), items lying in the arena: %d (0)",
-                    body.health(), yesNo(dressed), lying), body.health() == 20.0 && dressed && lying == 0);
+            answers.record(fmt("health %.1f (20.0), slots without their piece of the kit: %s ([]), items lying in the"
+                    + " arena: %d (0)", body.health(), without, lying), body.health() == 20.0 && without.isEmpty()
+                    && lying == 0);
         }
     }
 
-    /** A zombie that only stands near the bed; once it is gone its owner is dead, which holds nothing. */
+    /**
+     * A zombie that only stands 8 blocks from the bed, near the end of the 10 that hold a return; once it is gone its
+     * owner is dead, which holds nothing.
+     */
     private static final class NotWhileAMonsterIsNear extends Returning {
         private static final int BED_DX = OWNER_DX + 2;
+        private static final int MONSTER_DX = BED_DX + 8;
         /** Two more tries after the one that found the monster. */
         private static final int WATCHED = 2 * A_SECOND + 5;
         private Zombie monster;
@@ -319,7 +334,7 @@ final class ReturnChecks {
 
         @Override
         CheckOwner joins(Arena arena) {
-            monster = arena.mob(EntityTypes.ZOMBIE, OWNER_DX + 5, 3);
+            monster = arena.mob(EntityTypes.ZOMBIE, MONSTER_DX, 0);
             monster.setNoAi(true);
             CheckOwner sleeper = ownerAt(arena, OWNER_DX, 0);
             sleeper.respawnsAt(() -> bedAt(arena, BED_DX, 0));
