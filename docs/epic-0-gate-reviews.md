@@ -47,8 +47,8 @@ design). What an owner types in a request is written as typed, so a secret typed
 lists that field, and the log stays on the server.
 
 **Remark (TD-42).** What the AI sent as `event_id`, `word`, `kind` or `count` is cut at 64 characters, but only when
-the value is a string (`DecisionLines.java:203`). A list or an object is written whole, up to the 64 KiB a request may have
-(`core/loop/HttpRules.java:21`). An AI could so write a player's words into the log a second time, outside `words`.
+the value is a string (`DecisionLines.java:203`). A list or an object is written whole, up to the 64 KiB a request may
+have (`core/loop/HttpRules.java:21`). An AI could so write a player's words into the log a second time, outside `words`.
 The [contract](epic-0-loop-contract.md) says in section 5 that such a value is written as it was sent, so the log
 agrees with the contract; the limit does not do its work there.
 
