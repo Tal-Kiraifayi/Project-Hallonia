@@ -1,6 +1,6 @@
 # The body on NeoForge: design
 
-- **Status:** Proposed. Slice 1 is built (Tested in GitHub run 53068089224; nobody has played it). Slice 2 is built without its two commands, which wait for question 1, and slices 3 and 6 are built (all three Hypothesis until their server runs). Slice 4 is built (Hypothesis until its server run). Slice 5 is not built.
+- **Status:** Proposed. Slice 1 is built (Tested in GitHub run 53068089224; nobody has played it). Slice 2 is built without its two commands, which wait for question 1, and slices 3 and 6 are built (all three Hypothesis until their server runs). Slice 4 is built (Hypothesis until its server run). Of slice 5 the pack is built (Hypothesis until its server run); hunger, the meal and healing are not.
 - **Answers:** known limit [LIM-13](known-issues.md) (the mod's companion stood still) and feature F0.4 of [Epic 0](epic-0-proof-of-direction.md#f04-the-body-on-neoforge-seen-in-a-client).
 - **Read at:** `main`, `d04a2e42`. Paper classes are in `spikes/body-paper/src/main/java/dev/hallonia/spike/paper/`, the mod's in `spikes/body-neoforge/src/main/java/dev/hallonia/spike/`, core classes in `core/src/main/java/dev/hallonia/spike/core/`.
 
@@ -22,9 +22,10 @@
 | Shield | When it is up: `Fight` | `ShieldArm`, `ShieldRule` | Built with slice 4: `ShieldArm`. No rule of ours, as the game blocks by itself there (Read, not run) | Nothing | Small: slice 4, second part |
 | Hunted by monsters | Nothing | `MobHunting`, `HuntCompanionGoal` | Built with slice 4: `MobHunting`, `HuntCompanionGoal` | Nothing | Small: slice 4, second part |
 | Touch of slimes and magma cubes | `CubeTouch`, since slice 4 | `CubeMobTouch`: the game's touch hurts only players and iron golems | Built with slice 4: `CubeMobTouch` | Nothing | Small: slice 4, second part |
-| Eat | `Hunger` and its rules | `Meal`, `HungerUpkeep`, `CompanionPack` | No hunger, no pack | A pack; the meal; the upkeep's rules in the core | Large: slice 5 |
-| Heal | `HungerRules` | `HungerUpkeep` | Health is only kept over a new body | Comes with hunger | Small: slice 5 |
-| Death and return | `Resurrection`, `ReturnRule`, `DeathLines`, `Arrival`; since slice 6 also `Respawn`, `Home`, `ReturnPlace` | `WorldReturn` | Built with slice 6: `LevelReturn`, and the respawn point in `PlayerOwner` | The pack and the hunger it keeps on Paper: with slice 5 | Middle: slice 6 |
+| Carry a pack | `PackRules`, since slice 5 | `CompanionPack`, `PackScreens` | Built with slice 5: `CompanionPack`, `PackMenu`, `CompanionPacks` | Nothing | Middle: slice 5, first part |
+| Eat | `Hunger` and its rules | `Meal`, `HungerUpkeep` | No hunger | The meal; the upkeep's rules in the core | Large: slice 5, second part |
+| Heal | `HungerRules` | `HungerUpkeep` | Health is only kept over a new body | Comes with hunger | Small: slice 5, second part |
+| Death and return | `Resurrection`, `ReturnRule`, `DeathLines`, `Arrival`; since slice 6 also `Respawn`, `Home`, `ReturnPlace` | `WorldReturn` | Built with slice 6: `LevelReturn`, and the respawn point in `PlayerOwner` | The full food level it comes back with on Paper: with slice 5, second part | Middle: slice 6 |
 | Far owner | `WayRound` ("behind") | `FollowSteering.whyOutOfReach`, `NoWayNotice` | Nothing | Both in the core | Small: slice 1, its checks in slice 2 |
 | Brought to its owner (`/companion come`) | `Arrival` | `Stance.moveTo`, `FollowSteering.putAt` | Nothing: a companion left in another dimension comes back only when its owner leaves and joins again | The command, and `teleportTo` for the body | Small: in no slice yet, as it is a command (ruling NF3; question 1 asks for two others) |
 | Log-out and join | `CompanionSession`, `JoinRule`, `Arrival` | `DemoMode` | Built and checked | Stopping the walk as its owner leaves | Small: slice 1 |
@@ -42,8 +43,9 @@ Decisions that sit in the Paper adapter. Each moves to the core before the mod n
 | The server's one list of doors; ask, look again, then open | `CompanionDoors`, `WorldDoors` | With slice 3 | `ServerDoors`, `AskedDoor` |
 | The leash a fight keeps to, 16 blocks | `Stance`, `WorkArea` | With slice 4 | `Stance` |
 | Which mob it fights, what it spares, reach, cooldown, when the shield is up | `Fight` | With slice 4 | `Fight`, over the ports `Foe` and `FightingBody` |
-| What a move, a jump or a hit costs in hunger, and the words | `HungerUpkeep` | With slice 5 | A class of its own |
-| When a meal starts and ends | `Meal` | With slice 5 | A class of its own |
+| The pack's layout and words, what a worn slot takes, where a shift-click puts a thing on | `CompanionPack` | Moved with slice 5, first part | `PackRules` |
+| What a move, a jump or a hit costs in hunger, and the words | `HungerUpkeep` | With slice 5, second part | A class of its own |
+| When a meal starts and ends | `Meal` | With slice 5, second part | A class of its own |
 | Which home, the order of the tries, the lines told | `Respawn`, `Home`, `ReturnPlace`, `HomeArrival` | With slice 6 | The same names, over a new port `ReturnWorld`; `WorldReturn` answers it on Paper and feeds the companion that came back |
 | What comes first in a tick: fight, sleep, errand, follow, meal, pose | `DemoCompanion.tick` | Not moved | `SessionCompanion.tick` holds the mod's order, and grows by one part per slice |
 
@@ -90,13 +92,22 @@ Each is one review and one server run. Check names are Paper's where the rule is
 | Third | 3 | It opens wooden doors and gates on its way, and shuts them | `follow_opens_a_door_its_owner_may_use`, `follow_opens_and_closes_a_fence_gate`, `follow_leaves_copper_and_iron_doors_shut`, `follow_leaves_a_cancelled_door_shut`, Paper's others for doors but the one that needs `come`, and the mod's own four for a listener that throws, a use denied and the world's border ([the README's table](../spikes/body-neoforge/README.md#doors-and-gates)); and, for the body, `mannequin_out_again_when_adding_it_throws` | The door left open; the gate left open; any door opened; the event's answer not read; for the others, in the planted-fault runs |
 | Fourth | 6 | After a death it comes back at your bed, the world's spawn or beside you, and says when | `demo_return_at_respawn_point`, `demo_safe_return`, `demo_return_beside_an_owner_far_from_home`, `demo_return_tells_its_owner_once`, and the mod's own five ([the README's table](../spikes/body-neoforge/README.md#death-and-return)) | The spawn instead of the bed; monsters not asked about; always home; told in each tick; for the others, in the planted-fault runs |
 | Fifth | 4 | Monsters go for it. It raises its shield, closes in and strikes back, for you too | First part: `demo_fight`, Paper's five `defend_pets_`, and the mod's own three ([the README's table](../spikes/body-neoforge/README.md#the-fight)). Second part: `demo_fight` with the shield, `shield_alone_blocks`, `shield_against_zombie`, `slime_touch_damage`, `sulfur_cube_touch_is_harmless`, `fight_spawned_zombie_goes_for_it_and_hits`, and the mod's own `shield_stays_up_against_an_axe` and `fight_a_magma_cubes_touch_hurts_it` | In the planted-fault runs. First part: no attack damage counted; pets not asked about; another's pets taken for the owner's; tamed attackers not spared; no leash; the owner not known by their id; a listener's throw let through. Second part: the shield never raised; the shield up in a strike; no goal added; any mannequin hunted; no cube's touch counts; a cube not asked for its attack damage; the companion not given the touch. None for the axe: that is the game's own rule |
-| Sixth | 5 | A right click opens its pack. It gets hungry, eats and heals | `eat_bread`, `hunger_eats_bread`, `hunger_heals_when_fed`, `hunger_no_sprint_when_low` | The food not used up; the meal never started; no healing; sprints at any hunger |
+| Sixth | 5 | A right click opens its pack. It gets hungry, eats and heals | First part, the pack: the mod's own six `pack_` checks ([the README's table](../spikes/body-neoforge/README.md#the-pack)). Second part: `eat_bread`, `hunger_eats_bread`, `hunger_heals_when_fed`, `hunger_no_sprint_when_low` | First part, in the planted-fault runs: a marker is an item in a click; the other hand opens it; a new body wears the kit and not the pack; the pack stays with the dead player; a worn slot takes anything; what is taken out stays on the body; the screen outlives the stay; a click on another's companion opens one's own; an unreadable item is dropped. Second part: the food not used up; the meal never started; no healing; sprints at any hunger |
 
-Slice 5 may need cutting in two (pack, then hunger). That is decided when it is reached, with its own count.
+**Slice 5 is built in two parts.** The whole would have passed 1,200 added lines. The first is the pack: its screen, and
+what it keeps. The second has hunger, the meal with its animation and sound, healing, no sprint when hungry, the gauge
+in the pack's screen, and the food level that is kept.
 
 **The order is 1, 2, 3, 6, 4, 5** (PO Winterqueen, 2026-12-31): the return after a death comes before the fight. From slice 4 on monsters can kill it, and without slice 6 a dead companion would stay gone until its owner joins again. The return needs nothing from slices 4 and 5: a companion can already die of a fall or in lava.
 
-**What a death costs on the mod until slice 5.** On Paper the companion keeps its pack over a death, and what it wears, as worn as it was; it comes back with its food full. The mod has neither a pack nor hunger. There it comes back at full health in a new iron kit, and the old one is gone with the body: nothing is dropped, and nothing is there twice. Slice 5 changes this when it brings the pack.
+**What a death costs on the mod.** Since the first part of slice 5, nothing it carried or wore: as on Paper, the pack is
+kept, and the new body wears what the old one did, as worn as it was. On Paper it also comes back with its food full;
+the mod has no hunger yet.
+
+**The pack is its owner's.** It is a data attachment on the player, written in the same file and the same save as their
+inventory, so no item can be in both or in neither after a crash. Paper needs a record of its own and a write before
+each move for that. The moments in which an item changes its place are a table in
+[the README](../spikes/body-neoforge/README.md#the-pack).
 
 **Slice 4 is built in two parts.** The whole would have passed 1,500 changed lines beyond the moves. The first has the moved rules and the strike. The second has the shield, the hunting goal and the touch of cubes.
 

@@ -26,7 +26,7 @@ import net.minecraft.world.item.Items;
  * @platform.neoforge pack-screen: An AbstractContainerMenu of MenuType.GENERIC_9x5 over the pack, with its own Slot
  *     classes: mayPlace for the worn row's rule, getItem for the markers, quickMoveStack for a shift-click. The server
  *     works each click out by itself and then sends the slots the client guessed wrong. Read in the 26.3 source, not
- *     run yet: Hypothesis (pack_worn_slots_take_what_is_worn_there); what the client draws is NFD-37's.
+ *     run yet: Hypothesis (pack_worn_slots_take_what_is_worn_there); what the client draws is NFD-08's.
  * @platform.neoforge hunger-gauge: Not built: the mod's companion has no hunger yet, so slot 44 is a filler.
  */
 final class PackMenu extends AbstractContainerMenu {
