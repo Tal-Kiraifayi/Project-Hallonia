@@ -276,15 +276,15 @@ The rule adds 2.31% of the step to Paper's mean and 3.53% to NeoForge's (1.1531 
   (`own_ms`, the mean of a block: Paper 0.0953 to 0.2490 ms with the rule and 0.0638 to 0.1921 without; NeoForge
   0.0254 to 0.0878 and 0.0158 to 0.0881): under 0.25 ms in every block, against differences of the whole tick of
   1.15 and 1.77 ms.
-- **Ticks over 50 ms, with the time of the collections beside them; the cause is not claimed.** Paper: 4 ticks with the
-  rule and 3 without, in 7 of the 24 blocks (the longest 81.4905 ms with the rule, 71.3110 ms without). NeoForge: 3
-  ticks with the rule, in 3 blocks, and none without (the longest 159.0109 ms, with the rule in job 3 block 4). The
-  server's garbage collection time within a block (a running total of the server's collectors, in the file; it does not
-  say in which tick they ran) was, in the blocks that had a tick over 50 ms, Paper 151, 157, 228 and 241 ms with the
-  rule and 148, 143 and 106 ms without; in the blocks that had none, 93 to 207 ms with the rule and 58 to 174 ms
-  without. NeoForge: 101, 183 and 128 ms with the rule; in the blocks with none 37 to 139 ms with the rule and
-  20 to 112 ms without. Taken over a block, the side with the rule collected more on both platforms (Paper 172 ms a
-  block on average with the rule and 107 without; NeoForge 109 and 65; averages of the 12 figures of the report's table, worked
+- **Ticks over 50 ms, with the time of the collections beside them; the cause is not claimed.** Paper: 4 ticks with
+  the rule and 3 without, in 7 of the 24 blocks (the longest 81.4905 ms with the rule, 71.3110 ms without). NeoForge:
+  3 ticks with the rule, in 3 blocks, and none without (the longest 159.0109 ms, with the rule in job 3 block 4). The
+  server's garbage collection time within a block (a running total of the server's collectors, in the file; it does
+  not say in which tick they ran) was, in the blocks that had a tick over 50 ms, Paper 151, 157, 228 and 241 ms with
+  the rule and 148, 143 and 106 ms without; in the blocks that had none, 93 to 207 ms with the rule and 58 to 174 ms
+  without. NeoForge: 101, 183 and 128 ms with the rule; in the blocks with none 37 to 139 ms with the rule and 20 to
+  112 ms without. Taken over a block, the side with the rule collected more on both platforms (Paper 172 ms a block on
+  average with the rule and 107 without; NeoForge 109 and 65; averages of the 12 figures of the report's table, worked
   out here), which is no more than a difference beside the time. The ranges overlap, so the collections do not by
   themselves tell which blocks had a long tick. A long tick could also be the host machine, the server's own work
   (saving, chunk work) or the scene; none of these is tested.
