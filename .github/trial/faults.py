@@ -1,4 +1,4 @@
-# Not counted: the planted faults of #47 (sleep stand-up) and #333 (smelt whose recipe a reload removed), runs 1 and 2.
+# Not counted: the planted faults of #122 (M3: the far owner's rows are acted on from the table's answer), runs 1 to 3.
 # Usage: as faults-main9.py, whose form and helpers this keeps.
 import os, re, shutil, subprocess, sys
 from pathlib import Path
@@ -6,116 +6,50 @@ from pathlib import Path
 # A row that is there only when a stand-in player was asked something untaught outside any check (#391).
 OUTSIDE_ROW = "stand_in_untaught_calls_outside_a_check"
 
-CORE = "../../core/src/main/java/dev/hallonia/spike/core/"
-PACK_RULES = CORE + "PackRules.java"
-DOOR_LINES = CORE + "PackDoorLines.java"
-UPKEEP = CORE + "HungerUpkeep.java"
-GAUGE = CORE + "HungerGauge.java"
-WATCH = CORE + "HealthWatch.java"
-MEAL = CORE + "Meal.java"
-DISPENSED = "src/main/java/dev/hallonia/spike/paper/DispensedArmour.java"
-DEMO = "src/main/java/dev/hallonia/spike/paper/DemoMode.java"
+PAPER = "src/main/java/dev/hallonia/spike/paper/"
+GATHER_WOOD = PAPER + "errand/GatherWood.java"
+HARVEST_CROPS = PAPER + "errand/HarvestCrops.java"
+WORKLOAD = PAPER + "workload/Workload.java"
+OWN_RULE = "        if (WorkArea.ownerIsFar(worker) && partDone().isEmpty()) {\n"
+ANY_FAR_OWNER = "        if (WorkArea.ownerIsFar(worker)) {\n"
 
 # 'run' is the Paper job that makes the start. No proof is decided by another fault of its start.
-SLEEP = "src/main/java/dev/hallonia/spike/paper/home/Sleep.java"
-SMELT = "src/main/java/dev/hallonia/spike/paper/errand/SmeltErrand.java"
-FIGHTER = "src/main/java/dev/hallonia/spike/paper/fight/FightingMannequin.java"
-SHIELD_RULE = "src/main/java/dev/hallonia/spike/paper/fight/ShieldRule.java"
-ERRAND = "src/main/java/dev/hallonia/spike/paper/errand/"
-PICKUP = ERRAND + "Pickup.java"
-THROUGH_LEAVES = ERRAND + "ThroughLeaves.java"
-TREE_DROPS = ERRAND + "TreeDrops.java"
-
 STARTS = {
-    # Waking leaves the body where it lay (#47): the standing box is in the stone block above the bed.
-    'wake-in-place': {
+    # Before the mend: the wood errand stops for a far owner whatever the table answered.
+    'wood-stops-beside-the-table': {
         'run': 1,
-        'edits': [(SLEEP, "        steps.run(() -> standUpWhereItFits(body));\n", "        steps.run(() -> { });\n")],
-        'proofs': [("A body woken under a low ceiling is not moved out of it", 'sleep_stands_up_where_a_body_fits', 'FAIL',
-                    r"on the bed under the block: true; after waking it is at .* meets: STONE at \d+ \d+ \d+")],
+        'edits': [(GATHER_WOOD, OWN_RULE, ANY_FAR_OWNER)],
+        'proofs': [("A wood errand that stops mid-tree although its table says carry on fails the check",
+                    'triage_owner_far_mid_tree_carries_on_if_the_table_says_so', 'FAIL',
+                    r"^owner left at tick \d+, mid-unit true; .*stop lines \[gather stopped: owner too far; .*"
+                    r"oak 3 of 4 standing")],
         'only': True,
     },
-    # The stand-up test always says it fits: the same result by another road (a body already in the ceiling is left).
-    'wake-thinks-it-fits': {
+    # The same for the crops errand.
+    'crops-stop-beside-the-table': {
         'run': 2,
-        'edits': [(SLEEP, "|| !isWithin(body, lyingAt, LIES_WITHIN) || standingBoxFits(body.getLocation())) {",
-                   "|| !isWithin(body, lyingAt, LIES_WITHIN) || true) {")],
-        'proofs': [("A body that is told it fits is left in the ceiling", 'sleep_stands_up_where_a_body_fits', 'FAIL',
-                    r"meets: STONE at \d+ \d+ \d+")],
+        'edits': [(HARVEST_CROPS, OWN_RULE, ANY_FAR_OWNER)],
+        'proofs': [("A crops errand that stops mid-plot although its table says carry on fails the check",
+                    'triage_owner_far_mid_plot_carries_on_if_the_table_says_so', 'FAIL',
+                    r"^owner left at tick \d+, mid-unit true; .*stop lines \[harvest stopped: owner too far; .*"
+                    r"replanted 0 time")],
         'only': True,
     },
-    # The mend as 56b44f06 had it: it reads the bed the sleep chose, which the morning has forgotten (ownerInBed(false)).
-    'wake-reads-the-forgotten-bed': {
+    # Row 3's answer is not acted on: the errand gets its tick, and finishes its unit. No new check is proved here, but
+    # the two older ones must now hold the table's answer, as the errand no longer stops mid-unit by itself.
+    'row-3-not-acted-on': {
         'run': 3,
-        'edits': [(SLEEP, "if (!isAsleep() || !isWithin(body, lyingAt, LIES_WITHIN) || standingBoxFits(body.getLocation())) {",
-                   "if (!isAsleep() || bed == null || !isWithin(body, lyingAt, LIES_WITHIN) || standingBoxFits(body.getLocation())) {")],
-        'proofs': [("A body woken the way of a morning is moved out of the ceiling", 'sleep_stands_up_where_a_body_fits', 'FAIL',
-                    r"meets: STONE at \d+ \d+ \d+")],
-        'only': True,
-    },
-    # Each tick it turns to its opponent the body's speed across is taken away, the push of a hit with it.
-    'fight-takes-the-push-away': {
-        'run': 3,
-        'edits': [(FIGHTER, "        body.setBodyYaw(yaw);\n",
-                   "        body.setBodyYaw(yaw);\n        body.setVelocity(new org.bukkit.util.Vector(0.0,"
-                   " body.getVelocity().getY(), 0.0));\n")],
-        'proofs': [("A hit in a fight pushes for one tick only", 'fight_a_hit_in_a_fight_pushes_as_the_rule', 'FAIL',
-                    r"^pushed 0\.(39|40)\d blocks away from the zombie that hit it, the rule gives 1\.9[89]\d ")],
-        'only': True,
-    },
-    # The tempting mend of #557: the plugin itself pushes where the game does not, a hit in the 10 ticks after another.
-    'pushes-where-the-game-does-not': {
-        'run': 3,
-        'edits': [(SHIELD_RULE, "        BlocksAttacks shield = raisedShield(body);\n",
-                   "        Location hitFrom = event.getDamageSource().getSourceLocation();\n"
-                   "        if (body.getNoDamageTicks() > 10 && hitFrom != null) {\n"
-                   "            body.setVelocity(body.getLocation().subtract(hitFrom).toVector().setY(0.0).normalize()"
-                   ".multiply(0.4)\n                    .setY(body.getVelocity().getY()));\n        }\n"
-                   "        BlocksAttacks shield = raisedShield(body);\n")],
-        'proofs': [("A hit right after a blocked one pushes", 'fight_a_hit_right_after_a_blocked_one_hurts_and_does_not_push',
-                    'FAIL', r"^pushed (0\.[5-9]|1\.\d)\d* blocks away from the zombie that hit it, the rule gives 0\.000 ")],
-        'only': True,
-    },
-    # The look for a leaf stops 0.001 inside the body's side, as before the mend: a leaf met by less is not found.
-    'side-look-ends-short': {
-        'run': 1,
-        'edits': [(THROUGH_LEAVES, "ONLY_TOUCHING = 1.0E-7;", "ONLY_TOUCHING = 0.001;")],
-        'proofs': [("A leaf that the body's side meets by a hair stops it until it gives the drop up",
-                    'gather_breaks_a_leaf_the_body_side_meets_by_a_hair', 'FAIL',
-                    r"^body and drop put in place: true, .*gave up on a drop: more than 80 ticks spent on it, walking round:"
-                    r" false; .*pressed against: OAK_LEAVES")],
-        'only': True,
-    },
-    # Oak logs are walked to and never picked up: all four end lying and the stop line says so, which the check passed
-    # until now. Other gathering checks fail too; they are listed in the report and prove nothing.
-    'oak-logs-stay-lying': {
-        'run': 2,
-        'edits': [(PICKUP, "        if (!isTakeableNow(worker, item)) {\n            return;\n",
-                   "        if (!isTakeableNow(worker, item) || item.getItemStack().getType() == Material.OAK_LOG) {\n"
-                   "            return;\n")],
-        'proofs': [("A grown tree whose logs stay lying fails its check", 'gather_game_grown_tree', 'FAIL',
-                    r"logs still standing: 0; 0 logs in the pack, 4 left lying; .*, of logs: [1-4];")],
-    },
-    # A log is given up on the second tick of fetching it. Whether it is picked up later in passing is the game's chance:
-    # the check must fail on the giving up alone. Other gathering checks fail too, as above.
-    'logs-given-up-at-once': {
-        'run': 3,
-        'edits': [(TREE_DROPS, "        if (dropTicks > COLLECT_BUDGET) {\n",
-                   "        if (dropTicks > (Tree.isTrunk(drop.getItemStack().getType()) ? 0 : COLLECT_BUDGET)) {\n")],
-        'proofs': [("A log of a grown tree given up on the way fails its check", 'gather_game_grown_tree', 'FAIL',
-                    r"logs still standing: 0; .*, of logs: [1-4];")],
+        'edits': [(WORKLOAD, "            case STOP_JOB_FOR_GOOD -> oneTick(worker, this::stopJobForOwnerFar);\n",
+                   "            case STOP_JOB_FOR_GOOD -> oneTick(worker, current::work);\n")],
+        'proofs': [("Row 3 not acted on mid-tree fails its check", 'triage_owner_far_mid_tree_backlog_full', 'FAIL',
+                    r"mid-unit true;"),
+                   ("Row 3 not acted on mid-plot fails its check", 'triage_owner_far_mid_plot_backlog_full', 'FAIL',
+                    r"mid-unit true;")],
     },
 }
 
-# Not run by this script: the fault of the reload check, which is judged in the -Preload pass (this script runs the
-# counted pass only, and its proof needs the check to be PASS in the counted results). Its edit is checked to fit.
-# Shown by hand: ./gradlew headlessChecks -Preload with this edit; the check must FAIL after 200 ticks with a detail
-# like "smelt: not ended; dirt in the pack 0, in the furnace 3 (of 3); craft of 1 barrier: not asked".
-RELOAD_FAULTS = {
-    'smelt-ignores-its-removed-recipe': [
-        (SMELT, "        if (SmeltingGone.hasEnded(now, Items.isNothing(inInput) ? null : Items.id(inInput.getType()),",
-         "        if (false && SmeltingGone.hasEnded(now, Items.isNothing(inInput) ? null : Items.id(inInput.getType()),")],
-}
+# No fault of a reload check in this change.
+RELOAD_FAULTS = {}
 
 # The red proofs of normal_start_check.py, which has no row in the results. Each fault is caught by one line of that
 # check, named here, and 'said' is all it may say: that problem and no other, and what it saw of the other fact.
