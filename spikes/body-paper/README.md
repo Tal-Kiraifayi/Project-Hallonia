@@ -646,7 +646,8 @@ One check more, `sulfur_cube_touch_is_harmless` (HAL-DEF-40, finding 10): 822 in
 known gaps. Tested: GitHub run 53082608062 on 0f4278ef (server run 173), all five Paper passes. Planted fault: `CubeMobTouch`
 asks no cube for its attack damage; the check then failed.
 Four checks more, the `dispenser_armour_` ones (HAL-DEF-42; [armour from a dispenser](#armour-from-a-dispenser)): 826 in
-all, 822 expected to pass, the same 4 known gaps. Hypothesis: no server has run these four yet.
+all, 822 expected to pass, the same 4 known gaps. Tested: GitHub run 53103259403 on 5f74cac9 (server run 176), all five
+Paper passes.
 
 | Check | What it shows |
 |---|---|
@@ -1538,7 +1539,9 @@ Issue 450 with step 4 of #434; `LIVE` records only. Items in doubt (a move threw
 
 ### Armour from a dispenser
 
-HAL-DEF-42; the owner, 2026-12-31. Hypothesis, all of it, until a server has run it. A dispenser puts armour or a shield
+HAL-DEF-42; the owner, 2026-12-31. What the checks below stage is Tested in GitHub run 53103259403, on Paper and on the
+mod (5 of 5 each). Hypothesis, as no check stages them: the standstill and the two limits named here. What only a person
+sees is PCK-17's. A dispenser puts armour or a shield
 on any living body whose slot is empty. On a companion the piece goes into its own slot of the pack in the same call, as
 if its owner had put it there, and the record is written at once
 ([DispensedArmour.java](src/main/java/dev/hallonia/spike/paper/DispensedArmour.java)). What the pack cannot take the
@@ -1553,10 +1556,10 @@ own call: the redstone before it is not staged, nor a companion that stands stil
 
 | Check | Result | What it shows | Fault that should fail it |
 |---|---|---|---|
-| `dispenser_armour_goes_into_the_pack` | Not run | Four pieces of armour and a shield on a bare companion: each in its slot of the pack, the record and the file saved in the same call, the helmet as worn as it was, none on the ground or left in the dispenser; the same after the next dressing | nothing listens for the dispenser; the record is not written at once; the event stays cancelled, so the piece is there twice |
-| `dispenser_armour_with_no_free_slot_lies_on_the_ground` | Not run | A helmet before the body shows the one its owner put in, boots over a small bound, leggings as the companion leaves, a chestplate with items in doubt, and a helmet with one on: each once on the ground, the pack and the body as they were | a filled slot is not asked about; whether the companion leaves is not asked; neither the door nor whether the owner is here is asked |
-| `dispenser_armour_is_kept_over_its_death` | Not run | Killed in the call a helmet was put on: the new body wears it. Boots dispensed on the dead body are on the ground | nothing listens for the dispenser |
-| `dispenser_armour_is_in_the_file_of_a_leave_right_after` | Not run | The owner leaves in the call a helmet, and later leggings, were put on: in the file, once, and worn after the next login. Boots while the companion waits for a second login are on the ground and in no pack | neither the door nor whether the owner is here is asked (a live record's door refuses for an owner who is not here too, so one alone is not seen) |
+| `dispenser_armour_goes_into_the_pack` | Tested, run 53103259403 (5 of 5) | Four pieces of armour and a shield on a bare companion: each in its slot of the pack, the record and the file saved in the same call, the helmet as worn as it was, none on the ground or left in the dispenser; the same after the next dressing | nothing listens for the dispenser; the record is not written at once; the event stays cancelled, so the piece is there twice |
+| `dispenser_armour_with_no_free_slot_lies_on_the_ground` | Tested, run 53103259403 (5 of 5) | A helmet before the body shows the one its owner put in, boots over a small bound, leggings as the companion leaves, a chestplate with items in doubt, and a helmet with one on: each once on the ground, the pack and the body as they were | a filled slot is not asked about; whether the companion leaves is not asked; neither the door nor whether the owner is here is asked |
+| `dispenser_armour_is_kept_over_its_death` | Tested, run 53103259403 (5 of 5) | Killed in the call a helmet was put on: the new body wears it. Boots dispensed on the dead body are on the ground | nothing listens for the dispenser |
+| `dispenser_armour_is_in_the_file_of_a_leave_right_after` | Tested, run 53103259403 (5 of 5) | The owner leaves in the call a helmet, and later leggings, were put on: in the file, once, and worn after the next login. Boots while the companion waits for a second login are on the ground and in no pack | neither the door nor whether the owner is here is asked (a live record's door refuses for an owner who is not here too, so one alone is not seen) |
 
 ### An error halfway through an item move
 
