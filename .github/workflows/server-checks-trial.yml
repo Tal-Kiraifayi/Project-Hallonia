@@ -13,10 +13,10 @@ permissions:
   contents: read
 
 env:
-  # Minecraft 26.4.1, the next-version branch (#211, #568), Paper build 94 and NeoForge 26.4.1.9-beta, at 75bad4438062d8b4ae7455d2b8b0fdf60341e6ae. Five passes of Paper, five of NeoForge and five of the normal start.
-  BASELINE: 75bad4438062d8b4ae7455d2b8b0fdf60341e6ae
+  # Minecraft 26.4.1 again (#211, #568), the stand-in player mended, at 132e572ad3f80bfbed351542bec806ded81a922e. Five passes of Paper, five of NeoForge and five of the normal start.
+  BASELINE: 132e572ad3f80bfbed351542bec806ded81a922e
   # The data reload check runs alone, four times, on the same commit.
-  RELOAD_COMMIT: 75bad4438062d8b4ae7455d2b8b0fdf60341e6ae
+  RELOAD_COMMIT: 132e572ad3f80bfbed351542bec806ded81a922e
   PAPER_JAR: paper-26.4.1-94.jar
   PAPER_SHA256: 63ed116cc87ad2741044ee235b12f1bbcceddbf5699dfbfda6b528e2acf64010
 
