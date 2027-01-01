@@ -189,6 +189,32 @@ class SessionCompanionEatsTest {
     }
 
     @Test
+    void asItsOwnerLeavesAPieceWithNoRoomInThePackGoesToThem() {
+        beginsToEatBread();
+        game.rows = 0;
+        List<String> taken = new ArrayList<>();
+        nourishment.stopEatingAndGive((piece, refused) -> {
+            taken.add(piece);
+            return PutAwayLines.Place.INVENTORY;
+        });
+        assertEquals(List.of("bread"), taken);
+        assertEquals(List.of(), nourishment.condition().beside());
+        assertEquals("Wren's pack is full: what was left of their meal is in your inventory.", owner.told().getLast());
+    }
+
+    @Test
+    void whatItsOwnerDoesNotTakeIsKeptBesideThePackOnce() {
+        beginsToEatBread();
+        game.rows = 0;
+        nourishment.stopEatingAndGive((piece, refused) -> {
+            throw new IllegalStateException("gone");
+        });
+        assertEquals(List.of("bread"), nourishment.condition().beside());
+        assertEquals("Wren's pack is full: what was left of their meal could not be put anywhere: they keep it.",
+                owner.told().getLast());
+    }
+
+    @Test
     void theOneThatTakesItsPlaceGoesOnWithItsHunger() {
         nourishment.hunger().set(9, 2.0F);
         nourishment.hunger().exhaust(1.5F);

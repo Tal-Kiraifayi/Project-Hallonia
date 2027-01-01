@@ -15,7 +15,9 @@ import java.util.function.Function;
  */
 public final class Nourishment<B extends BodyLife & BodyState, I> implements Feeding<B> {
     private final BodyPresence<B> presence;
+    private final String name;
     private final Consumer<String> say;
+    private final Consumer<String> tellOwner;
     private final Function<B, EatingBody<I>> asEating;
     private final Hunger hunger = new Hunger();
     private final HungerUpkeep upkeep;
@@ -27,7 +29,9 @@ public final class Nourishment<B extends BodyLife & BodyState, I> implements Fee
     Nourishment(String name, BodyPresence<B> presence, Larder<I> larder, Foods<I> foods,
             Function<B, EatingBody<I>> asEating, Consumer<String> say, Consumer<String> tellOwner) {
         this.presence = presence;
+        this.name = name;
         this.say = say;
+        this.tellOwner = tellOwner;
         this.asEating = asEating;
         this.upkeep = new HungerUpkeep(name, hunger, say, tellOwner);
         this.healthWatch = new HealthWatch(say);
@@ -131,5 +135,23 @@ public final class Nourishment<B extends BodyLife & BodyState, I> implements Fee
     @Override
     public void stopEatingAndKeep() {
         meal.interrupt(body, meal::keepUntilThereIsRoom);
+    }
+
+    /**
+     * For the last moment of its owner's login, before their file is written: as {@link #stopEating}, but what has no
+     * room in the pack goes to its owner, who is told where it is. What they do not take is kept beside the pack.
+     */
+    public void stopEatingAndGive(OwnersHands<I> owner) {
+        meal.interrupt(body, left -> tellOwner.accept(PutAwayLines.mealWent(name, whereItWent(left, owner))));
+    }
+
+    private PutAwayLines.Place whereItWent(I left, OwnersHands<I> owner) {
+        try {
+            return owner.take(left, meal::keepUntilThereIsRoom);
+        } catch (RuntimeException nothingTaken) {
+            meal.keepUntilThereIsRoom(left);
+            say.accept("could not give " + left + " to their owner; they keep it: " + nothingTaken);
+            return PutAwayLines.Place.KEPT;
+        }
     }
 }

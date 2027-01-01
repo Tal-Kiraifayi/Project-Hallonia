@@ -2,15 +2,17 @@ package dev.hallonia.spike;
 
 import dev.hallonia.spike.core.Home;
 import dev.hallonia.spike.core.Owner;
+import dev.hallonia.spike.core.OwnersHands;
 import java.util.Optional;
 import java.util.UUID;
+import net.minecraft.world.item.ItemStack;
 
 /**
  * What the mod's companion asks of its owner over what the core's rules ask ({@link Owner}): what only the return after
- * a death, the fight and the pack need. The play start wraps a real player ({@link PlayerOwner}); the checks use a
- * stand-in they can script.
+ * a death, the fight, the pack and a meal at a leave need. The play start wraps a real player ({@link PlayerOwner});
+ * the checks use a stand-in they can script.
  */
-interface ModOwner extends Owner {
+interface ModOwner extends Owner, OwnersHands<ItemStack> {
     /** True while they are dead, on the respawn screen too. */
     boolean isDead();
 

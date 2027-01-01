@@ -14,7 +14,6 @@ import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.decoration.Mannequin;
-import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.gamerules.GameRules;
 
@@ -158,16 +157,8 @@ record HungryMannequin(MannequinBody body, Consumer<MannequinBody> dressing) imp
         dressing.accept(body);
     }
 
-    /** One the level does not hold at once (its chunk is going, or another mod refused it) counts as not dropped. */
     @Override
     public void drop(ItemStack item) {
-        ServerLevel level = (ServerLevel) mannequin().level();
-        ItemEntity dropped = new ItemEntity(level, mannequin().getX(), mannequin().getY(), mannequin().getZ(),
-                item.copy());
-        dropped.setDefaultPickUpDelay();
-        if (!level.addFreshEntity(dropped) || level.getEntity(dropped.getUUID()) != dropped) {
-            dropped.discard();
-            throw new IllegalStateException("the dropped item did not come into the world");
-        }
+        ItemDrop.atTheFeetOf(mannequin(), item);
     }
 }

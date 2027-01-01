@@ -8,6 +8,8 @@ import dev.hallonia.spike.core.Home;
 import dev.hallonia.spike.core.HorizontalDistance;
 import dev.hallonia.spike.core.Hunger;
 import dev.hallonia.spike.core.KeptCondition;
+import dev.hallonia.spike.core.OwnersHands;
+import dev.hallonia.spike.core.PackRules;
 import dev.hallonia.spike.core.Position;
 import dev.hallonia.spike.core.Standing;
 import java.util.List;
@@ -15,18 +17,21 @@ import java.util.Optional;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.StringTag;
+import net.minecraft.world.Container;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.decoration.Mannequin;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
 /**
  * Checks of a companion's hunger, meals and healing. The names, scenes and numbers are those of the Paper plugin's
- * {@code HungerChecks}, written out here; hunger_kept_over_a_restart is the mod's own. A scene is set after the tick of
+ * {@code HungerChecks}, written out here; hunger_kept_over_a_restart and hunger_meal_at_a_leave_with_a_full_pack are
+ * the mod's own. A scene is set after the tick of
  * its number, so what it does is read whole ticks later.
  */
 final class HungerChecks {
@@ -39,7 +44,7 @@ final class HungerChecks {
     static List<Check> all(HeldBodies held) {
         return List.of(new EatBread(), new EatsBread(held), new StewBowl(held), new HealsWhenFed(held),
                 new NoSprintWhenLow(held), new SprintAtSeven(held), new HitCost(held), new AfterReturn(held),
-                new Gauge(held), new OverARestart(held));
+                new Gauge(held), new OverARestart(held), new AtALeaveWithAFullPack(held));
     }
 
     /** What the game does by itself when a mannequin uses bread, with no companion there: the meals rest on it. */
@@ -621,6 +626,85 @@ final class HungerChecks {
             player = readFrom(file, arena);
             session = session(arena.level.getServer());
             joins(arena, 0);
+        }
+    }
+
+    /** Paper's rule for the last write of a login: {@code DemoCompanion.settlesForTheRecord} there. */
+    private static final class AtALeaveWithAFullPack extends Hungry {
+        private static final String MEAL_LINE = "Ranger's pack is full: what was left of their meal ";
+        private static final String IN_THE_INVENTORY = "is in your inventory.";
+        private static final String ON_THE_GROUND = "is on the ground beside you.";
+
+        AtALeaveWithAFullPack(HeldBodies held) {
+            super(held);
+        }
+
+        @Override
+        public String id() {
+            return "hunger_meal_at_a_leave_with_a_full_pack";
+        }
+
+        @Override
+        public String claim() {
+            return "An owner leaves in the middle of a meal with no room in the pack: the piece is in their inventory,"
+                    + " also before a second login; with no room there, or for a dead owner, on the ground at their"
+                    + " feet; and beside the pack if nobody takes it. It is there once, and they are told where";
+        }
+
+        @Override
+        Outcome step(Arena arena, int tick) {
+            player = new PackChecks.PackPlayer(arena.level, id);
+            player.setPos(arena.x(0), FEET, arena.z(0));
+            OwnersHands<ItemStack> theirs = new PlayersHands(player);
+            leaves(arena, "a leave", theirs, () -> session.left(id), "1, 0, 0", IN_THE_INVENTORY);
+            player.getInventory().clearContent();
+            leaves(arena, "a second login", theirs, () -> {
+                packs.ownerLeaves(id);
+                session.leftForSecondLogin(id);
+            }, "1, 0, 0", IN_THE_INVENTORY);
+            player.getInventory().clearContent();
+            session.left(id);
+            fill(player.getInventory(), 36);
+            leaves(arena, "no room with them", theirs, () -> session.left(id), "0, 1, 0", ON_THE_GROUND);
+            player.getInventory().clearContent();
+            player.setHealth(0.0F);
+            leaves(arena, "dead", theirs, () -> session.left(id), "0, 1, 0", ON_THE_GROUND);
+            leaves(arena, "nobody takes it", (piece, refused) -> {
+                throw new IllegalStateException("the check's owner takes nothing");
+            }, () -> session.left(id), "0, 0, 1", "could not be put anywhere: they keep it.");
+            return finish(arena.level);
+        }
+
+        private void leaves(Arena arena, String how, OwnersHands<ItemStack> hands, Runnable leave, String places,
+                String told) {
+            session = session(arena.level.getServer());
+            player.pack().clearContent();
+            player.pack().setItem(0, new ItemStack(Items.BREAD));
+            joins(arena, 0);
+            owner.hasHands(hands);
+            hunger().set(12, 0.0F);
+            session.tick();
+            record(how + ", in its hand", worn(EquipmentSlot.MAINHAND), "1 bread");
+            fill(player.pack(), PackRules.STORAGE_SLOTS);
+            leave.run();
+            record(how + ", bread in the inventory, on the ground, beside the pack", fmt("%d, %d, %d",
+                    player.getInventory().countItem(Items.BREAD), breadPickedOffTheGround(arena),
+                    player.pack().condition().now().beside().size()), places);
+            record(how + ", told", owner.told().stream().filter(line -> line.contains("meal")).toList().toString(),
+                    "[" + MEAL_LINE + told + "]");
+        }
+
+        private static void fill(Container container, int slots) {
+            for (int slot = 0; slot < slots; slot++) {
+                container.setItem(slot, new ItemStack(Items.GRAVEL, 64));
+            }
+        }
+
+        private int breadPickedOffTheGround(Arena arena) {
+            List<ItemEntity> lying = arena.level.getEntitiesOfClass(ItemEntity.class,
+                    player.getBoundingBox().inflate(2.0), item -> item.getItem().is(Items.BREAD));
+            lying.forEach(ItemEntity::discard);
+            return lying.stream().mapToInt(item -> item.getItem().getCount()).sum();
         }
     }
 }

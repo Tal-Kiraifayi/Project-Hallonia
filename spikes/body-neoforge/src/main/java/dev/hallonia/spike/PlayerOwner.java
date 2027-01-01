@@ -3,14 +3,17 @@ package dev.hallonia.spike;
 import dev.hallonia.spike.core.Facing;
 import dev.hallonia.spike.core.Home;
 import dev.hallonia.spike.core.Position;
+import dev.hallonia.spike.core.PutAwayLines.Place;
 import dev.hallonia.spike.core.Standing;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Consumer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.LevelData;
@@ -69,6 +72,11 @@ record PlayerOwner(MinecraftServer server, UUID id) implements ModOwner {
     @Override
     public boolean hasId(UUID entityId) {
         return id.equals(entityId);
+    }
+
+    @Override
+    public Place take(ItemStack piece, Consumer<ItemStack> refused) {
+        return new PlayersHands(player()).take(piece, refused);
     }
 
     @Override

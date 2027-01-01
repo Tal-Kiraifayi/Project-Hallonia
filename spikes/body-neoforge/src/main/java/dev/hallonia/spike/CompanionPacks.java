@@ -60,7 +60,7 @@ final class CompanionPacks implements SessionListener<ModOwner, SessionCompanion
         // A replaced one's stays until its replacement, told of next, has taken over its hunger.
         OwnersPack pack = how == Ended.REPLACED ? packs.get(ownerId) : packs.remove(ownerId);
         if (pack != null) {
-            pack.ends();
+            pack.ends(how);
         }
     }
 
@@ -76,6 +76,17 @@ final class CompanionPacks implements SessionListener<ModOwner, SessionCompanion
         pack.ownerIsAway = false;
         pack.tellingThrew = false;
         pack.isFedFromItsOwnersPackNow();
+    }
+
+    /**
+     * Before a leave for a second login, which {@link #ended} is not told of: the file the new login is read from is
+     * written after this, so a meal's piece goes to its owner now and is there once.
+     */
+    void ownerLeaves(UUID ownerId) {
+        OwnersPack pack = packs.get(ownerId);
+        if (pack != null) {
+            pack.itsMealEnds();
+        }
     }
 
     /** The hunger and meals of this owner's companion, for the checks. */
@@ -179,11 +190,20 @@ final class CompanionPacks implements SessionListener<ModOwner, SessionCompanion
             }
         }
 
-        /** Its last condition is kept in the record, with its meal's piece back in the pack or beside it. */
-        void ends() {
+        /** The piece goes back into the pack; with no room there to its owner, as on Paper. */
+        void itsMealEnds() {
+            nourishment.stopEatingAndGive((piece, refused) -> owner.login().take(piece, refused));
+        }
+
+        /** Its last condition is kept in the record. Only one that is replaced keeps a piece: the next one has it. */
+        void ends(Ended how) {
             shuts();
             try {
-                nourishment.stopEatingAndKeep();
+                if (how == Ended.REPLACED) {
+                    nourishment.stopEatingAndKeep();
+                } else {
+                    itsMealEnds();
+                }
             } finally {
                 fedFrom.condition().staysAs(nourishment.condition());
             }

@@ -13,8 +13,8 @@ import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
 /**
- * The play start's four handlers, each passing one game event to the session, and the tick and the stop to the doors
- * after it, whatever the session threw; they do nothing else.
+ * The play start's four handlers, each passing one game event to the session, the tick and the stop to the doors after
+ * it, and a leave for a second login to the packs before it, whatever the one before threw; they do nothing else.
  *
  * @param session the play start's one session
  * @param doors the doors its companions open; ticked after them, and stopped once their bodies are gone, which would
@@ -71,7 +71,7 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
  *     (session_owner_leaves_in_its_return_and_joins_again).
  */
 record DemoEvents(CompanionSession<ModOwner, SessionCompanion<MannequinBody>> session, CompanionDoors doors,
-        SessionLog log) {
+        CompanionPacks packs, SessionLog log) {
     void onLogin(PlayerEvent.PlayerLoggedInEvent event) {
         ServerPlayer player = (ServerPlayer) event.getEntity();
         session.joined(player.getUUID(), new PlayerOwner(player.level().getServer(), player.getUUID()));
@@ -80,7 +80,7 @@ record DemoEvents(CompanionSession<ModOwner, SessionCompanion<MannequinBody>> se
     void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
         UUID id = event.getEntity().getUUID();
         if (isSecondLogin(event.getEntity().level().getServer(), id)) {
-            session.leftForSecondLogin(id);
+            EachTried.all(List.of(() -> packs.ownerLeaves(id), () -> session.leftForSecondLogin(id)));
         } else {
             session.left(id);
         }

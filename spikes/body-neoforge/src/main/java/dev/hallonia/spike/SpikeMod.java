@@ -136,7 +136,7 @@ public final class SpikeMod {
                         RunningServer.turns(), (MannequinBody body) -> {
                         }, RunningServer::returnFor, LOGGER::info),
                 new JoinRule(CompanionSettings.DEFAULTS, InstantSource.system()), parts, LOGGER::info,
-                CompanionSettings.DEFAULTS.secondLoginWait(), InstantSource.system()), doors, LOGGER::info);
+                CompanionSettings.DEFAULTS.secondLoginWait(), InstantSource.system()), doors, packs, LOGGER::info);
         NeoForge.EVENT_BUS.addListener(events::onLogin);
         NeoForge.EVENT_BUS.addListener(events::onLogout);
         NeoForge.EVENT_BUS.addListener(events::onServerTick);
