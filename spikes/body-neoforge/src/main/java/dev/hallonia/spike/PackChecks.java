@@ -75,7 +75,7 @@ final class PackChecks {
     }
 
     /** A player on no list. NeoForge's fake player opens no screen; this one keeps it open, as a real one does. */
-    private static final class PackPlayer extends FakePlayer {
+    static final class PackPlayer extends FakePlayer {
         private final List<String> told = new ArrayList<>();
         private String title = "";
 
@@ -132,9 +132,16 @@ final class PackChecks {
         }
     }
 
-    private static String named(ItemStack stack) {
+    static String named(ItemStack stack) {
         return stack.isEmpty() ? "nothing"
                 : stack.getCount() + " " + BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath();
+    }
+
+    /** As the game writes a player's file. */
+    static CompoundTag saved(PackPlayer player) {
+        TagValueOutput file = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, player.registryAccess());
+        player.saveWithoutId(file);
+        return file.buildResult();
     }
 
     /** What lies where, the empty slots left out. */
@@ -149,10 +156,11 @@ final class PackChecks {
     }
 
     /** A session whose companions have packs: nothing dresses a body but its pack. */
-    private abstract static class Packed extends SessionCheck {
+    abstract static class Packed extends SessionCheck {
         final UUID id = idOf(id());
         CompanionSession<ModOwner, SessionCompanion<MannequinBody>> session;
         PackPlayer player;
+        CompanionPacks packs;
 
         Packed(HeldBodies held) {
             super(held);
@@ -165,7 +173,7 @@ final class PackChecks {
 
         @Override
         final CompanionSession<ModOwner, SessionCompanion<MannequinBody>> session(MinecraftServer server) {
-            CompanionPacks packs = new CompanionPacks(NAME);
+            packs = new CompanionPacks(NAME);
             hears(EventPriority.NORMAL, PlayerInteractEvent.EntityInteract.class, packs::onRightClick);
             return session(server, new LevelGround(server), packs);
         }
@@ -624,13 +632,6 @@ final class PackChecks {
             record("on the new body's head", worn(EquipmentSlot.HEAD), "1 diamond_helmet");
             record("the unreadable item written again", yesNo(storedItems(saved(player)).contains(unreadable)), "yes");
             return finish(arena.level);
-        }
-
-        /** As the game writes a player's file. */
-        private static CompoundTag saved(PackPlayer player) {
-            TagValueOutput file = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, player.registryAccess());
-            player.saveWithoutId(file);
-            return file.buildResult();
         }
 
         private static ListTag storedItems(CompoundTag file) {
