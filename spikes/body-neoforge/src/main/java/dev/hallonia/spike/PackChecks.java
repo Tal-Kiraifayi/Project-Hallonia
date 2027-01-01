@@ -7,6 +7,7 @@ import dev.hallonia.spike.core.CompanionSession;
 import dev.hallonia.spike.core.Facing;
 import dev.hallonia.spike.core.HeldBodies;
 import dev.hallonia.spike.core.Home;
+import dev.hallonia.spike.core.KeptCondition;
 import dev.hallonia.spike.core.Position;
 import dev.hallonia.spike.core.SessionCompanion;
 import dev.hallonia.spike.core.Standing;
@@ -14,6 +15,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalDouble;
 import java.util.OptionalInt;
 import java.util.Random;
 import java.util.TreeMap;
@@ -82,8 +84,8 @@ final class PackChecks {
         return List.of(new OfANewCompanion(held), new OpensForItsOwnerAlone(held), new WornSlots(held),
                 new PutsAWrongPieceRight(held), new TakesNothingTooHeavy(held),
                 new LosesNothingOfALargeStack(held), new ATotemIsUsedUp(held), new OverItsDeath(held),
-                new OverItsOwnersDeath(held), new OverARestart(held), new OfAnUnreadableRecord(held),
-                new TellsAnOwnerWhoIsBack(held));
+                new OverItsOwnersDeath(held), new OverARestart(held), new WithoutAnUnwritablePiece(held),
+                new OfAnUnreadableRecord(held), new TellsAnOwnerWhoIsBack(held));
     }
 
     /** A player on no list. NeoForge's fake player opens no screen; this one keeps it open, as a real one does. */
@@ -159,7 +161,12 @@ final class PackChecks {
 
         /** As the game writes a player's file. */
         CompoundTag saved() {
-            TagValueOutput file = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, registryAccess());
+            return saved(ProblemReporter.DISCARDING);
+        }
+
+        /** As {@link #saved()}; what the game would log of it goes to {@code problems}. */
+        CompoundTag saved(ProblemReporter problems) {
+            TagValueOutput file = TagValueOutput.createWithContext(problems, registryAccess());
             saveWithoutId(file);
             return file.buildResult();
         }
@@ -837,6 +844,50 @@ final class PackChecks {
                     yesNo(packIn(player.saved()).getListOrEmpty("items").contains(unreadable)), "yes");
             record("told", toldOfWhatCouldNotBeRead(owner), "[I can't read 1 of the things in my pack, so I'm keeping"
                     + " it safe but can't show it. It may come back when the server has what it was made with.]");
+            return finish(arena.level);
+        }
+    }
+
+    /** A damage below 0 is refused by the game's codec as it is written, as what another mod put on an item can be. */
+    private static final class WithoutAnUnwritablePiece extends Packed {
+        private static final String LEFT_OUT = "1 of the pieces in the pack cannot be written";
+
+        WithoutAnUnwritablePiece(HeldBodies held) {
+            super(held);
+        }
+
+        @Override
+        public String id() {
+            return "pack_in_the_file_without_a_piece_that_cannot_be_written";
+        }
+
+        @Override
+        public String claim() {
+            return "A piece that was left of a meal goes into a slot of the pack, and the game cannot write it: the"
+                    + " next save has the pack's other items, and the game's log one line of the piece left out";
+        }
+
+        @Override
+        Outcome step(Arena arena, int tick) {
+            joins(arena);
+            ItemStack unwritable = new ItemStack(Items.BOWL);
+            unwritable.set(DataComponents.DAMAGE, -1);
+            packs.nourishmentOf(id).orElseThrow()
+                    .becomes(new KeptCondition<>(List.of(unwritable), 20, 5.0, OptionalDouble.empty()));
+            session.tick();
+            record("in the slot beside the bread", named(player.pack().getItem(1)), "1 bowl");
+
+            List<String> logged = new ArrayList<>();
+            ProblemReporter.Collector problems = new ProblemReporter.Collector();
+            CompoundTag file = player.saved(problems);
+            problems.forEach((where, problem) -> logged.add(problem.description()));
+            record("log lines of the piece", "" + logged.stream().filter(line -> line.contains(LEFT_OUT)).count(), "1");
+            session.left(id);
+
+            player = readFrom(file, arena);
+            session = session(arena.level.getServer());
+            joins(arena, id, player, 0);
+            recordItems("the pack read back", player.pack(), NEW_PACK);
             return finish(arena.level);
         }
     }

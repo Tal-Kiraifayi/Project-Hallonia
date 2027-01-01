@@ -32,7 +32,8 @@ final class StoredCondition {
     private record Fields(List<Either<ItemStack, Tag>> beside, int food, double saturation, Optional<Double> health) {
         static final String BESIDE_KEY = "beside";
         static final MapCodec<List<Either<ItemStack, Tag>>> BESIDE =
-                new Pieces().optionalFieldOf(BESIDE_KEY, List.of());
+                new EachOnItsOwn<>(Codec.either(ItemStack.CODEC, ExtraCodecs.NBT), "beside the pack")
+                        .optionalFieldOf(BESIDE_KEY, List.of());
         static final Codec<Fields> CODEC = RecordCodecBuilder.create(fields -> fields.group(
                 BESIDE.forGetter(Fields::beside),
                 Codec.INT.fieldOf("food").forGetter(Fields::food),
@@ -53,29 +54,6 @@ final class StoredCondition {
         /** Hunger and health are floats in the game: a greater number would become an infinite one. */
         private static double inRange(double stored) {
             return stored > 0.0 ? Math.min(stored, Float.MAX_VALUE) : 0.0;
-        }
-    }
-
-    /**
-     * What it has beside the pack, each piece on its own. One that cannot be written is left out, and the game's log
-     * says so: an error with nothing to write beside it would leave the whole pack out of its owner's file.
-     */
-    private static final class Pieces implements Codec<List<Either<ItemStack, Tag>>> {
-        private static final Codec<Either<ItemStack, Tag>> PIECE = Codec.either(ItemStack.CODEC, ExtraCodecs.NBT);
-
-        @Override
-        public <T> DataResult<Pair<List<Either<ItemStack, Tag>>, T>> decode(DynamicOps<T> ops, T stored) {
-            return PIECE.listOf().decode(ops, stored);
-        }
-
-        @Override
-        public <T> DataResult<T> encode(List<Either<ItemStack, Tag>> pieces, DynamicOps<T> ops, T prefix) {
-            List<Either<ItemStack, Tag>> writable =
-                    pieces.stream().filter(piece -> PIECE.encodeStart(ops, piece).isSuccess()).toList();
-            DataResult<T> written = PIECE.listOf().encode(writable, ops, prefix);
-            int leftOut = pieces.size() - writable.size();
-            return leftOut == 0 ? written : written.flatMap(list ->
-                    DataResult.error(() -> leftOut + " of the pieces beside the pack cannot be written", list));
         }
     }
 
