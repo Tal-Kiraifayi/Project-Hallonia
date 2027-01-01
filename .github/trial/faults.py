@@ -1,4 +1,4 @@
-# Not counted: the planted fault of HAL-DEF-44 (branch fix/oblique-step), in one start, run 1.
+# Not counted: the planted faults of HAL-DEF-12 and HAL-DEF-44 (branch fix/oblique-step), one start each, runs 1 to 3.
 # Usage: as faults-main9.py, whose form and helpers this keeps.
 import os, re, shutil, subprocess, sys
 from pathlib import Path
@@ -17,13 +17,35 @@ DISPENSED = "src/main/java/dev/hallonia/spike/paper/DispensedArmour.java"
 DEMO = "src/main/java/dev/hallonia/spike/paper/DemoMode.java"
 
 # 'run' is the Paper job that makes the start. No proof is decided by another fault of its start.
+STRAIGHT_WAY = "../../core/src/main/java/dev/hallonia/spike/core/StraightWay.java"
+TREE_DROPS = "src/main/java/dev/hallonia/spike/paper/errand/TreeDrops.java"
 STEERING = "../../core/src/main/java/dev/hallonia/spike/core/Steering.java"
 STARTS = {
     # A slide along the step's face counts as headway again (the rule before HAL-DEF-44).
     'slide-is-headway': {
-        'run': 1,
+        'run': 3,
         'edits': [(STEERING, "slidingTicks = pace != STRAIGHT && isSliding(here) ? slidingTicks + 1 : 0;", "slidingTicks = 0;")],
         'proofs': [("A slide along the step counts as headway", 'follow_hops_up_a_step_met_at_an_angle_without_a_long_pause', 'FAIL', r"longest pause (1[1-9]|[2-9]\d|\d{3})|timed out")],
+        'only': True,
+    },
+    # One side of the body is not asked: the block only that side meets no longer closes the way.
+    'straight-way-side-not-asked': {
+        'run': 1,
+        'edits': [(STRAIGHT_WAY, "return isClosed(alongOneLine(terrain, start, fromX + acrossX,",
+                   "return false && isClosed(alongOneLine(terrain, start, fromX + acrossX,")],
+        'proofs': [("A block only the body's side meets no longer closes the way",
+                    'gather_walks_round_a_block_only_the_body_side_meets', 'FAIL',
+                    r"gave up on a drop: 1 time\(s\); walks round: 0")],
+        'only': True,
+    },
+    # No drop counts as lower: the walk round stops within 1.225 across, on the stone, as before the mend.
+    'lower-drop-never-lower': {
+        'run': 2,
+        'edits': [(TREE_DROPS, "return LowerDrop.isLowerThan(drop.getY(),",
+                   "return false && LowerDrop.isLowerThan(drop.getY(),")],
+        'proofs': [("A drop one block lower is not walked on to",
+                    'gather_walks_on_to_a_drop_lying_lower_than_the_pickup_reaches', 'FAIL',
+                    r"the body higher than the drop by 1\.0\d.*gave up on a drop: 1 time\(s\); walks round: 1")],
         'only': True,
     },
 }
