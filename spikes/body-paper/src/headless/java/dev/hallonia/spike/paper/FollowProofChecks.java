@@ -1,6 +1,7 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.CompanionEvents;
+import dev.hallonia.spike.core.HealthWatch;
 import dev.hallonia.spike.paper.world.FollowSteering;
 import java.util.ArrayList;
 import java.util.List;
@@ -494,7 +495,7 @@ final class FollowProofChecks {
         private List<String> took() {
             List<String> took = new ArrayList<>();
             for (String line : said.subList(Math.min(heardBefore, said.size()), said.size())) {
-                if (line.startsWith("took")) {
+                if (line.startsWith(HealthWatch.TOOK_PREFIX)) {
                     took.add(line);
                 }
             }

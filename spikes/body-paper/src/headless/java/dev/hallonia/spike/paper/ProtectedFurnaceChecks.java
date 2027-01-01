@@ -293,7 +293,7 @@ final class ProtectedFurnaceChecks {
 
         /** Once the logs are in and the fuel is lit, a tick later: follow sets it aside, the plugin turns, resume. */
         private Outcome setAsideOnceItHasLoadedAndFed(int tick) {
-            if (log.stream().noneMatch(line -> line.startsWith("fuel: "))) {
+            if (log.stream().noneMatch(line -> line.startsWith(SmeltErrand.FUEL_PREFIX))) {
                 return tick < LOOK_AT ? null : Outcome.fail("cannot stage: no fuel was put in the furnace; " + log);
             }
             if (litAt < 0) {
@@ -377,7 +377,7 @@ final class ProtectedFurnaceChecks {
         }
 
         private void becomeASpectatorOnceItBurns() {
-            if (input() == 0 || log.stream().noneMatch(line -> line.startsWith("fuel: "))) {
+            if (input() == 0 || log.stream().noneMatch(line -> line.startsWith(SmeltErrand.FUEL_PREFIX))) {
                 return;
             }
             packBefore = CraftChecks.carried(companion);

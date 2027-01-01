@@ -1,5 +1,8 @@
 package dev.hallonia.spike.paper;
 
+import static dev.hallonia.spike.core.Fight.NO_OPPONENT;
+import static dev.hallonia.spike.core.Fight.OPPONENT_PREFIX;
+import static dev.hallonia.spike.core.Fight.STRUCK_PREFIX;
 import static dev.hallonia.spike.paper.HeldArea.UNLOAD_WITHIN;
 
 import dev.hallonia.spike.core.Cell;
@@ -1649,7 +1652,7 @@ final class DemoChecks {
         /** The modifier that holds the zombie: movement speed times (1 + -1.0), so 0, until the first strike. */
         private static final NamespacedKey HOLD = new NamespacedKey("hallonia", "demo_fight_hold");
         /** "the log shows "struck ZOMBIE for 7.0"" (CMB-04); the comma ends the amount. */
-        private static final String STRIKE_LINE = "struck ZOMBIE for 7.0,";
+        private static final String STRIKE_LINE = STRUCK_PREFIX + "ZOMBIE for 7.0,";
         /**
          * The reach the fight rule strikes from, read once from {@code Fight.STRIKE_REACH} in the plugin's source (3.0, by
          * which the body's box is grown to meet the mob's) and written here, so that a retuned reach fails this check.
@@ -1746,9 +1749,9 @@ final class DemoChecks {
             }
             boolean struck = false;
             for (String line : fresh) {
-                inFight = line.startsWith("opponent") || (inFight && !line.startsWith("no opponent"));
-                struck |= line.startsWith("struck");
-                if (line.startsWith("struck") && !line.startsWith(STRIKE_LINE)) {
+                inFight = line.startsWith(OPPONENT_PREFIX) || (inFight && !line.startsWith(NO_OPPONENT));
+                struck |= line.startsWith(STRUCK_PREFIX);
+                if (line.startsWith(STRUCK_PREFIX) && !line.startsWith(STRIKE_LINE)) {
                     otherStrikeLines.add(line);
                 }
             }
@@ -1890,13 +1893,13 @@ final class DemoChecks {
                 zombie = arena.mob(Zombie.class, OWNER_DX + ZOMBIE_FROM_OWNER, 0);
                 HuntCompanionGoal.attachTo(zombie);
             }
-            if (noticedAt < 0 && fresh.stream().anyMatch(line -> line.startsWith("opponent "))) {
+            if (noticedAt < 0 && fresh.stream().anyMatch(line -> line.startsWith(OPPONENT_PREFIX))) {
                 noticedAt = tick;
                 bodyAtNotice = body().getLocation();
                 zombieAtNotice = zombie.getLocation();
                 targetedAtNotice = body().equals(zombie.getTarget());
             }
-            return fresh.stream().anyMatch(line -> line.startsWith("struck")) ? verdictAtFirstStrike(tick) : null;
+            return fresh.stream().anyMatch(line -> line.startsWith(STRUCK_PREFIX)) ? verdictAtFirstStrike(tick) : null;
         }
 
         private Outcome verdictAtFirstStrike(int tick) {

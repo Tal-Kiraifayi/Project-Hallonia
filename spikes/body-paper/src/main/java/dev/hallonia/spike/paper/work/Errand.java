@@ -31,6 +31,16 @@ public interface Errand {
         }
     }
 
+    /** What came of asking an errand to stop for good because its owner is far ({@link #stopForOwnerFar}). */
+    enum OwnerFarStop {
+        /** It has stopped, its owner has been told why, and {@link #ending} says how. */
+        STOPPED,
+        /** Not on this tick: something took the tick from it, such as a listener that set it aside. */
+        NOT_NOW,
+        /** It has no stop of its own for this: whoever asked ends it and tells its owner. */
+        NONE_OF_ITS_OWN
+    }
+
     /** A few words for the log, for example "gather wood". Also how the owner hears what it will do next. */
     String name();
 
@@ -75,12 +85,26 @@ public interface Errand {
         return Optional.empty();
     }
 
-    /** Called every tick the companion is free to work. Returns false once the errand is finished. */
+    /**
+     * Called every tick the companion is free to work, unless the companion events table answers that a far owner sets
+     * the errand aside or stops it. Returns false once the errand is finished. With its owner far, what it does here is
+     * its own rule (spike E-06, row 3a).
+     */
     boolean tick(Worker worker);
 
     /**
-     * How it ended, asked once {@link #tick} has returned false: its code from the one table of stop reasons
-     * ({@code dev.hallonia.spike.paper.errand.StopReasons}) and the words the owner was told for that ending.
+     * Called instead of {@link #tick} when the companion events table answers that the job is stopped for good because
+     * its owner is far (spike E-06, row 3), in the middle of a piece of work or not. By default an errand has no such
+     * stop of its own.
+     */
+    default OwnerFarStop stopForOwnerFar(Worker worker) {
+        return OwnerFarStop.NONE_OF_ITS_OWN;
+    }
+
+    /**
+     * How it ended, asked once {@link #tick} has returned false or {@link #stopForOwnerFar} has stopped it: its code
+     * from the one table of stop reasons ({@code dev.hallonia.spike.paper.errand.StopReasons}) and the words the owner
+     * was told for that ending.
      * The workload reads it there, the one stop path every errand shares: a full pack's ending is followed by the
      * owner's full-pack line, and the ending is what an attached AI is told when nothing waits (the loop
      * contract, section 2, {@code goal_finished}, and W4).

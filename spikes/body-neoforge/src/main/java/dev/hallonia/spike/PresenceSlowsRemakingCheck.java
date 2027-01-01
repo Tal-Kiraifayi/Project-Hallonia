@@ -50,7 +50,7 @@ final class PresenceSlowsRemakingCheck implements Check {
     private static final String NAME = "Ranger";
     private static final String TAG = "hallonia_spike_companion";
     private static final String SPAWNED = "body spawned";
-    private static final String UNLOADED = "unloaded with its chunk";
+    private static final String UNLOADED = BodyPresence.UNLOADED_PREFIX;
     private static final String SLOWED =
             "its body keeps reading as gone where it stands: the next body waits, longer each time, until one stays";
     private static final String STAYS_AGAIN = "its body stays again where it stands: the next loss is remade at once";

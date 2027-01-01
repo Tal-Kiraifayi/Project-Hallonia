@@ -1,5 +1,7 @@
 package dev.hallonia.spike.paper.world;
 
+import dev.hallonia.spike.core.Cell;
+import dev.hallonia.spike.core.DiscColumns;
 import dev.hallonia.spike.core.Reach;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -121,7 +123,7 @@ public record Tree(Block foot, Material trunk, List<Block> logs) {
 
     /** Where to walk to: the middle of the foot block, at ground level. */
     public Location standPoint() {
-        return foot.getLocation().add(0.5, 0.0, 0.5);
+        return Workplaces.middleOf(foot);
     }
 
     public boolean footStands() {
@@ -249,17 +251,14 @@ public record Tree(Block foot, Material trunk, List<Block> logs) {
 
     private static List<Block> feetAround(Block centre, double range) {
         List<Block> feet = new ArrayList<>();
-        int reach = (int) Math.ceil(range);
-        for (int dx = -reach; dx <= reach; dx++) {
-            for (int dz = -reach; dz <= reach; dz++) {
-                if (Math.hypot(dx, dz) > range || !LoadedColumn.isLoaded(centre.getRelative(dx, 0, dz))) {
-                    continue;
-                }
-                for (int dy = -SEARCH_UP_AND_DOWN; dy <= SEARCH_UP_AND_DOWN; dy++) {
-                    Block block = centre.getRelative(dx, dy, dz);
-                    if (isTrunk(block.getType()) && Tag.DIRT.isTagged(block.getRelative(0, -1, 0).getType())) {
-                        feet.add(block);
-                    }
+        for (Cell column : DiscColumns.offsets(range)) {
+            if (!LoadedColumn.isLoaded(centre.getRelative(column.x(), 0, column.z()))) {
+                continue;
+            }
+            for (int dy = -SEARCH_UP_AND_DOWN; dy <= SEARCH_UP_AND_DOWN; dy++) {
+                Block block = centre.getRelative(column.x(), dy, column.z());
+                if (isTrunk(block.getType()) && Tag.DIRT.isTagged(block.getRelative(0, -1, 0).getType())) {
+                    feet.add(block);
                 }
             }
         }
