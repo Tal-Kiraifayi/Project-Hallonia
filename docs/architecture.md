@@ -728,7 +728,7 @@ classDiagram
         +isNear(Owner) boolean
     }
     class TriageLines
-    class Compass
+    class Bearing
     class Worker {
         <<record>>
         +body Mannequin
@@ -778,9 +778,8 @@ classDiagram
     TriageLines ..> Errand
     TriageLines ..> WaitingJob
     TriageLines ..> Backlog
-    TriageLines ..> Compass
+    TriageLines ..> Bearing
     WaitingJob ..> FollowSteering
-    TriageLines ..> FollowSteering
     DemoCompanion --> Owner
     DemoCompanion *-- CompanionPack
     DemoCompanion *-- Hunger
@@ -1604,7 +1603,7 @@ at all. `TreeChoice` leaves a tree standing, in this order, when a player has pu
 torch, lantern, sign, ladder, bee nest, beehive, item frame), when its trunk is tall enough to be kept (`KeptTrees` in
 core: 7 logs or more), and when it has a log that cannot be cut from the ground, such as a high branch. The owner is
 told why, once. With no tree it may take in range, the owner is also told where the nearest one it could take is, if it
-sees one within the far sight, using `Compass` and `Article`. At the stump `Felling` waits up to a minute
+sees one within the far sight, using `Bearing` and `Article`. At the stump `Felling` waits up to a minute
 (`SAPLING_WAIT_TICKS`) for a sapling to drop from leaves it cannot reach. `Tree` also gives the trunk height, the number
 of logs reachable from the ground, and the owner's word for the kind of tree, and it reads only loaded chunks.
 
@@ -1655,8 +1654,9 @@ classDiagram
     class Article {
         +of(String) String
     }
-    class Compass {
-        +way(double, double) String
+    class Bearing {
+        <<record>>
+        +of(double, double, double, double) Bearing
     }
     class WalkToSpot
     class GatherStop
@@ -1690,7 +1690,7 @@ classDiagram
     GatherWood ..> Planting
     GatherWood ..> Plural
     GatherWood ..> TreeChoice
-    GatherWood ..> Compass
+    GatherWood ..> Bearing
     GatherWood ..> Article
     TreeChoice ..> PlayerFixtures
     TreeChoice ..> KeptTrees
@@ -2208,12 +2208,14 @@ Classes that sit in no diagram of their own, or are used by many:
 | [BedSide](../core/src/main/java/dev/hallonia/spike/core/BedSide.java) | core | which cells are beside a bed and nearest a body, whether a body has arrived in one, and when there is no way to it (used by `Sleep`; unit tests in `BedSideTest`) |
 | [SpawnProtection](../core/src/main/java/dev/hallonia/spike/core/SpawnProtection.java), [BuildMode](../core/src/main/java/dev/hallonia/spike/core/BuildMode.java) | core | the square round the world's spawn that is kept from players who are no operators, and what a game mode lets a player use, break and place (`SpawnProtectionTest`, `BuildModeTest`) |
 | [BedReach](../core/src/main/java/dev/hallonia/spike/core/BedReach.java), [NightBeds](../core/src/main/java/dev/hallonia/spike/core/NightBeds.java), [BedVerdict](../core/src/main/java/dev/hallonia/spike/core/BedVerdict.java), [MonsterClearance](../core/src/main/java/dev/hallonia/spike/core/MonsterClearance.java), [GuardPosts](../core/src/main/java/dev/hallonia/spike/core/GuardPosts.java), [SearchTurns](../core/src/main/java/dev/hallonia/spike/core/SearchTurns.java), [WayTurns](../core/src/main/java/dev/hallonia/spike/core/WayTurns.java) | core | the 30 blocks a free bed is looked for within, which beds are still tried on a night and when it looks again (`NightBedsTest`), what follows once its owner was asked about a bed (`BedVerdictTest`), how near a monster is near: within 10 blocks each way of where a companion comes back, and within 10 sideways and 5 up or down of a bed or of the companion that goes to it, the posts where companions stand guard, one for each, and one scan of the beds' range on a tick of the server, for all worlds (used by `Sleep`, `Respawn`; unit tests in `NightRulesTest`), and the turns at the search for a way: five start on a tick, in the order they asked (`WayRound`; unit tests in `WayTurnsTest`) |
-| [Compass](../core/src/main/java/dev/hallonia/spike/core/Compass.java) | core | the way from one place to another as one of eight compass words (used by `GatherWood`, `TriageLines`) |
+| [Compass](../core/src/main/java/dev/hallonia/spike/core/Compass.java) | core | the way from one place to another as one of eight compass words (used by `Bearing`) |
+| [Bearing](../core/src/main/java/dev/hallonia/spike/core/Bearing.java) | core | how many blocks away and which way a place lies from the owner, for chat lines (used by `GatherWood`, `TriageLines`) |
+| [DiscColumns](../core/src/main/java/dev/hallonia/spike/core/DiscColumns.java) | core | the columns of a disc round a centre, in the order a search visits them (used by `Tree`, `Crops`) |
 | [Cell](../core/src/main/java/dev/hallonia/spike/core/Cell.java) | core | the block a body's feet are in, by whole-block coordinates; the unit the way-finding works in (used by `WayFinder`, `Steps`, `Terrain`, `Destination`, `Route`, `Step`, `LastStanding`, `NearbyCells`, `WayRound`, `StandingPlace`) |
 | [NearbyCells](../core/src/main/java/dev/hallonia/spike/core/NearbyCells.java) | core | the cells round a spot, or within a reach of where one stands, nearest first, for finding the nearest place a body can stand (used by `StandingPlace`) |
 | [JoinRule](../core/src/main/java/dev/hallonia/spike/core/JoinRule.java) | core | where a joining companion is aimed: the rule of decision 38, its table and its clock (used by `DemoMode`, `CompanionSession`, `Arrival`) |
 | [CompanionSettings](../core/src/main/java/dev/hallonia/spike/core/CompanionSettings.java) | core | the `companion` section of the settings file: `kept-place-minutes` (used by `JoinRule`) and `second-login-wait-seconds` (0 to 600, default 120; given to the session as how long a second login's leave keeps the companion) |
-| [HorizontalDistance](../core/src/main/java/dev/hallonia/spike/core/HorizontalDistance.java) | core | distance straight across, which following, the work area's leash, the join rule and `NearbyCells` measure with (`Tree` and `Crops` count columns by the same measure in code of their own) |
+| [HorizontalDistance](../core/src/main/java/dev/hallonia/spike/core/HorizontalDistance.java) | core | distance straight across, which following, the work area's leash, the join rule and `NearbyCells` measure with (`Tree` and `Crops` take their columns from `DiscColumns`, by the same measure) |
 | [WholeNumbers](../core/src/main/java/dev/hallonia/spike/core/WholeNumbers.java) | core | a whole number in a range, for both settings readers |
 | [LogText](../core/src/main/java/dev/hallonia/spike/core/LogText.java) | core | text from outside made safe for the server's log, for both settings readers and the loop's lines |
 | [Home](../core/src/main/java/dev/hallonia/spike/core/Home.java) | core | the owner's respawn point, else the world's spawn: where a body comes back after dying unless its owner is away from home (`ReturnPlace`) (used by `HomeArrival`, `Respawn`) |
