@@ -54,7 +54,8 @@ record MannequinFighter(Mannequin body, OwnerSeat<ModOwner> seat, Contained cont
 
     /**
      * @platform.neoforge attack-attribute: LivingEntity#getAttributeValue(ATTACK_DAMAGE), with what is in the main hand
-     *     counted in by the game; it throws for a mannequin that was not given the attribute (SpikeMod).
+     *     counted in by the game; it throws for a mannequin that was not given the attribute (SpikeMod). Read (26.3
+     *     source); by a companion not run yet: Hypothesis (demo_fight).
      */
     @Override
     public double attackDamage() {

@@ -99,7 +99,7 @@ Name the build as the commit it was made from, "with the staged faults". A resul
 
 ### After a death
 
-Ranger does not fight and nothing hunts them yet, so the steps kill them from the server's console: `kill @e[type=minecraft:mannequin,name=Ranger,limit=1]` (conjured). NFD-10, once in "Not there yet", is the first of these cases. All are Hypothesis until played.
+Nothing hunts Ranger yet, and a monster they fight seldom kills them, so the steps kill them from the server's console: `kill @e[type=minecraft:mannequin,name=Ranger,limit=1]` (conjured). NFD-10, once in "Not there yet", is the first of these cases. All are Hypothesis until played.
 
 | ID | Case | Steps | Expected | Req | Result | Build | Note |
 |---|---|---|---|---|---|---|---|
