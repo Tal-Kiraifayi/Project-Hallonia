@@ -550,7 +550,7 @@ final class DoorChecks {
     /**
      * The player asked for is dead where the companion stands at the shut door: the game ignores a dead player's
      * clicks, so nobody may be asked and the door stays shut; with the player alive again it asks once and goes
-     * through. Hypothesis until a server ran it.
+     * through. Tested in server run 170.
      */
     private static final class OwnerDead extends DoorCheck {
         private int waitingSince = -1;

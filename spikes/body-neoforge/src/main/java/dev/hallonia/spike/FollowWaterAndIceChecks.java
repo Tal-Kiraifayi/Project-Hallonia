@@ -41,7 +41,8 @@ final class FollowWaterAndIceChecks {
      * than 10 ticks in a row, its air never leaves its maximum and its health never falls; it gets to the far bank
      * within the stop distance of its owner.
      *
-     * @platform.neoforge afloat-air: Entity#getAirSupply and #getMaxAirSupply. Hypothesis until a server run.
+     * @platform.neoforge afloat-air: Entity#getAirSupply and #getMaxAirSupply. Tested headless by this check
+     *     (GitHub run 53073703827: least air 300 of 300, health never fell).
      */
     private static final class AfloatInWaterTwoDeep extends FollowChecks.Following {
         private static final int POOL_FROM_DX = -2;
