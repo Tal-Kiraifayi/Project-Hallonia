@@ -2,6 +2,7 @@ package dev.hallonia.spike.paper.errand;
 
 import dev.hallonia.spike.core.CraftPlan;
 import dev.hallonia.spike.core.ItemLine;
+import dev.hallonia.spike.core.TypedWord;
 import dev.hallonia.spike.core.WorkLines;
 import dev.hallonia.spike.paper.owner.ProtectedPlaces;
 import dev.hallonia.spike.paper.pack.PackStore;
@@ -72,7 +73,7 @@ public final class CraftErrand implements Errand {
 
     @Override
     public String orderWord() {
-        return "craft";
+        return TypedWord.CRAFT.wire();
     }
 
     /** The item's game id and how many are wanted. */

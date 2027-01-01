@@ -4,6 +4,7 @@ import dev.hallonia.spike.core.AskedOnce;
 import dev.hallonia.spike.core.Pauses;
 import dev.hallonia.spike.core.Plural;
 import dev.hallonia.spike.core.RefusedDeeds.Deed;
+import dev.hallonia.spike.core.TypedWord;
 import dev.hallonia.spike.core.loop.Order;
 import dev.hallonia.spike.paper.owner.ProtectedPlaces;
 import dev.hallonia.spike.paper.work.Errand;
@@ -125,7 +126,7 @@ public final class HarvestCrops implements Errand {
 
     @Override
     public String orderWord() {
-        return "gather";
+        return TypedWord.GATHER.wire();
     }
 
     /** The order's kind and how many plants are wanted, as the decision log writes them. */

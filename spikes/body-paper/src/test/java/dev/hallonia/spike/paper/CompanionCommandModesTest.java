@@ -113,6 +113,15 @@ class CompanionCommandModesTest {
         assertEquals(List.of("give"), complete(StartMode.DEMO, false, "hunger", "g"));
     }
 
+    /** The order a player sees in the demo: the subcommands as listed, then the behaviour commands sorted. */
+    @Test
+    void theWordsAreOfferedInTheOrderTheyAlwaysWere() {
+        List<String> inOrder = List.of("follow", "hold", "come", "swing", "pose", "skin", "kit", "pack", "trade", "mob",
+                "backlog", "resume", "drop", "fresh", "ask", "craft", "gather", "hunger", "smelt");
+        assertEquals(inOrder, complete(StartMode.DEMO, false, ""));
+        assertEquals(inOrder, CompanionCommand.words());
+    }
+
     private void type(StartMode mode, boolean operator, String... words) {
         assertTrue(command(mode).onCommand(player(operator), null, "companion", words));
     }

@@ -10,6 +10,7 @@ import dev.hallonia.spike.core.Smelting;
 import dev.hallonia.spike.core.SmeltingGone;
 import dev.hallonia.spike.core.WorkLines;
 import dev.hallonia.spike.core.Stock;
+import dev.hallonia.spike.core.TypedWord;
 import dev.hallonia.spike.paper.items.ItemPlaces;
 import dev.hallonia.spike.paper.items.Items;
 import dev.hallonia.spike.paper.owner.ProtectedPlaces;
@@ -124,7 +125,7 @@ public final class SmeltErrand implements Errand {
 
     @Override
     public String orderWord() {
-        return "smelt";
+        return TypedWord.SMELT.wire();
     }
 
     /** The item's game id and how many are wanted; no count when it smelts all it holds. */
