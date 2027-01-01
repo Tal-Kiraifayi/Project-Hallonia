@@ -1,7 +1,7 @@
 # The Book of Life: design
 
 Status: the layout, the free copies, the kept log and the job after a death are **Confirmed** (the owner, 2027-01-01,
-section 1). How they are built, sections 3 to 7, is **Proposed**. Nothing on this page is Tested: statements about the game's
+section 1). How they are built, sections 3 to 7, and what section 2 marks so are **Proposed**. Nothing on this page is Tested: statements about the game's
 or our own code were read by a design spike on 2027-01-01 and not run, sizes were computed by its script.
 
 Every companion gets a book: name and first day, every visit, facts about them, six pages for its owner to write on,
@@ -37,8 +37,14 @@ A page shows 14 lines of about 20 characters; a book holds 100 pages.
 | 4 to 9 | Blank | **The owner** | 14 lines, 1,024 bytes a page |
 | 10 on | The diary, newest day first | Server | To page 100 in the companion's pack, to page 30 in a copy |
 
-Older days leave the book, not the log. The same result of the same job in a row is one line with a count. A second
-login within 120 seconds is the same visit. The diary shows no places, chat or player names.
+Older days leave the book, not the log.
+
+**Proposed by the design spike, not the owner's words:**
+
+- The same result of the same job in a row is one line with a count.
+- A second login within 120 seconds is the same visit. The owner asked for all logins: section 8, question 1.
+- The diary shows no places, chat or player names. This conflicts with the owner's answer on what the diary keeps:
+  section 8, question 6.
 
 ## 3. One log, and the book is drawn from it
 
@@ -95,7 +101,7 @@ owner.
 | A double chest of full shulker boxes | 67.7 / 35.4 MB | 18.9 / 10.4 MB, too big from the 11th box on |
 
 On Paper the last row passes, as it sends such a chest slot by slot. On NeoForge it doesn't, as in the unmodded game:
-accepted, to be documented. Taking is one copy a second for each player.
+Proposed: accept that, and document it. Taking is one copy a second for each player.
 
 ## 7. Errors, and the three deliveries (A3)
 
@@ -116,12 +122,16 @@ under the limit.
 ## 8. Not decided
 
 1. **Page 2:** the owner asked for all logins (A4); one page holds 13. Proposed: the newest 13 and the count of all,
-   with every login in the log.
+   with every login in the log. Also Proposed, and also less than all: a second login within 120 seconds is not
+   listed as a visit of its own.
 2. **Profiles:** A1 answers a question about profile files, and A4 says that the owner's pages do nothing yet. How a
    profile is written and loaded in V1 stays open ([requirements, open conflicts](hallonia-refined-requirements.md)).
 3. **The backlog after a death:** A7 names the current job only. Today the jobs that wait are forgotten too.
 4. **A log-out between a death and the return:** a job in hand is lost at a log-out (LIM-5).
 5. **Copies to page 30:** set by the size guard after A5; the owner was told and has not answered.
+6. **Places and the owner's words in the diary:** the owner chose the option by which both stay
+   ([decision 16](decisions/0016-the-decision-log-keeps-every-file.md)); the spike's line in section 2 leaves them out
+   of the book. Open whether the book shows them or only the log keeps them. Whoever holds a copy can read it.
 
 **Later, ideas of the owner:** a bookshelf that its owner marks as the home of their books, kept up to date by the
 server (A6, version 3 or later); the owner's pages as user instructions with limits (A4, version 5).

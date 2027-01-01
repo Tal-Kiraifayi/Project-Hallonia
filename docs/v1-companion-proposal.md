@@ -27,7 +27,7 @@ Terms used here:
 
 ## 1. Summary
 
-- **What it delivers:** companions in Minion or Cohort mode, driven from the owner's own AI app on the owner's own subscription. The build starts with one companion and grows to the confirmed limits: up to 5 minions per session and 5 sessions at once, or 5 Cohort sessions of one companion each.
+- **What it delivers:** companions in Minion or Cohort mode, driven from the owner's own AI app on the owner's own subscription. The build starts with one companion and grows to the confirmed limits: up to 5 minions per session and 5 sessions at once, or 5 Cohort sessions of one companion each. Changed 2027-01-01: V1 stops at 5 points a connection, so up to 5 minions, or one Cohort with up to two minions ([requirements](hallonia-refined-requirements.md), section 5.9); the larger limits come after V1.
 - **Look and operation (Confirmed direction):** a companion has the inventory and functions of a player, operates like a villager, and reuses existing game systems where possible (section 6.9).
 - **Body (Proposed, mechanics Tested):** an unmodified vanilla mannequin. The core steers it and the game's own physics move it.
 - **Behaviour (Confirmed direction, 2026-12-02):** the companion is modelled on the vanilla villager's behaviour design, not built on a villager entity. Minion and Cohort share one base, and Cohort adds extensions.
@@ -588,7 +588,7 @@ The NeoForge run used Minecraft 26.1.2, because that build was already on the ma
 | 10 | Prior art | Numen and Blockpal AI (AI-driven companions over MCP) and RPP (mannequin NPCs on Paper) are reviewed, with licences checked, before the proof of concept is designed |
 | 11 | Inventory and items | The owner opens the companion's inventory in a chest screen on an unmodded client; worn armour shows and reduces damage; the attack-damage attribute can be added without breaking an unmodded client; the companion eats and raises a shield |
 | 12 | Vanilla brain on a mannequin (NeoForge only) | A real vanilla `Brain` is attached and ticked, and the number of sensors and behaviours that work unchanged is recorded |
-| 13 | Usage at scale | Allowance used per hour is recorded for 1, 3 and 5 minions on one session, and for 1 and 2 Cohort sessions |
+| 13 | Usage at scale | Allowance used per hour is recorded for 1, 3 and 5 minions on one session, and for one Cohort session, alone and with one and two minions (changed 2027-01-01 ([requirements](hallonia-refined-requirements.md), section 5.9); was: for 1 and 2 Cohort sessions) |
 
 If spike 4 fails, the mannequin body cannot meet the mob requirement and option C (fake player) has to be reconsidered, with its cost.
 

@@ -20,7 +20,7 @@ Requirement [Q-06](hallonia-refined-requirements.md), the owner's answer of 2027
 | HAL-DEF-32 | A companion may do what its owner may not, on protected land | Steps 6 and 7 of the design; no person has played it |
 | HAL-DEF-41 | A used totem comes back: a doubled item | The main case is mended; two rare ways are left on Paper, Hypothesis |
 
-**Doubtful (9): as the rule is worded they block; the reason for doubt is given**
+**Doubtful (10): as the rule is worded they block, or may; the reason for doubt is given**
 
 | Row | High consequence | Why doubtful |
 |---|---|---|
@@ -28,8 +28,9 @@ Requirement [Q-06](hallonia-refined-requirements.md), the owner's answer of 2027
 | LIM-20, LIM-23, LIM-25 | An item or a seed lost, or there twice | "Not supported": it takes a move that failed twice, an Error of the server, or, for a seed, two refusals by other plugins or a crash inside the question |
 | HAL-DEF-42 | A piece of armour there twice | What is left takes another plugin that cancels the event after ours; Hypothesis |
 | TD-40 | An item lost or doubled as a companion is replaced | It takes two faults in one replacement; no check stages it |
+| HAL-OBS-3 | Perhaps a companion out of control: an order is applied after the owner was told that the AI had gone | It is an order the AI gave for the owner's own request or event, and which reading is right is not decided (issue 120) |
 
-**Known issues for players, open on Paper, not blocking:** HAL-DEF-11, HAL-DEF-12, HAL-DEF-17, HAL-DEF-24, HAL-DEF-26, HAL-DEF-36, HAL-DEF-37, HAL-DEF-38, HAL-OBS-3, HAL-OBS-4, and the limits LIM-1, LIM-4, LIM-5, LIM-7, LIM-14, LIM-15, LIM-16, LIM-22, LIM-24, LIM-26, LIM-28 and LIM-32.
+**Known issues for players, open on Paper, not blocking:** HAL-DEF-11, HAL-DEF-12, HAL-DEF-17, HAL-DEF-24, HAL-DEF-26, HAL-DEF-36, HAL-DEF-37, HAL-DEF-38, HAL-OBS-4, and the limits LIM-1, LIM-4, LIM-5, LIM-7, LIM-14, LIM-15, LIM-16, LIM-22, LIM-24, LIM-26, LIM-28 and LIM-32.
 
 In neither group: rows whose status says mended, fixed or built and that leave no high consequence (their own status says when they close), rows about checks, tools, the decision log and the shape of the code, which no player meets, LIM-3, which is about Minecraft 26.4, and LIM-6, which is the demo's alone: the normal start gives nobody rights.
 
