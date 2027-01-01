@@ -205,8 +205,15 @@ val serverTimeJob: Int? = providers.gradleProperty("serverTime").orNull?.let { a
 // server-time-scenes.tsv; -PserverTimeRehearsal makes it one block of each side for each scene, with no verdict.
 val serverTimeScenes = providers.gradleProperty("serverTimeScenes").isPresent
 val serverTimeRehearsal = providers.gradleProperty("serverTimeRehearsal").isPresent
-if ((serverTimeScenes || serverTimeRehearsal) && serverTimeJob == null) {
-    throw GradleException("-PserverTimeScenes and -PserverTimeRehearsal go with -PserverTime=<job>.")
+// -PserverTimeMobs (with -PserverTime=<job>) is step 3 (issue #177, S0.5.4): 200 zombies near one companion for 5
+// minutes, with the hunting rule and without it, written to server-time-mobs.tsv; with -PserverTimeRehearsal it is
+// one short block of each side and no verdict. It replaces -PserverTimeScenes, it is not combined with it.
+val serverTimeMobs = providers.gradleProperty("serverTimeMobs").isPresent
+if ((serverTimeScenes || serverTimeRehearsal || serverTimeMobs) && serverTimeJob == null) {
+    throw GradleException("-PserverTimeScenes, -PserverTimeMobs and -PserverTimeRehearsal go with -PserverTime=<job>.")
+}
+if (serverTimeScenes && serverTimeMobs) {
+    throw GradleException("-PserverTimeMobs is step 3 and -PserverTimeScenes is step 2: one or the other.")
 }
 // -PsearchCost=<job, 1 to 12> runs the search-cost measurement (issue #458, docs/search-cost-design.md section 4)
 // instead of the checks, as -PserverTime does: it has no judge here, spikes/search_cost.py judges the files.
@@ -336,7 +343,7 @@ val headlessRun = tasks.register<Exec>("headlessRun") {
             // The server-time run starts no AI loop, so it needs no port.
             writeLoopPortForTheChecks()
         } else {
-            for (name in listOf("server-time.tsv", "server-time-scenes.tsv", "search-cost.tsv")) {
+            for (name in listOf("server-time.tsv", "server-time-scenes.tsv", "server-time-mobs.tsv", "search-cost.tsv")) {
                 val old = serverDir.file(name).asFile
                 if (old.exists() && !old.delete()) {
                     throw GradleException("Could not delete $old. An old result could be taken for this run's.")
@@ -363,6 +370,9 @@ val headlessRun = tasks.register<Exec>("headlessRun") {
             asked += "-Dhallonia.spike.serverTime=$serverTimeJob"
             if (serverTimeScenes) {
                 asked += "-Dhallonia.spike.serverTimeScenes=true"
+            }
+            if (serverTimeMobs) {
+                asked += "-Dhallonia.spike.serverTimeMobs=true"
             }
             if (serverTimeRehearsal) {
                 asked += "-Dhallonia.spike.serverTimeRehearsal=true"

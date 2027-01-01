@@ -1,11 +1,13 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.paper.body.HuntCompanionGoal;
 import dev.hallonia.spike.paper.world.FollowSteering;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.attribute.Attribute;
@@ -77,7 +79,25 @@ abstract class ServerTimeScene {
         };
     }
 
+    /**
+     * The scene of step 3 (issue #177, S0.5.4): 200 zombies near one companion, with the hunting rule or without it. A
+     * block of {@code measured} ticks.
+     */
+    static ServerTimeScene mobs(boolean rule, int measured) {
+        return new Mobs(rule, measured);
+    }
+
     abstract String name();
+
+    /** How many companions the scene has: 25 in steps 1 and 2. */
+    int groupSize() {
+        return GROUP;
+    }
+
+    /** The measured ticks of a block: 1,200 in step 2. */
+    int measuredTicks() {
+        return MEASURED;
+    }
 
     /** Ticks to settle before the first measured one. */
     int settleTicks() {
@@ -231,6 +251,19 @@ abstract class ServerTimeScene {
         AttributeInstance max = entity.getAttribute(Attribute.MAX_HEALTH);
         if (!entity.isDead() && max != null && entity.getHealth() < max.getValue()) {
             entity.setHealth(max.getValue());
+        }
+    }
+
+    /** A stone wall 5 high just outside the floor (dx +-16, dz +-7), up to the roof: nobody leaves the floor. */
+    protected static void wallRoundFloor(Arena toBuild) {
+        for (int dx = -16; dx <= 16; dx++) {
+            for (int dz = -7; dz <= 7; dz++) {
+                if (Math.abs(dx) == 16 || Math.abs(dz) == 7) {
+                    for (int dy = 1; dy <= 5; dy++) {
+                        toBuild.block(dx, dy, dz, Material.STONE);
+                    }
+                }
+            }
         }
     }
 
@@ -486,15 +519,7 @@ abstract class ServerTimeScene {
         @Override
         void build(Arena toBuild, boolean wasWide) {
             super.build(toBuild, wasWide);
-            for (int dx = -16; dx <= 16; dx++) {
-                for (int dz = -7; dz <= 7; dz++) {
-                    if (Math.abs(dx) == 16 || Math.abs(dz) == 7) {
-                        for (int dy = 1; dy <= 5; dy++) {
-                            toBuild.block(dx, dy, dz, Material.STONE);
-                        }
-                    }
-                }
-            }
+            wallRoundFloor(toBuild);
         }
 
         @Override
@@ -690,6 +715,143 @@ abstract class ServerTimeScene {
             lines.add(String.format(Locale.ROOT, "# owner\t%s\t%d\t%.3f", name(), block, ownerWalked));
             lines.add(String.format(Locale.ROOT, "# route\t%s\t%d\t%d", name(), block, route));
             lines.add("# pre\t" + name() + "\t" + block + "\t" + pre);
+            return lines;
+        }
+    }
+
+    // ---- 200 mobs, with the hunting rule or without it (step 3) ----
+
+    /**
+     * 200 zombies on the arena's floor, 20 to a row in 10 rows a block apart and 1.5 apart along the row, round one
+     * companion in the middle: the farthest is 15.3 blocks from it, and the floor is walled and roofed (no zombie
+     * leaves it or burns). On the side "rule" each zombie gets {@link HuntCompanionGoal} (the plugin's own rule, the
+     * one its MobHunting would add); on the other it gets nothing, so the difference between the two blocks is that
+     * goal and no other thing. The zombies cannot be hurt (a fixture: the companion strikes back, and a dead zombie
+     * is a mob less), and the companion's health is put back every tick, on both sides, as in "Fighting". The
+     * companion ticks on both sides: it is the same server with the same companion, with the rule or without it. Each
+     * tick the scene counts, the same way on both sides, the zombies alive and within reach, the zombies that carry
+     * the rule, the zombies that have the companion's body as target, and whether the companion is there.
+     *
+     * @platform.paper mobs-with-rule: HuntCompanionGoal.attachTo (the plugin's goal on the public MobGoals API); the
+     *     goal is told apart by its key's name in MobGoals#getAllGoals, as the check of the mob entering the world
+     *     does. Hypothesis: nothing of this has run.
+     * @platform.neoforge mobs-with-rule: The mod's target goal is the game's own; this scene is not built there.
+     */
+    static final class Mobs extends Rest {
+        static final int COUNT = 200;
+        /** Own number: within the zombie's follow range (35 in the game's code, written to the file) and 20 blocks. */
+        static final double REACH = 20.0;
+        static final int PER_ROW = 20;
+        static final double STEP = 1.5;
+        static final double FIRST_DX = -14.0;
+        static final double FIRST_DZ = -5.0;
+        private final boolean rule;
+        private final int measured;
+        private final List<Zombie> mobs = new ArrayList<>();
+        private double followRange;
+        private int near;
+        private int carrying;
+        private int targeting;
+        private boolean companionThere;
+
+        Mobs(boolean rule, int measured) {
+            this.rule = rule;
+            this.measured = measured;
+        }
+
+        @Override
+        String name() {
+            return "mobs200";
+        }
+
+        @Override
+        int groupSize() {
+            return 1;
+        }
+
+        @Override
+        int measuredTicks() {
+            return measured;
+        }
+
+        /** The one companion stands in the owner's own cell, in the middle of the floor. */
+        @Override
+        double[] cell(int cell) {
+            return new double[] {0, 0};
+        }
+
+        @Override
+        boolean wide() {
+            return true;
+        }
+
+        @Override
+        void build(Arena toBuild, boolean wasWide) {
+            super.build(toBuild, wasWide);
+            wallRoundFloor(toBuild);
+        }
+
+        @Override
+        void populate(List<DemoCompanion> made) {
+            super.populate(made);
+            for (int i = 0; i < COUNT; i++) {
+                Zombie zombie = arena.mob(Zombie.class, FIRST_DX + STEP * (i % PER_ROW), FIRST_DZ + i / PER_ROW);
+                zombie.setInvulnerable(true);
+                if (rule) {
+                    HuntCompanionGoal.attachTo(zombie);
+                }
+                mobs.add(zombie);
+            }
+            AttributeInstance range = mobs.get(0).getAttribute(Attribute.FOLLOW_RANGE);
+            followRange = range == null ? 0.0 : range.getValue();
+        }
+
+        /** The same on both sides, every tick: who is alive and near, who carries the rule, who targets the body. */
+        @Override
+        void after(int age) {
+            watchBodies(age);
+            Mannequin body = companions.isEmpty() ? null : companions.get(0).body();
+            companionThere = body != null && body.isValid() && !body.isDead();
+            near = 0;
+            carrying = 0;
+            targeting = 0;
+            Location at = null;
+            if (companionThere) {
+                at = body.getLocation();
+                restore(body);
+            }
+            for (Zombie zombie : mobs) {
+                if (!zombie.isValid() || zombie.isDead()) {
+                    continue;
+                }
+                if (at != null && zombie.getLocation().distanceSquared(at) <= REACH * REACH) {
+                    near++;
+                }
+                if (carriesTheRule(zombie)) {
+                    carrying++;
+                }
+                if (companionThere && body.equals(zombie.getTarget())) {
+                    targeting++;
+                }
+            }
+        }
+
+        private static boolean carriesTheRule(Zombie zombie) {
+            return Bukkit.getMobGoals().getAllGoals(zombie).stream()
+                    .anyMatch(goal -> goal.getKey().getNamespacedKey().getKey().equals("hunt_companion"));
+        }
+
+        /** Zombies alive and within reach, that carry the rule, that target the body; the companion there. */
+        @Override
+        int[] extras() {
+            return new int[] {near, carrying, targeting, companionThere ? 1 : 0};
+        }
+
+        @Override
+        List<String> notes(int block) {
+            List<String> lines = super.notes(block);
+            lines.add(String.format(Locale.ROOT, "# mobs\t%s\t%d\t%s\t%d\t%.1f", name(), block,
+                    rule ? "rule" : "norule", mobs.size(), followRange));
             return lines;
         }
     }
