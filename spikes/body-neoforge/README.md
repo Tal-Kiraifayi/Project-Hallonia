@@ -17,7 +17,7 @@ Throwaway code. It answers one question: can a vanilla mannequin do what a Hallo
 3. Create `build/moddev/minecraft_assets.properties` with two lines, `assets_root=<path to .minecraft/assets>` and `asset_index=34`, the asset index Minecraft 26.3 names (`assetIndex.id` in the game's version file, `versions/26.3/26.3.json`). A server never reads it, but the run task wants the file. The task that normally writes it needs Java 21.
 4. Run `./gradlew headlessChecks -x downloadAssets`.
 
-That starts the server, which runs the checks, and then judges the run. It ends with `AS EXPECTED` and exit status 0 only if the results match [expected-results.tsv](expected-results.tsv): every check passes except the known gaps listed there, the known gaps still fail, and 163 checks ran (161 expected to pass, 2 known gaps). `./gradlew runChecks -x downloadAssets` runs the same checks without the verdict.
+That starts the server, which runs the checks, and then judges the run. It ends with `AS EXPECTED` and exit status 0 only if the results match [expected-results.tsv](expected-results.tsv): every check passes except the known gaps listed there, the known gaps still fail, and 166 checks ran (164 expected to pass, 2 known gaps). `./gradlew runChecks -x downloadAssets` runs the same checks without the verdict.
 
 **What the checks run puts back.** One check, `session_companions_id_is_not_a_players`, puts a player with no client on the server's list for part of one tick, so the game's login path writes `usercache.json` and NeoForge's own login handler writes `usernamecache.json` in `run/`. `runChecks` (so `headlessChecks` too) first keeps the bytes of each file aside inside `run/` itself, in `run/.hallonia-name-files-kept/`, or notes it as absent (`keepNameFiles`, `name_files.py`), with a token the keep makes when it runs and writes to `build/name-files-token`, and after the server has stopped, in a finalizer, so also when the run fails or hits its time limit, moves each back, or deletes it if it was absent, and removes the kept copy (`restoreNameFilesAfterRun`, which does so only for the run whose token it finds); it copies bytes and never reads or prints them. If a run is killed, the kept copy stays in that `run/` until the next `runChecks`, play start or `./gradlew restoreNameFiles`, which recovers it name by name without using up the original, since it cannot tell a killed run from one still running: the file then present is moved into a new folder `run/.hallonia-name-files-kept/replaced-1/` (then `-2`, and so on) as `<name>`, a copy of the kept file is put in `run/`, and the kept file itself goes to the same folder as `<name>.kept` (`<name>.absent` for a file that was absent). So `replaced-N` holds both what was in `run/` and the original bytes; a stop at any step of one recovery loses no byte. Run one check run at a time in a run folder: a restore or a second run started while its server is still up can lose the newer name files. Those folders are never deleted or reused by the build: they are the developer's to delete. The recovery reaches only the run folder the copy was taken in, and every keep and restore asks `requireCheckServer` first. What a play start writes is never kept or put back: there the files hold real players' names and are the server's own. The start from the built jar (`startFromBuiltJar`) needs nothing: its `run-from-jar/` folder is made fresh and removed whole. What the game saves of that player in the checks' own world (`players/data`, `players/stats` and `players/advancements`, under the check's written id, the one the game gives a player named Ranger on a server that checks no accounts) stays there, as the rest of that world does.
 
@@ -211,7 +211,8 @@ A check has the same id in both spikes where it proves the same claim by the sam
 | The other seven `session_` checks: `session_leave_takes_the_body_out`, `session_sneaks_with_its_owner_and_a_dead_body_is_not_posed`, `session_second_join_leaves_one_body`, `session_throwing_owner_on_join`, `session_throwing_owner_on_tick`, `session_trouble_taking_a_companion_out`, `session_stopping_takes_its_bodies_out` (see [The join on the mod](#the-join-on-the-mod)) | none | Mod only: Paper's join and quit are asked through its demo's checks with a stand-in player, with no check of a second join, a throw, the stop or the pose by its own id |
 | `pack_worn_slots_take_what_is_worn_there`, `pack_puts_a_wrong_piece_right`, `pack_opens_for_its_owner_alone`, `pack_of_a_new_companion` | `pack_worn_row` (for both), `demo_right_click_screens`, `demo_fresh` | The same rules, another route: here through the game's own clicks in the open screen |
 | `eat_bread`, `hunger_eats_bread`, `hunger_stew_bowl`, `hunger_heals_when_fed`, `hunger_no_sprint_when_low`, `hunger_sprint_at_seven`, `hunger_hit_cost`, `hunger_after_return`, `hunger_gauge` | the same names | The same claims and numbers. `eat_bread` also holds the meal to 32 ticks, as NeoForge does not end one by the wall clock (LIM-4) |
-| `hunger_kept_over_a_restart` | none of the same form | Mod only, for the reason in the next row |
+| `hunger_kept_over_a_restart`, `hunger_never_keeps_the_pack_from_its_file`, `hunger_piece_kept_with_a_wrong_number` | none of the same form | Mod only: Paper keeps hunger and health in a record of its own, with checks of its own |
+| `hunger_meal_ends_as_the_pack_closes` | none of the same form | Paper's rule (`PackScreens.onPackClose`), asked of the mod's own screen |
 | `hunger_meal_at_a_leave_with_a_full_pack` | `put_away_in_a_meal_with_a_full_pack`, `put_away_in_a_meal_with_a_dead_owner`, `put_away_in_a_meal_with_the_drop_refused`, `second_login_during_a_meal_with_a_full_pack_counts_one` | The same rule at the leave itself, as the mod puts no companion away by itself |
 | `pack_takes_nothing_too_heavy`, `pack_loses_nothing_of_a_stack_over_its_most`, `pack_totem_is_used_up`, `pack_kept_over_its_death`, `pack_kept_over_its_owners_death`, `pack_kept_over_a_restart`, `pack_that_cannot_be_read_is_set_aside`, `pack_owner_of_an_unreadable_one_is_told_once_back` | none of the same form | Mod only: Paper keeps its pack in a record of its own, with checks of its own |
 | `ground_chunk_loaded_only_when_full`, `ground_loads_a_chunk_when_asked`, `ground_terrain_by_dimension_name`, `owner_not_on_the_list_is_refused`, `session_tagged_mannequin_does_not_enter_unless_the_maker_added_it`, `summon_of_a_tagged_mannequin_is_refused_before_it_runs` and `mannequin_made_where_and_as_asked`, `mannequin_health_and_poses`, `mannequin_taken_out_is_gone_and_not_held` and `mannequin_below_full_is_not_in_the_world` (see [The mod's adapters](#the-mods-adapters)) | none | Mod only: they ask the mod's adapters directly. Paper's `WorldGround`, `PlayerOwner`, `MannequinBody` and `MannequinMaker` are asked through its demo's checks, never on their own |
@@ -220,8 +221,8 @@ The V2 behaviours (crafting and smelting, gathering; of hunger the rest of Paper
 
 ## Results
 
-163 checks (161 expected to pass, 2 known gaps) since the twelve checks of [the pack](#the-pack) and the eleven of
-[hunger](#hunger) came. Hypothesis: no server has run these twenty-three yet. Before them:
+166 checks (164 expected to pass, 2 known gaps) since the twelve checks of [the pack](#the-pack) and the fourteen of
+[hunger](#hunger) came. Hypothesis: no server has run these twenty-six yet. Before them:
 
 140 checks (138 expected to pass, 2 known gaps) since the eight checks of the second part of [the fight](#the-fight)
 came: the shield, the hunting goal and the touch of cubes, Tested in GitHub run 53082608062 (code 0f4278ef, 2026-12-31):
@@ -613,8 +614,10 @@ under the Hunger effect, with the saturation under its name. It cannot be taken.
 **What is kept.** The food level, the saturation, the health and a piece of a meal under way, in the same record as the
 pack, so in its owner's file. Built as a draft; whether the mod saves before Epic 0's gate (NF3) is the owner's to
 confirm. Left dead, Ranger is stored fed, as they come back. A piece the game cannot read stays as it was written, and
-is counted in what the owner is told; so does a whole condition it cannot read, and Ranger then starts fed. In a whole
-record it cannot read, set aside with the pack, they lie unread too, and Ranger starts fed, as on Paper.
+is counted in what the owner is told; so does a whole condition it cannot read, and Ranger then starts fed, with one line
+in the log that says why; the pieces in it are still theirs. A number out of its range, as a food level of 21, is read
+as the nearest one in it, as on Paper. A piece that cannot be written is left out of the file, and the game's log says
+so; the pack and the rest are written. In a whole record it cannot read, set aside with the pack, they lie unread too, and Ranger starts fed, as on Paper.
 
 **A leave in the middle of a meal,** the server's stop and a second login included. The piece goes back into the pack.
 With no room there it goes into the owner's inventory, else on the ground at their feet, and the owner is told where, as
@@ -622,7 +625,11 @@ on Paper ([PlayersHands.java](src/main/java/dev/hallonia/spike/PlayersHands.java
 leave before it writes the player's file (`PlayerList#remove`), and the stop before it writes everybody's. What nobody
 takes stays beside the pack, in the same file.
 
-**What differs from Paper.** There is no `/companion hunger`.
+**A click in the pack's screen, and closing it,** end a meal under way, as on Paper: the companion is dressed anew from
+the pack. Still hungry, it then begins the next one.
+
+**What differs from Paper.** There is no `/companion hunger`. A stored condition that cannot be read costs the food
+level and the health only; on Paper the whole record is then set aside, the pack with it.
 
 The checks are in [HungerChecks.java](src/main/java/dev/hallonia/spike/HungerChecks.java). Of Paper's hunger checks,
 those of the golden apple, rotten flesh, starving, and what a jump, a swim and a strike cost have no counterpart here:
@@ -640,6 +647,9 @@ the rules are the core's, with unit tests, and the body's part in them has only 
 | `hunger_gauge` | Not run | The last slot at 20 and at 6 food and under the Hunger effect; no click takes it; its owner told once |
 | `hunger_kept_over_a_restart` | Not run | Left in the middle of a meal, hurt: food, saturation and health as they were, each bread once. An unreadable condition costs the pack nothing and is written again |
 | `hunger_meal_at_a_leave_with_a_full_pack` | Not run | The piece is in the owner's inventory, before a second login too; on the ground at their feet with no room there or if they are dead; beside the pack if nobody takes it. Once each time, and told |
+| `hunger_never_keeps_the_pack_from_its_file` | Not run | A stored saturation of 1e300 is read as a finite one, and the pack is in the next save. With a piece beside the pack that cannot be written, the pack, the hunger and the other piece are in it too |
+| `hunger_piece_kept_with_a_wrong_number` | Not run | A stored food level of 21 is read as 20, one that is no number has the condition set aside with one line in the log; the meal's piece is kept both times, once |
+| `hunger_meal_ends_as_the_pack_closes` | Not run | A meal goes on with the screen open and ends as it closes, without a click; the next one begins with the same piece |
 
 ### Movement
 
