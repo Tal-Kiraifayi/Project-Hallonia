@@ -461,6 +461,21 @@ class CompanionSessionTest {
         assertEquals(0, count(LINE + "no way"), "no way logged");
     }
 
+    /** As on Paper, where an order is not in the stored record (LIM-5): the companion of the next join follows. */
+    @Test
+    void aHoldEndsWithItsOwnersLeaving() {
+        UUID id = idOf("holds, and its owner leaves");
+        SessionOwner owner = ownerAt(0);
+        FakeBody before = tenBlocksFrom(owner, id);
+        session.companionOf(id).orElseThrow().order(Stance.Order.HOLD);
+        livesAndTicks(before);
+        assertEquals(Optional.empty(), before.walks, "the scene: on hold");
+        session.left(id);
+        FakeBody after = tenBlocksFrom(owner, id);
+        livesAndTicks(after);
+        assertEquals(Optional.of(Gait.SPRINTING), after.walks);
+    }
+
     /** A body walked by input keeps walking until it is let go. Catches a tick that throws and leaves it walking. */
     @Test
     void aTickThatThrowsBeforeItWalksLeavesTheBodyStanding() {

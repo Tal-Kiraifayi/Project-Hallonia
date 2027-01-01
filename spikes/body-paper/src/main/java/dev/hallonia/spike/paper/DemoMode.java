@@ -620,9 +620,10 @@ final class DemoMode implements Listener, CompanionRoster {
                 + " (companion.second-login-wait-seconds)";
     }
 
-    /** The pack window's listeners, as the plugin registers them; the checks register these same ones. */
-    List<Listener> windowListeners() {
-        return List.of(new PackScreens(plugin, this, requests), new PackRecordEvents(this, records.log()));
+    /** Of the pack's window and of what a dispenser brings, as the plugin registers them; the checks register these. */
+    List<Listener> packListeners() {
+        return List.of(new PackScreens(plugin, this, requests), new PackRecordEvents(this, records.log()),
+                new DispensedArmour(this));
     }
 
     /**
@@ -636,7 +637,7 @@ final class DemoMode implements Listener, CompanionRoster {
         Bukkit.getPluginManager().registerEvents(requests, plugin);
         Bukkit.getPluginManager().registerEvents(this, plugin);
         Bukkit.getPluginManager().registerEvents(doors, plugin);
-        windowListeners().forEach(listener -> Bukkit.getPluginManager().registerEvents(listener, plugin));
+        packListeners().forEach(listener -> Bukkit.getPluginManager().registerEvents(listener, plugin));
         if (SavingSetting.isDisabledNow()) {
             plugin.getLogger().warning("HALLONIA|record|saving is disabled (players.disable-saving): what a"
                     + " companion carries is written into each player, but the game does not save it");
@@ -699,6 +700,18 @@ final class DemoMode implements Listener, CompanionRoster {
     @Override
     public Collection<DemoCompanion> all() {
         return session.all();
+    }
+
+    @Override
+    public Optional<UUID> ownerOf(Mannequin body) {
+        return seats.keySet().stream()
+                .filter(ownerId -> session.companionOf(ownerId).filter(its -> its.hasBody(body)).isPresent())
+                .findFirst();
+    }
+
+    @Override
+    public boolean isHere(UUID ownerId) {
+        return presentLogin(ownerId).isPresent();
     }
 
     /** Each owner's record on its own: an Error out of one goes on once the others are written. */

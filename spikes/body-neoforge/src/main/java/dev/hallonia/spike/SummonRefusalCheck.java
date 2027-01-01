@@ -136,7 +136,7 @@ final class SummonRefusalCheck implements Check {
     }
 
     /** A source that accepts every line and keeps it, and tells no operator. */
-    private static CommandSource keeping(List<Component> lines) {
+    static CommandSource keeping(List<Component> lines) {
         return new CommandSource() {
             @Override
             public void sendSystemMessage(Component message) {
