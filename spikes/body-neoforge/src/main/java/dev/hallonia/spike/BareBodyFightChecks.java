@@ -384,7 +384,8 @@ final class BareBodyFightChecks {
     /**
      * The mod's own, on two bodies. Two magma cubes touch the first, and a listener throws at every hit of one of them
      * while the other's land. One cube touches the second, and a listener throws at the knockback of its hits: by
-     * then the game has begun the moment of invulnerability, so it refuses the cube's touches until the next one that throws.
+     * then the game has begun the moment of invulnerability, so it refuses the cube's touches until the next one
+     * that throws.
      */
     private static final class ListenerThrowsAtATouch extends SessionCheck {
         private static final String THREW = "something threw at a cube's touch";
@@ -414,7 +415,8 @@ final class BareBodyFightChecks {
         @Override
         public String claim() {
             return "A listener that goes on throwing at a magma cube's touches has one line in the log in 30 ticks,"
-                    + " while another cube's touches land, and while the game refuses the cube's own between two throws";
+                    + " while another cube's touches land, and while the game refuses the cube's own between two"
+                    + " throws";
         }
 
         @Override
@@ -437,8 +439,8 @@ final class BareBodyFightChecks {
                 return null;
             }
             if (threwAtFirst < 2 || landed < 2 || threwAtSecond < 2) {
-                answers.cannotStage(fmt("threw %d times beside %d touches that landed, and %d times at the cube alone (2"
-                        + " of each)", threwAtFirst, landed, threwAtSecond));
+                answers.cannotStage(fmt("threw %d times beside %d touches that landed, and %d times at the cube alone"
+                        + " (2 of each)", threwAtFirst, landed, threwAtSecond));
             }
             answers.record(fmt("beside another cube: threw %d times, lines of it in the log %d (1)", threwAtFirst,
                     told(firstLog)), told(firstLog) == 1);

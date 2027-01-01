@@ -12,8 +12,9 @@ import org.bukkit.entity.Mannequin;
  * that deals damage, overlaps the body and can see it makes its own melee attack. The body's ordinary
  * moment of invulnerability after a hit sets the pace, as it does for a player.
  *
- * <p>Only a cube with an attack damage is asked to attack: the sulfur cube has none, as its touch is harmless in the
- * game, and its attack throws for want of it (HAL-DEF-40). Asked by the attribute and not by the kind, as that is what
+ * <p>Only a cube with an attack damage is asked to attack: the sulfur cube has none, as it has no melee touch,
+ * and its attack throws for want of it (HAL-DEF-40). One that holds a hot block hurts whatever it pushes, by a rule of
+ * the game's own that is not ours to give. Asked by the attribute and not by the kind, as that is what
  * the attack reads, so a harmless cube that a later version adds is left alone too.
  *
  * @platform.both slime-touch: Needed on both platforms. The game's touch damage names only players and iron

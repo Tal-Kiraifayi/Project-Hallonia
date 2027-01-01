@@ -115,6 +115,8 @@ final class FightChecks {
         private static final double STRIKE_REACH = 3.0;
         private static final double WALK_SLACK = 1.5;
         private static final double WORST_AIM = 1.0;
+        /** Three strikes 12 ticks apart leave 22 ticks between them, and the walk comes before. */
+        private static final int LEAST_SHIELD_TICKS = 20;
         private Zombie zombie;
         private Vec3 startedAt;
         private Vec3 zombiePutAt;
@@ -122,6 +124,7 @@ final class FightChecks {
         private double zombieMoved;
         private boolean wasItsTarget;
         private int shieldTicks;
+        private int shieldDownTicks;
         private boolean shieldUpOnAStrike;
         private boolean crouchedBefore;
         private boolean inFight;
@@ -178,8 +181,10 @@ final class FightChecks {
             }
             if (inFight) {
                 boolean struck = fresh.stream().anyMatch(line -> line.startsWith(STRUCK));
-                shieldTicks += ShieldArm.isRaised(body()) ? 1 : 0;
-                shieldUpOnAStrike |= struck && ShieldArm.isRaised(body());
+                boolean shieldUp = ShieldArm.isRaised(body());
+                shieldTicks += shieldUp ? 1 : 0;
+                shieldDownTicks += !shieldUp && !struck ? 1 : 0;
+                shieldUpOnAStrike |= struck && shieldUp;
                 stoodThroughout &= body().getPose() == Pose.STANDING;
                 float wanted = Aim.yaw(body().getX(), body().getZ(), zombie.getX(), zombie.getZ());
                 worstAim = Math.max(worstAim, Math.abs(Mth.wrapDegrees(body().getYRot() - wanted)));
@@ -216,8 +221,9 @@ final class FightChecks {
                     worstAim <= WORST_AIM);
             answers.record(fmt("strikes %s (at least 3, each \"%s\")", strikes, STRUCK_A_ZOMBIE), strikes.size() >= 3
                     && strikes.stream().allMatch(line -> line.startsWith(STRUCK_A_ZOMBIE)));
-            answers.record(fmt("shield up in %d ticks (at least 1), on a tick it struck %s (no)", shieldTicks,
-                    yesNo(shieldUpOnAStrike)), shieldTicks > 0 && !shieldUpOnAStrike);
+            answers.record(fmt("shield up in %d ticks (at least %d), down in %d without a strike (0), up on a tick it"
+                    + " struck %s (no)", shieldTicks, LEAST_SHIELD_TICKS, shieldDownTicks, yesNo(shieldUpOnAStrike)),
+                    shieldTicks >= LEAST_SHIELD_TICKS && shieldDownTicks == 0 && !shieldUpOnAStrike);
             boolean shieldUp = ShieldArm.isRaised(body());
             answers.record(fmt("after the kill in a fight %s (no), shield up %s (no)", yesNo(inFight), yesNo(shieldUp)),
                     !inFight && !shieldUp);
