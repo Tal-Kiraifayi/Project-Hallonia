@@ -54,7 +54,7 @@ Then a server that does not allow the companion's body (HAL-DEF-34), with unit t
 both passed on GitHub on 2026-12-30, not seen by a person (SES-29, new).
 
 Then doors and fence gates (issue 45), with unit tests and server checks that have not run yet, not seen by a person
-(MOV-21 to MOV-24, new; MOV-12 no longer uses a gate as a wall).
+(MOV-21 to MOV-25, new; MOV-12 no longer uses a gate as a wall).
 
 | Result | Cases |
 |---|---|
@@ -63,9 +63,9 @@ Then doors and fence gates (issue 45), with unit tests and server checks that ha
 | Fail, open | 0 |
 | Fixed, needs retest | 6 |
 | Known gap | 1 |
-| Not run | 90 |
+| Not run | 91 |
 | Retired | 5 |
-| **Total** | **143** |
+| **Total** | **144** |
 
 ## How to keep this file
 
@@ -182,6 +182,7 @@ Screenshots show the tester's player name, so they stay on the tester's machine 
 | MOV-22 | A fence gate | The same with a fenced pen with animals in it, and its gate | Ranger opens the gate, which swings away from them, comes in, and it is shut behind them. No animal gets out | #45, F3 | Not run | | New with issue 45. Hypothesis. Server check: `follow_opens_and_closes_a_fence_gate`. |
 | MOV-23 | A door you leave open | Open a wooden door, walk through it with Ranger following, and leave it open. Then do it with Ranger on `/companion hold` | Following, Ranger comes through and the door is shut behind them. On hold they stay, and the door stays open | #45, D9 | Not run | | New with issue 45; the owner, 2026-12-26: "Yes, close it". Hypothesis. Server check: `door_its_owner_left_open_is_shut_behind_the_companion`. |
 | MOV-24 | Doors that stay shut | A room with an iron door as its only way in, then one with a copper door, then one shut by a closed trapdoor. Get in, shut it, and leave Ranger outside | Nothing opens. Once in the chat: "Ranger cannot find a way to you. They wait at x y z." | #45 | Not run | | New with issue 45; the owner, 2026-12-31: "Iron doors and trapdoors stay shut." Hypothesis. Server check: `follow_leaves_copper_and_iron_doors_shut` (no trapdoor in it). |
+| MOV-25 | A gate over water | An irrigated farm: a fence gate in the fence, with a block of water under it at the height of the farmland. Order `/companion follow`, stand inside the fence, and leave Ranger outside | Ranger opens the gate, wades through it and the gate is shut behind them. No chat line that they find no way | #45 | Not run | | New with the gate over water. Hypothesis. Server check: `way_terrain_opened_wooden_door_is_a_way`, the gate over water in its scene (the way-finding only; the opening itself is MOV-22). |
 
 ### Pose
 
