@@ -24,10 +24,12 @@ document review that can be opened says so.
 - **Server checks** are cited from [run 53103259403][R176], Tested: Paper 822 of 826 and NeoForge 170 of 172, five
   passes each, only the known gaps missing ([mod README](../spikes/body-neoforge/README.md), "Results"). The
   run's code is `5f74cac9`. `main` after it changes only comments in Java files and documents, no code.
-- **S0.4.4** sets its criteria in its own design, the [shared core story](shared-core-story.md), section 8; the eleven of that section are listed, and the
-  design's four outcomes are covered by them (outcome 1 by criteria 1 and 4, outcome 2 by the name-reads script,
-  below, outcome 3 by 7, outcome 4 by 7 and the unit tests). Outcome 2: [`companion_name_reads.py`](../spikes/companion_name_reads.py)
-  with [its test](../spikes/test_companion_name_reads.py), a step of [CI][CI]; it finds no read of the name but the companion's.
+- **S0.4.4** sets its criteria in its own design, the [shared core story](shared-core-story.md), section 8. Its
+  eleven criteria are listed, and the design's four outcomes are covered by them: outcome 1 by criteria 1 and 4,
+  outcome 3 by 7, outcome 4 by 7 and its unit tests, and outcome 2 by the name-reads script,
+  [`companion_name_reads.py`](../spikes/companion_name_reads.py) with
+  [its test](../spikes/test_companion_name_reads.py), a step of [CI][CI]: it finds no read of the name but the
+  companion's.
 - Evidence labels are those of [CLAUDE.md](../CLAUDE.md).
 
 ## Count
