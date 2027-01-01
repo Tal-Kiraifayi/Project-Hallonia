@@ -51,6 +51,7 @@ final class SessionChecks {
     private static final String WAIT_LOGGED = SessionCheck.LINE
             + "waiting: no ground beside their owner or within 16 blocks of them";
     private static final String WAIT_TOLD = "Ranger is waiting: there is no ground under you they can stand on.";
+    private static final String UNKNOWN_ERROR = "HALLONIA|error|unknown|joining|";
     private static final String JOIN_THREW = SessionCheck.LINE + "joining threw; the companion is taken out: ";
     private static final String TICK_THREW = SessionCheck.LINE
             + "its tick threw; the other companions carry on, and this is not logged again while it lasts: ";
@@ -867,9 +868,10 @@ final class SessionChecks {
                         !session.hasCompanion(thrower) && made.size() == madeBefore);
                 List<String> logged = List.copyOf(lines.subList(linesBefore, lines.size()));
                 answers.record(fmt("lines of that join: %s (the joining line, then \"%s\" and the trouble, then"
-                        + " \"%s\")", logged, JOIN_THREW, COULD_NOT_JOIN), logged.size() == 3
+                        + " \"%s\" and its cause, then \"%s\")", logged, JOIN_THREW, UNKNOWN_ERROR, COULD_NOT_JOIN),
+                        logged.size() == 4
                         && logged.get(0).equals(JOINING) && logged.get(1).startsWith(JOIN_THREW)
-                        && logged.get(2).equals(COULD_NOT_JOIN));
+                        && logged.get(2).startsWith(UNKNOWN_ERROR) && logged.get(3).equals(COULD_NOT_JOIN));
                 answers.record(fmt("told: the thrower %s, the other owner %s ([%s], [%s])", throwing.told(),
                         sound.told(), COULD_NOT_JOIN, WELCOME), throwing.told().equals(List.of(COULD_NOT_JOIN))
                         && sound.told().equals(List.of(WELCOME)));

@@ -8,6 +8,7 @@ import dev.hallonia.spike.core.Facing;
 import dev.hallonia.spike.core.HeldBodies;
 import dev.hallonia.spike.core.Home;
 import dev.hallonia.spike.core.KeptCondition;
+import dev.hallonia.spike.core.KnownError;
 import dev.hallonia.spike.core.Position;
 import dev.hallonia.spike.core.SessionCompanion;
 import dev.hallonia.spike.core.Standing;
@@ -967,7 +968,7 @@ final class PackChecks {
         public String claim() {
             return "While a companion waits for its owner's second login, nobody is asked or told of their unreadable"
                     + " pack and the log is quiet; the new login is told once, also if telling them threw twice before,"
-                    + " with one line in the log for the pack and one for the throws";
+                    + " with the pack's line and its known error's in the log, and one for the throws";
         }
 
         @Override
@@ -984,8 +985,8 @@ final class PackChecks {
             CheckOwner second = joins(arena, id, readFrom(file, arena), 0);
             second.throwWhenTold();
             List<String> asItThrows = linesOfTwoTicks();
-            answers.record(fmt("lines of two ticks that throw: %d %s (2)", asItThrows.size(), asItThrows),
-                    asItThrows.size() == 2);
+            answers.record(fmt("lines of two ticks that throw: %d %s (3, one the known error's)", asItThrows.size(),
+                    asItThrows), asItThrows.size() == 3 && asItThrows.contains(KnownError.NOT_OUR_SHAPE.line()));
             second.stopThrowing();
             record("told then", toldOfWhatCouldNotBeRead(second), TOLD_OF_AN_UNREADABLE_PACK);
             record("bodies made", "" + made.size(), "1");

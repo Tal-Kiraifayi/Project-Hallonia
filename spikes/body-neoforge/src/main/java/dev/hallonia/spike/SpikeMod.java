@@ -6,6 +6,7 @@ import dev.hallonia.spike.core.CompanionSettings;
 import dev.hallonia.spike.core.HeldBodies;
 import dev.hallonia.spike.core.JoinLines;
 import dev.hallonia.spike.core.JoinRule;
+import dev.hallonia.spike.core.KnownError;
 import dev.hallonia.spike.core.SessionCompanion;
 import dev.hallonia.spike.core.SessionListener;
 import dev.hallonia.spike.core.SessionListeners;
@@ -106,8 +107,11 @@ public final class SpikeMod {
             case DEMO -> startDemo(modBus);
             case CHECKS -> startChecks(modBus);
             case ServerTimeMobsRun.MODE -> startServerTimeMobs(modBus);
-            default -> LOGGER.error("SPIKE|not started: -D{} must be \"{}\", \"{}\" or \"{}\" and was \"{}\". Nothing in"
-                    + " any world was touched.", MODE_PROPERTY, DEMO, CHECKS, ServerTimeMobsRun.MODE, mode);
+            default -> {
+                LOGGER.error("SPIKE|not started: -D{} must be \"{}\", \"{}\" or \"{}\" and was \"{}\". Nothing in"
+                        + " any world was touched.", MODE_PROPERTY, DEMO, CHECKS, ServerTimeMobsRun.MODE, mode);
+                LOGGER.error(KnownError.START_MODE.line());
+            }
         }
     }
 
