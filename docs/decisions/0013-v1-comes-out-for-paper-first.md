@@ -28,6 +28,8 @@ V1, and "done" for V1, mean Paper. The NeoForge release is the next one after V1
 - **Changes:** V1 and "done" for V1 mean Paper. NeoForge's players wait longer for the release, and some shared code
   may need changing again when NeoForge catches up.
 - **Risk:** drift between the two platforms. Kept in check by the points above and the existing platform tags.
+- **No extra line in the rules for agents** that version 1 means Paper: the owner, on a button, 2027-01-01: "No":
+  "Agents have to find the decision record themselves; four of six didn't." This record stays the one place.
 
 ## Alternatives
 

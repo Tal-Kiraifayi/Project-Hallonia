@@ -1,6 +1,6 @@
 # Spike T-02: does the OAuth Device Authorization Grant fit the link code?
 
-Status: **Proposed**, 2026-12-25. Backlog item [#25](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/25). Nothing here is built; no decision is taken until the owner rules (section 6).
+Status: **Proposed**, 2026-12-25. Backlog item [#25](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/25). Nothing here is built; no decision is taken until the owner rules (section 6). Ruled on 2027-01-01 for where the code is typed: on a browser page ([decision record 15](decisions/0015-the-link-code-is-typed-on-a-browser-page.md)).
 
 ## 1. Question
 

@@ -4,8 +4,14 @@
 
 **Note (2026-12-05):** owner decisions 14 to 21 of 2026-12-03 are in the [V1 proposal](v1-companion-proposal.md), section 2. They change G-03, O-10, X-04, C-01 and P-04, and add the V3 player whitelist. The proposal is still a draft for the owner's review, and its section 11 applies only if the proposal is accepted. Until that acceptance is recorded, this document stays authoritative; section 11 shows the intended changes.
 
+**Note (2027-01-01):** the owner's answers of that day are in the rows they settle: O-03, B-05, P-03, P-08, P-09, PT-01, PT-03, PT-05, PT-06, H-04, X-03, Q-06, section 10 and section 12. Each is quoted once; other places link to it.
+
 **Open conflicts** (stated, not resolved; for the owner):
 
+- Q-06 (2027-01-01) against four known limits that the owner accepted on 2026-12-27 and 2026-12-28. By Q-06 a fault that loses or doubles items blocks V1. LIM-17, LIM-18, LIM-19 and LIM-21 in the [known issues](known-issues.md) can do that, and were accepted as limits. Open.
+- P-03 (2027-01-01) against P-02, P-04, epic 6 and proposal decision 18. Asked whether profiles are text files in the owner's folder, the owner answered with the Book of Life, a book in the companion's pack that a file stands behind. The same day epic 6, which loads profile files from the owner's folder or repository, was confirmed as listed, and the owner's pages in the book were said to do nothing yet. So how a profile is written and loaded in V1 is open.
+- X-03 (2027-01-01) against two rules for the AI's own orders, both confirmed on 2026-12-06: the Epic 0 design's open point c and the loop contract's N8. X-03 says that the player and the AI both hear of an error. By the other two, the owner is not told when an order of the AI's is refused. Open whether X-03 covers refused orders.
+- The Book of Life's second page: the owner asked for all logins; one page holds 13 ([design](book-of-life-design.md), section 8). Open.
 - Closed 2026-12-06. AI-09 and section 7.1 say "whether a plugin can pre-approve its own tools was not verified"; the proposal, section 5.1, says a plugin cannot approve its own tools. The research of Epic 0 settled it ([prior art and outside rules](epic-0-prior-art-and-outside-rules.md), finding 1, Verified): a plugin cannot; one allow rule in the owner's own or the project's settings approves the tools once. The proposal's section 5.1 stands, and AI-09 holds through that rule. The owner closed the conflict on that basis.
 - "V2" means the mode roadmap here (section 9). In the proposal it means the behaviour version: crafting, gathering and hunger (decision 8, section 4.1). Open.
 - Closed 2026-12-08. G-09 ("minion and cohort will be server side, but auto requires client side") against G-03, against proposal decisions 15 to 18 and 20, and against the roadmap's "Later" row: the owner answered the questions it raised the same day (section 12, items 13 to 17; the Epic 0 design, decisions 40 to 45).
@@ -95,7 +101,7 @@ The modes are modelled on Guild Wars.
 |---|---|---|
 | O-01 | The owner is a real person. Their Minecraft account is the primary key, stored by its permanent ID, not its name. | Confirmed |
 | O-02 | Every bot belongs to an owner. Limits are counted against that owner's AI connection. | Confirmed |
-| O-03 | The owner proves their account by joining the server and running an in-game command, which gives a link code for the AI app plugin. | Proposed |
+| O-03 | The owner proves their account by joining the server and running an in-game command, which gives a link code. They type it on a page in the browser, not in the AI app. | Confirmed for where the code is typed (owner, 2027-01-01, [decision record 15](decisions/0015-the-link-code-is-typed-on-a-browser-page.md)); the rest Proposed. To be tried with two AI apps first |
 | O-04 | No offline mode. Hallonia needs internet for the owner's AI provider and for the server's Mojang verification. | Confirmed |
 | O-05 | Bots start only after their owner's verified join. | Confirmed |
 | O-06 | When the owner logs out, all their bots leave. Their sessions finish, and points are released after the finish is validated. | Confirmed |
@@ -112,7 +118,7 @@ The modes are modelled on Guild Wars.
 | B-02 | Bots are player-shaped and use Minecraft's built-in default skins in V1 to V3. Custom skins come in V4. | Confirmed. Nine built-in skins (`Skins.BUILT_IN`) are built. The default skin, "sunny", was seen in a client on 2026-12-03 (manual case APP-01). Changing skin (APP-02) is not run yet. |
 | B-03 | Bots follow the rules of ordinary NPCs, with adjustments suited to their role. | Confirmed |
 | B-04 | Bots carry custom items suited to their role. | Confirmed |
-| B-05 | Bots walk, follow, hold a position, guard and fight hostile mobs without an AI call. They keep working when the AI is slow or the owner's allowance has run out. | Proposed |
+| B-05 | Bots walk, follow, hold a position, guard and fight hostile mobs without an AI call. They keep working when the AI is slow or the owner's allowance has run out. | Proposed. Guard is Confirmed for V1: owner, 2027-01-01, on a button: "Yes, guard one place (Recommended)": "It fights hostile mobs near the spot, then walks back to it. Patrols come later." Not built |
 | B-06 | Bots are visible to unmodded players on both platforms. | Proposed |
 | B-07 | Prefer public platform tools. Avoid game internals in V1, because they must be rebuilt for every Minecraft release. | Proposed |
 | B-08 | A bot cannot take the name or ID of a real player. | Proposed |
@@ -125,11 +131,13 @@ The owner's model is "Cylons": there are bot types, like model numbers, and many
 |---|---|---|
 | P-01 | A **bot profile** is a bot type. A **bot** is one running instance of a profile. One profile can have many bots. | Confirmed |
 | P-02 | Owners write their own profile files and keep them where they choose, for example a GitHub repository. | Confirmed |
-| P-03 | The process for bringing profiles into use is to be decided. | Confirmed as open |
+| P-03 | The process for bringing profiles into use is to be decided. | Answered in part, 2027-01-01: what a companion is and what happens to it is kept in its [Book of Life](book-of-life-design.md) (P-08). How a profile is loaded stays open: see Open conflicts, at the top |
 | P-04 | Profiles are instruction files the AI app reads (skills or sub-agent definitions), kept in the owner's folder or repository. | Proposed |
 | P-05 | Points are checked before any bot starts from a profile. | Confirmed |
 | P-06 | Several bots from the same profile can run at once. | Confirmed |
 | P-07 | The server caches what it needs about the bots an owner has started ("bot owner profile cache"). What is cached, and how it relates to live points and session state, needs a spike. | Confirmed as a spike |
+| P-08 | Each companion has a Book of Life: a real book in its pack, drawn from one log that keeps everything. Name and first day, logins, facts, six pages for its owner, then a diary of jobs, deaths and errors. Copies are free and can't be sold. | Confirmed (owner, 2027-01-01; the words and the design: [Book of Life](book-of-life-design.md)). Not built |
+| P-09 | After a death the companion goes on by itself with the job it had, every time, until its owner gives another order. The cause of death and the job are written in its Book of Life. | Confirmed (owner, 2027-01-01; [design](book-of-life-design.md), section 4). Not built: today the job is forgotten. Open: whether the jobs that waited are kept too |
 
 ### 5.5 Modes
 
@@ -138,7 +146,7 @@ The owner's model is "Cylons": there are bot types, like model numbers, and many
 | ID | Requirement | Status |
 |---|---|---|
 | M-01 | One AI session drives 1 to 5 bots toward one shared goal. | Confirmed |
-| M-02 | Up to 5 Minion sessions per connection, so up to 25 bots. | Confirmed |
+| M-02 | Up to 5 Minion sessions per connection, so up to 25 bots. | Confirmed. In V1 the budget allows 5 bots in all, not 25 (PT-01) |
 | M-03 | How bots are grouped into sessions is a backend detail that Hallonia manages. | Confirmed |
 | M-04 | Build order: 1 bot, then 2, 3, 4 and 5. Each step is stable on both platforms before the next. | Confirmed. Changed 2026-12-29 ([decision record 13](decisions/0013-v1-comes-out-for-paper-first.md)): for V1, stable on Paper before the next |
 | M-05 | A connection can pursue at most 5 different goals at once, one per session. | Follows from M-01 and M-02 |
@@ -148,8 +156,8 @@ The owner's model is "Cylons": there are bot types, like model numbers, and many
 | ID | Requirement | Status |
 |---|---|---|
 | C-01 | One AI session drives exactly 1 bot, which has more capability than a Minion bot. | Confirmed |
-| C-02 | Up to 5 Cohort sessions per connection. | Confirmed |
-| C-03 | Build order: 1 session, then 2, 3, 4 and 5, after Minion is stable at 5. | Confirmed |
+| C-02 | Up to 5 Cohort sessions per connection. | Confirmed. In V1 the budget allows one (PT-01, PT-03) |
+| C-03 | Build order: 1 session, then 2, 3, 4 and 5, after Minion is stable at 5. | Confirmed. Changed 2027-01-01: V1 stops at 1 session, alone and beside one or two Minions (PT-03); 2 to 5 come after V1 |
 | C-04 | A Cohort bot keeps continuity within a session: it knows what it was told earlier. The sub-agent's own conversation provides this. | Proposed |
 | C-05 | A Cohort bot can say a short line in chat with its order. | Proposed |
 
@@ -177,7 +185,7 @@ The owner's model is "Cylons": there are bot types, like model numbers, and many
 | E-03 | The game asks for a decision on events, not only on the owner's requests. Examples: path blocked, bot badly hurt, goal finished, a set time passed. | Proposed |
 | E-04 | Each decision is based on a snapshot of the situation that the game provides. | Proposed |
 | E-05 | A reply that arrives after a newer order was given is discarded. | Proposed |
-| E-06 | Which events trigger a decision, and the order list for each mode, need spikes. Answered by the [E-06 spike](spike-e06-decision-events.md): each event placed at tier 0, tier 1 or escalation; the first tier 1 table; the order list is the typed command words, the same for Minion and Cohort. Owner, 2026-12-06: "Accept all as proposed". | Confirmed |
+| E-06 | Which events trigger a decision, and the order list for each mode, need spikes. Answered by the [E-06 spike](spike-e06-decision-events.md): each event placed at tier 0, tier 1 or escalation; the first tier 1 table; the order list is the typed command words, the same for Minion and Cohort. Owner, 2026-12-06: "Accept all as proposed". | Confirmed. Changed 2027-01-01: its line "Bot dies" no longer stands for the job in hand (P-09) |
 
 ### 5.7 AI app plugin
 
@@ -208,12 +216,12 @@ The owner's model is "Cylons": there are bot types, like model numbers, and many
 
 | ID | Requirement | Status |
 |---|---|---|
-| PT-01 | Each AI connection has a budget of 25 points. | Confirmed |
+| PT-01 | Each AI connection has a budget of 5 points in V1 (25 until 2027-01-01). | Confirmed. Owner, 2027-01-01, typed: "Let's scale down the point system to 5 points to limit the scope of what we're testing during this phase in V1. We don't need to have scaled capacity dialed in this close because we're probably going to be making other fixes and things that will just undo it. So let's focus on the 1 to 5 point scenario where we have one of each type tested and some combinations as well." The budget after V1 is open |
 | PT-02 | A Minion bot costs 1 point. | Confirmed |
-| PT-03 | A Cohort session costs 5 points. | Confirmed |
+| PT-03 | A Cohort session costs 3 points in V1 (5 until 2027-01-01). | Confirmed. Owner, 2027-01-01, on a button: "3 points, mixing allowed (Recommended)": "Tests: 1 to 5 Minions, one Cohort, one Cohort with one or two Minions. Replaces the one-kind rule." |
 | PT-04 | Auto costs the whole connection. | Confirmed |
-| PT-05 | Up to 5 sessions per connection. | Confirmed |
-| PT-06 | V1: each connection is locked to one mode. Different connections may use different modes. V2: modes can be mixed. | Confirmed |
+| PT-05 | Up to 5 sessions per connection. | Confirmed. In V1 that is reached only with five Minions in a session each (PT-01) |
+| PT-06 | One connection may mix Minions and a Cohort, from V1 on. (Until 2027-01-01: V1 locks each connection to one mode, V2 mixes.) | Confirmed (owner, 2027-01-01, the answer in PT-03) |
 | PT-07 | Every request to start a session first refreshes from the latest data, in case a recent shutdown has not reached the cache, and then checks points. | Confirmed |
 | PT-08 | If points are available, the session starts. If not, the owner gets a clear, planned "AI connector limit reached" error. | Confirmed |
 | PT-09 | Points are released only when a shutdown finishes and is validated, not when it is requested. | Confirmed |
@@ -224,6 +232,16 @@ The owner's model is "Cylons": there are bot types, like model numbers, and many
 
 Points now measure AI attention. A Minion squad shares one sub-agent. Each Cohort bot has its own.
 
+**What each play test of V1 uses** (PT-01 to PT-03; the sums are arithmetic, the refusals follow from PT-08):
+
+| Companions on one connection | Points of 5 |
+|---|---|
+| 1, 2, 3, 4 or 5 Minions | 1, 2, 3, 4 or 5 |
+| One Cohort | 3 |
+| One Cohort and one Minion | 4 |
+| One Cohort and two Minions | 5 |
+| Refused: a sixth Minion, a second Cohort, a Cohort and three Minions | 6 |
+
 ### 5.10 Hosting and scope callouts
 
 | ID | Requirement | Status |
@@ -231,7 +249,7 @@ Points now measure AI attention. A Minion squad shares one sub-agent. Each Cohor
 | H-01 | V1 server hosting needs only the Hallonia plugin (Paper) or mod (NeoForge). | Proposed |
 | H-02 | The owner's AI app runs on the owner's own machine and must stay open while they play. | Proposed |
 | H-03 | No Hallonia dashboard, desktop app, Docker or Velocity in V1. | Proposed |
-| H-04 | Whether V1 covers shared servers or only the owner's own server. | Open |
+| H-04 | V1 is for the owner's own server first. The AI's port is not opened to the internet. | Confirmed. Owner, 2027-01-01, on a button: "Your own server first (Recommended)": "No open port to the internet. Version 1 comes earlier; friends can still play on it." So T-04 waits for a version for shared servers (Proposed reading) |
 
 ### 5.11 Errors and messages
 
@@ -239,8 +257,8 @@ Points now measure AI attention. A Minion squad shares one sub-agent. Each Cohor
 |---|---|---|
 | X-01 | A dedicated epic covers user acceptance of error handling for the committed V1 features. | Confirmed |
 | X-02 | Optional features warn and let work continue. Only required features raise errors. | Confirmed |
-| X-03 | Whether each error tells both the player in game and the AI through the tools. | Open |
-| X-04 | Error cases to accept (updated for the rescope): points limit reached; mode lock refused; link code invalid or expired; owner not on the server; AI app closed or disconnected; AI allowance used up (bots keep their last order); tool call not approved; server unreachable or port blocked; no internet; unsupported game version. For the AI app closed mid-play only: superseded for the product by the owner's ruling of 2026-12-25 (spike E-06, section 4.4); this line stands for the proof; the other cases here, including the allowance used up, keep their rule. | Proposed |
+| X-03 | Each error tells both the player in the game and the AI through the tools, and is written in the companion's Book of Life (P-08). A known error has a code that names its cause. | Confirmed. Owner, 2027-01-01, chose "You and the AI (Recommended)" and typed: "Let's do number 1, but also this would be an example of something that could be logged in their book of life. That way, if we see a pattern of repeated issues of it not getting started, and we should be writing good errors, so that way we can trace the stack without having to actually walk the stack for known errors." For refused orders of the AI see Open conflicts, at the top |
+| X-04 | Error cases to accept (updated for the rescope): points limit reached; ~~mode lock refused~~ (gone since 2027-01-01: modes mix, PT-06); link code invalid or expired; owner not on the server; AI app closed or disconnected; AI allowance used up (bots keep their last order); tool call not approved; server unreachable or port blocked; no internet; unsupported game version. For the AI app closed mid-play only: superseded for the product by the owner's ruling of 2026-12-25 (spike E-06, section 4.4); this line stands for the proof; the other cases here, including the allowance used up, keep their rule. | Proposed |
 
 ### 5.12 Testing and acceptance
 
@@ -251,7 +269,7 @@ Points now measure AI attention. A Minion squad shares one sub-agent. Each Cohor
 | Q-03 | When every feature in an epic is accepted, the epic gets integration testing and a bug bash with Codex and Copilot before the next epic starts. | Confirmed |
 | Q-04 | The owner writes a standard test suite (automated tests and manual scripts) before V1 testing. | Confirmed |
 | Q-05 | Tests are written against the shared core so the same test runs on both platforms. | Proposed |
-| Q-06 | Which bugs block a release. Proposed line: a failure on either platform, a way round the points check, an error with no clear message, or a bot acting outside its rules blocks. Cosmetic or slow-but-correct issues can wait. | Open |
+| Q-06 | Which bugs block a release. Each fault is rated by four factors: importance, urgency, risk, consequences. High consequences block V1: lost or doubled items, a crash, a security hole, a companion out of control. All others go on the known-issues page. The owner sees both lists before the release and can move any fault. | Confirmed. Owner, 2027-01-01, on a button: "Yes, use the four factors (Recommended)": "One way of rating for everything. You see the list of both groups before the release and can move any fault." It replaces the line proposed before (a failure on either platform, a way round the points check, an error with no clear message, or a bot acting outside its rules). The lists: [known issues, What blocks V1](known-issues.md#what-blocks-v1) |
 | Q-07 | Every epic, feature and story names its side (G-09): server, client, or none where it builds no game software (research, a measurement, a review, the plugin in the AI app). A server-side feature with behaviour a player sees has at least one manual case played with an unmodded game on each platform it ships on. A client-side feature has at least one manual case played with the mod in the game. | Proposed in its detail. The owner directed on 2026-12-08 that the two sides be carried into the requirements, the plan and everything below them; how, as written here, is the author's. Every manual plan so far says it is played with an unmodded game (the `docs/manualTest_*.md` files; for Epic 0 also the design's section 5, rule 1, and decision 18) |
 
 ## 6. The bot body problem
@@ -367,19 +385,21 @@ The official Paper, NeoForge and Minecraft sites were blocked from the planning 
 
 | Version | Contents | Status |
 |---|---|---|
-| **V1** | Minion (1 to 5 bots), then Cohort (1 to 5 sessions), on Paper and NeoForge. Mode locked per connection. Default skins. | Confirmed. Changed 2026-12-29 ([decision record 13](decisions/0013-v1-comes-out-for-paper-first.md)): V1 is Paper; NeoForge is the next release |
+| **V1** | Minion (1 to 5 bots), then Cohort (1 to 5 sessions), on Paper and NeoForge. Mode locked per connection. Default skins. | Confirmed. Changed 2026-12-29 ([decision record 13](decisions/0013-v1-comes-out-for-paper-first.md)): V1 is Paper; NeoForge is the next release. Changed 2027-01-01: 5 points a connection, so 1 to 5 Minions or one Cohort, and the two can be mixed (PT-01, PT-03, PT-06) |
 | **Next release after V1** | The NeoForge release: the V1 contents on NeoForge ([decision record 13](decisions/0013-v1-comes-out-for-paper-first.md), 2026-12-29). | Confirmed |
 | **Before V1 release** | Crash recovery and point release after a crash. | Confirmed |
-| **V2** | Auto in the backend, not usable. Mixed modes on one connection. | Confirmed |
-| **V3** | Auto testing. | Confirmed |
+| **V2** | Auto in the backend, not usable. | Confirmed. Mixed modes moved to V1, 2027-01-01 (PT-06) |
+| **V3** | Auto testing. Idea, V3 or later: a bookshelf that holds the owner's Books of Life (P-08). | Confirmed; the bookshelf is an idea of the owner |
 | **After V3** | An Auto player starts Minion or Cohort sessions on a different AI connection. | Confirmed |
 | **V4** | Custom skins. | Confirmed |
-| **V5** | Memory across sessions. | Confirmed |
+| **V5** | Memory across sessions. Idea: the owner's pages in the Book of Life as user instructions, with limits (P-08). | Confirmed; the pages are an idea of the owner |
 | **Later** | Client-side features, as a separate project after a stable long-term release; not Auto's client side, which is built with Auto (A-10; owner, 2026-12-08: "Build with Auto (Recommended)"). Web chat apps. A dashboard, if wanted. | Proposed or Open |
 
-## 10. Proposed V1 epics
+## 10. V1 epics
 
-All Proposed. The owner has not confirmed this list.
+Confirmed, epics 0 to 11: owner, 2027-01-01, on a button: "Yes, as listed (Recommended)": "Detailed planning starts. Each epic still comes to you with its own short description."
+
+Changed by later answers of the same day: epics 7, 8 and 9 shrink to 5 points (PT-01, PT-03, PT-06); epic 4 gains the guard order (B-05). The Book of Life (P-08, P-09) was confirmed after the list and has no number of its own; proposed: it belongs to epics 6 and 11.
 
 Changed 2026-12-29 ([decision record 13](decisions/0013-v1-comes-out-for-paper-first.md)): where an epic below
 says "on both platforms" or "on each platform", V1 means Paper; the NeoForge part is the next release.
@@ -392,12 +412,12 @@ Side (G-09, Q-07): every epic here is Minion and Cohort work, so each is server 
 | 1 | **Game-side core and platforms** | Shared Java core. Paper plugin. NeoForge server-only mod. Spike: pin the Minecraft version. Tests: server starts and core reports ready on each platform; an unmodded client can join; the same core test passes on both. | Server |
 | 2 | **Tool endpoint** | The tool list. The wait-for-event tool. Each call tied to an owner. | Server |
 | 3 | **Owner link** | In-game command and link code. Owner stored by permanent ID. Tests: the link survives a Minecraft name change; bots start only after the owner's verified join; bots leave on logout. | Server |
-| 4 | **Bots** | Body (from Epic 0). Default skins. Orders as goals. Snapshots. Role items. NPC rules with role adjustments. Tests: the bot looks and acts the same on both platforms; it can't act outside its rules; it can't take a real player's name or ID. | Server |
+| 4 | **Bots** | Body (from Epic 0). Default skins. Orders as goals. Snapshots. Role items. NPC rules with role adjustments. Guard one place (B-05). Tests: the bot looks and acts the same on both platforms; it can't act outside its rules; it can't take a real player's name or ID. | Server |
 | 5 | **AI app plugin** | Claude Code, then Codex, then Copilot. Tool setup, skills for each mode, the bridge, wait times, one-time tool approval, marketplace install. | None: in the owner's AI app; it serves the server-side modes |
 | 6 | **Bot profiles** | Profile file format. Loading profiles from the owner's folder or repository. Tests: a valid file becomes a usable profile; an invalid file is refused with a clear message; several bots run from one profile. Spike: the server-side cache. | Server |
-| 7 | **Points and admission** | Budget per connection, costs in settings, refresh then check, limit error, release after validated finish, mode lock, operator cap per owner. Spike: where live points and session state are kept. Tests: a Minion bot costs 1 and a Cohort session costs 5; a session started right after a shutdown uses fresh data; points stay held until the finish is validated; a second mode on a locked connection is refused. | Server |
-| 8 | **Minion mode** | 1 bot, then 2, 3, 4, 5, each passing on both platforms. Then 5 sessions per connection. Test: a sixth session is refused. | Server |
-| 9 | **Cohort mode** | 1 session, then 2, 3, 4, 5, each passing on both platforms. Continuity and voice. | Server |
+| 7 | **Points and admission** | Budget per connection, costs in settings, refresh then check, limit error, release after validated finish, operator cap per owner. Spike: where live points and session state are kept. Tests: a Minion bot costs 1 and a Cohort session costs 3, of 5; a session started right after a shutdown uses fresh data; points stay held until the finish is validated; a Cohort and two Minions start on one connection, and a third Minion is refused. | Server |
+| 8 | **Minion mode** | 1 bot, then 2, 3, 4, 5, each passing on both platforms. Test: a sixth bot is refused. After V1: 5 sessions of 5 bots. | Server |
+| 9 | **Cohort mode** | 1 session, then beside one and two Minions, each passing on both platforms. Continuity and voice. Test: a second Cohort is refused. After V1: 2 to 5 sessions. | Server |
 | 10 | **Test standards and cross-AI acceptance** | Standard test format that runs on both platforms. Manual test scripts. The Codex and Copilot bug bash that closes each epic. | Server |
 | 11 | **UAT: error handling** | The error cases in X-04. For polish, not catch-up. | Server |
 
@@ -457,19 +477,31 @@ All Confirmed unless marked.
 ## 12. Open decisions for the owner
 
 1. **Proof first:** does Epic 0 gate everything, so other epics are only detailed after it passes?
+   - **Answered 2026-12-06** (the Epic 0 design, decision 1): yes. **Answered further 2027-01-01,** on buttons:
+   - Does a passed Paper proof open the work on V1? "Yes, Paper opens version 1 (Recommended)": "Fits your rule that version 1 is for Paper first. NeoForge follows behind."
+   - Who plays the hour with Claude Code? "An agent, then you for 10 minutes (Recommended)": "The log decides whether it passes. You only judge how it feels, whenever it suits you."
+   - How is smooth walking judged? "Watch a recording (Recommended)": "I record one minute per platform; you watch it on your phone whenever it suits you."
+   - Who is the second player? "A friend, after the gate (Recommended)": "Recorded as not run yet. The gate doesn't wait for it, version 1 does."
+   - May the Codex package be built before Claude's hour? "Yes, build it now (Recommended)": "Saves waiting. It may need small rework after the hour."
 2. **Bot body:** which options to test, and whether option 4 (not player-shaped) is an acceptable fallback.
    - **Answered 2026-12-05:** option 4 is an acceptable fallback ("yes to both").
    - How closely companions copy a player's rules is set in [decision 4](decisions/0004-mechanics-fidelity-by-what-a-player-sees.md).
 3. **The dashboard:** dropped entirely, or deferred to a later version?
 4. **V1 reach:** only the owner's own server, or shared servers too?
+   - **Answered 2027-01-01:** the owner's own server first (H-04).
 5. **Which AI apps:** command-line and desktop coding apps only in V1?
 6. **Points:** add an operator-set cap per owner? Is 25 points per connection still right now that a session is a sub-agent?
+   - **Answered 2027-01-01** for the second question: 5 points in V1 (PT-01, PT-03, PT-06). The cap per owner is still open.
 7. **Profiles:** are profiles skill or sub-agent files in the owner's repository?
+   - **Answered in part 2027-01-01:** the Book of Life (P-03, P-08). See Open conflicts, at the top.
 8. **Blocking bugs:** is the proposed line (Q-06) right?
+   - **Answered 2027-01-01:** replaced by the four factors (Q-06).
 9. **Errors:** does each error tell both the player and the AI?
+   - **Answered 2027-01-01:** yes, and the Book of Life too (X-03).
 10. **Geldar ideas:** which, if any, to keep as designs: switchable reflexes, behaviour programs, the threat policy?
 11. **Product name:** it can't include "Claude Code".
 12. **The epic list in section 10:** add, cut or rename.
+   - **Answered 2027-01-01:** as listed (section 10).
 13. **What the two sides mean (from G-09, 2026-12-08; the readings in items 14 to 17 rest on it):** on 2026-12-03 the owner defined the words (proposal decision 16): "In accordance with the traditional client and server model, when I'm saying client side, I am talking about the end user player and their side of the equation. When I'm talking server side, I'm talking about the server operator and their side of the management and operations." The words then named whose side something is on, not a piece of software. In "So like doggo, minion and cohort will be server side, but auto requires client side", do the sides mean where the software runs (Minion and Cohort need nothing installed in the player's Minecraft game; Auto needs the mod there), or whose side, as on 2026-12-03? Under the earlier meaning, "Cohort will be server side" would have to be read with proposal decisions 15 and 17, which have Cohort customised on the client side. Recommended: where the software runs, because the sentence before it is about software ("it required advanced fx on client side too which paper didn't support"), with the 2026-12-03 meaning kept for settings and customisation. G-09's readings, Q-07 and every side marked in this file and in the Epic 0 design assume that answer.
    - **Answered 2026-12-08:** the owner chose "Where software runs (Recommended)". The meaning of 2026-12-03 stays for settings and operations. The Epic 0 design, decision 45. (It was put to the owner after items 14 to 17, not first.)
 14. **The two sides and G-03 (from G-09):** G-03 says a player without the mod is not blocked, but their experience "is not guaranteed". G-09 says Minion and Cohort are server side. Does G-03's sentence still hold for Minion and Cohort? Recommended: no; they are built for and tested in an unmodded game, as every case has been so far, and G-03's sentence then covers only what requires the client side.
@@ -515,6 +547,7 @@ All Confirmed unless marked.
 | 28 | The UI epic planned first | Epic 0, proof of direction, first | The direction changed, and the two riskiest assumptions need proving first. |
 | 29 | A companion program on the owner's PC | The AI app and its plugin bridge fill that role | The owner already has the AI app. No separate Hallonia desktop app. |
 | 30 | V1 and "done" need Paper and NeoForge together (G-02, Q-01, section 9) | V1 and "done" for V1 mean Paper; NeoForge is the next release | The owner, 2026-12-29: "Paper first (Recommended)" ([decision record 13](decisions/0013-v1-comes-out-for-paper-first.md)). |
+| 31 | 25 points a connection, a Cohort at 5, one mode a connection (rows 2 and 4; PT-01, PT-03, PT-06) | In V1, 5 points, a Cohort at 3, modes mixed | The owner, 2027-01-01: less to test in V1 (PT-01). |
 
 ## 14. Sources
 
