@@ -18,7 +18,9 @@ import java.util.function.LongSupplier;
  * companion opens wooden doors and fence gates as its owner may ({@link #opensDoors}).
  *
  * <p>Blocked means no headway: under 0.003 blocks across in a tick, once it has walked more than 5 ticks since it last
- * stood still. The same on both platforms, as only one of them has a collision flag.
+ * stood still; and, for a walk that finds a way round (following, not {@link #closeIn}), 5 ticks in a row of moving
+ * but mostly not towards its aim, as along a wall. The same on both platforms, as only one of them has a collision
+ * flag.
  *
  * <p>One steering belongs to one body. Nothing here knows a game class.
  */
@@ -31,6 +33,10 @@ public final class Steering {
     public static final double OUT_OF_REACH_DISTANCE = 24.0;
     private static final double NO_PROGRESS = 0.003;
     private static final int TICKS_BEFORE_BLOCKED = 5;
+    /** Of what it moved in a tick, the share that must be towards its aim for that to be headway. */
+    private static final double HEADWAY_SHARE = 0.5;
+    /** Ticks in a row of moving without headway before that is blocked. */
+    private static final int SLIDING_TICKS_BEFORE_BLOCKED = 5;
     private static final int CHUNKS_SHORT_OF_TICKING = 2;
     private static final int BLOCKS_PER_CHUNK = 16;
 
@@ -51,7 +57,11 @@ public final class Steering {
     private boolean sprinting;
     private boolean jumpingObstacle;
     private int walkingTicks;
+    /** Ticks in a row it moved, but mostly not towards where it aimed. */
+    private int slidingTicks;
     private Position lastPosition;
+    /** Where the last stride aimed, for judging headway; empty when the last tick did not walk. */
+    private Optional<Position> lastAim = Optional.empty();
     /** Walking may add to the body's velocity, so it is done only for a body ticked since the last push. */
     private final OnePushPerAge pushes = new OnePushPerAge();
 
@@ -139,6 +149,7 @@ public final class Steering {
             body.face(Aim.at(here, leader));
         }
         standStill();
+        lastAim = Optional.empty();
         lastPosition = here;
     }
 
@@ -190,10 +201,13 @@ public final class Steering {
         }
         if (walking) {
             walkingTicks++;
-            boolean blocked = walkingTicks > TICKS_BEFORE_BLOCKED && across(here, lastPosition) < NO_PROGRESS;
+            slidingTicks = pace != STRAIGHT && isSliding(here) ? slidingTicks + 1 : 0;
+            boolean blocked = slidingTicks >= SLIDING_TICKS_BEFORE_BLOCKED
+                    || walkingTicks > TICKS_BEFORE_BLOCKED && across(here, lastPosition) < NO_PROGRESS;
             take(pace.towards(leader, stopDistance, blocked), here, leader, distance);
         } else {
             wayRound.forget();
+            lastAim = Optional.empty();
             body.face(Aim.at(here, leader));
             standStill();
         }
@@ -201,8 +215,30 @@ public final class Steering {
         return true;
     }
 
+    /**
+     * It moved since the last tick, but what it moved was mostly not towards where that tick's stride aimed (under
+     * {@link #HEADWAY_SHARE} of it): sliding along a wall. Five of these in a row are blocked, so a step in its way
+     * gets the hop as in line with it, and not once the slide has brought it in line (HAL-DEF-44). Standing still is
+     * the other test ({@link #NO_PROGRESS}). Not so with no aim to judge by: it did not walk last tick.
+     */
+    private boolean isSliding(Position here) {
+        double moved = across(here, lastPosition);
+        if (moved < NO_PROGRESS || lastAim.isEmpty()) {
+            return false;
+        }
+        double dx = lastAim.get().x() - lastPosition.x();
+        double dz = lastAim.get().z() - lastPosition.z();
+        double length = Math.hypot(dx, dz);
+        if (length < NO_PROGRESS) {
+            return false;
+        }
+        double along = ((here.x() - lastPosition.x()) * dx + (here.z() - lastPosition.z()) * dz) / length;
+        return along < HEADWAY_SHARE * moved;
+    }
+
     /** Walks the stride, facing where it goes; or stands facing the leader. */
     private void take(WayRound.Stride stride, Position here, Position leader, double distance) {
+        lastAim = stride.stands() ? Optional.empty() : Optional.of(stride.aim());
         if (stride.stands()) {
             body.face(Aim.at(here, leader));
             standStill();
@@ -299,12 +335,14 @@ public final class Steering {
         walking = false;
         wayRound.forget();
         standStill();
+        lastAim = Optional.empty();
         lastPosition = here();
     }
 
     /** It stands, and swims up in water. */
     private void standStill() {
         walkingTicks = 0;
+        slidingTicks = 0;
         sprinting = false;
         jumpingObstacle = false;
         letGo();

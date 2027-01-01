@@ -25,8 +25,8 @@ This table is the state the design was written from, read at that commit. It is 
 
 | Proof | Part | State | Evidence |
 |---|---|---|---|
-| 2. Body | Paper | Built well past the proof, and seen in a client. Of the 15 proof cases in F0.4: 5 Pass, 2 Partial, 1 fixed and needing a retest, 6 Not run, 1 not written. Two of the 5 are weak: MOV-01 passed before the steering code changed and is to be rerun; MOV-02 was judged from screenshots | [Body test plan](manualTest_companionBody.md) |
-| 2. Body | NeoForge | Server checks only. Of 35: 31 pass on every run, 2 pass on some runs only (two flying mobs do not always land a hit), 2 are known gaps. No demo; nothing seen in a client | [NeoForge spike](../spikes/body-neoforge/README.md) |
+| 2. Body | Paper | Built well past the proof, and seen in a client. Of the 15 proof cases in F0.4: 14 Pass, 1 Not run (MOV-03, the owner's case). Of the 14 Pass, 10 (10 of the 11 must-pass cases) were played on 2027-01-01 by an AI agent at the screen, 8 on `5f74cac9` and 2 replayed on `8e0936f4` (MOV-05, CMB-05); 4 are carried forward from older builds: SES-01 on `1e04297`, APP-01, APP-03 and PCK-02 on `b2de009`. MOV-02 was judged from stills | [Body test plan](manualTest_companionBody.md) |
+| 2. Body | NeoForge | Server checks only. Of 35: 31 pass on every run, 2 pass on some runs only (two flying mobs do not always land a hit), 2 are known gaps. A play start of the body (join, follow, fight, pack, hunger); nothing seen in a client | [NeoForge spike](../spikes/body-neoforge/README.md) |
 | 1. AI loop | Claude Code | Not started (spike 8) | Proposal section 9 |
 | 1. AI loop | Codex | Not started (spike 9) | Proposal section 9 |
 | Prior art | — | Researched; the findings document is in review (F0.1) | `docs/epic-0-prior-art-and-outside-rules.md` |
@@ -476,7 +476,7 @@ Side: none, for every story of this feature: it builds no game software (section
 
 | Story | Acceptance criterion | Proof |
 |---|---|---|
-| S0.7.1 Results | One results document: each criterion above with its result and evidence, and the measured baseline | Review |
+| S0.7.1 Results | One results document: each criterion above with its result and evidence, and the measured baseline | Review. First page: [gate results](epic-0-gate-results.md) |
 | S0.7.2 Thresholds | Thresholds for the proposal's measures (8.1: "Thresholds are set from the Epic 0 baseline"), for tick time and for the evaluation score are proposed from the baseline | Review |
 | S0.7.3 Integration | On one final commit: every unit test and server check of this epic passes together, and the hour is run once more on that build with Claude Code, the first app in the provider order (`AI-02`) | Server check; manual |
 | S0.7.4 Bug bash | The bug bash that closes an epic (`Q-03`), run with Codex. Copilot is left to Epic 5 ([decision record 5](decisions/0005-copilot-joins-the-bug-bash-in-epic-5.md)). Every finding is listed and marked "blocks" or "does not block"; which bugs block is the owner's call (`Q-06`, Open), made at S0.7.5 | Review |
@@ -562,8 +562,8 @@ Every row was put to the owner on 2026-12-06 as a question with a recommended ru
 | Allowance used per hour | The app's usage display | Deferred |
 | Evaluation score per model | Evaluation set (S0.2.6) | Deferred |
 | Paper internals used | Counted in the spike | Target 0 (proposal 8.1) |
-| Tick time with 200 mobs carrying the target rule | S0.5.4 | Deferred to the gate |
-| Must-pass proof cases at Pass, per platform | Body test plan | 11 of 11, by the reading of decision 15. Today on Paper: 2, both to be run again (MOV-01, MOV-02). On NeoForge: 0 |
+| Tick time with 200 mobs carrying the target rule | S0.5.4 | Recorded, no threshold: [results](epic-0-server-cost-and-mobs-results.md#result); a threshold is for the gate |
+| Must-pass proof cases at Pass, per platform | Body test plan | 11 of 11, by the reading of decision 15. Today on Paper: 10 (played on `5f74cac9` and `8e0936f4`, 2027-01-01); MOV-03 Not run. On NeoForge: 0 |
 | V1 definition-of-done lines in part or done | Proposal section 8, counted for this file on 2026-12-06: 3 of 11 in part (play, mobs, inventory), none done. "In part" means some of the line's behaviour is built and checked, and not all. This count is a floor: other lines have built parts it did not credit (joining and leaving, for one) | Counted again at the gate, by that rule |
 
 ## 10. What will need rework, and why that is acceptable

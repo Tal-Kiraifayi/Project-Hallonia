@@ -111,8 +111,11 @@ final class GatherChecks {
                 new FetchesADropBesideTheTrunk(true),
                 new FetchesADropBesideTheTrunk(false),
                 new FollowsFromAWalkRound(),
-                new BreaksALeafOnlyItsSideMeets(),
-                new StraightWayReadsNoUnloadedChunk());
+                new BreaksALeafOnlyItsSideMeets("gather_breaks_a_leaf_only_the_body_side_meets", 0.1),
+                new StraightWayReadsNoUnloadedChunk(),
+                new DropAtACornerChecks.PillarOnlyTheSideMeets(),
+                new DropAtACornerChecks.LowerDropBeyondAPillar(),
+                new BreaksALeafOnlyItsSideMeets("gather_breaks_a_leaf_the_body_side_meets_by_a_hair", 0.0005));
     }
 
     /**
@@ -145,6 +148,7 @@ final class GatherChecks {
         private static final Pattern BREAK_TICKS = Pattern.compile("in (\\d+) ticks$");
         private static final Pattern PICKED_UP = Pattern.compile("picked up (\\d+) (\\S+)");
         private static final Pattern LEFT_LYING = Pattern.compile("gather stopped: .*, (\\d+) left lying");
+        private static final Pattern GAVE_UP_OAK_LOGS = Pattern.compile("left \\d+ oak_log it could not get to");
         private Errand errand;
         private int finishedAt = -1;
 
@@ -314,6 +318,11 @@ final class GatherChecks {
                 }
             }
             return picked;
+        }
+
+        /** How many drops of oak logs it gave up on, each a stack of one log or more, picked up later or not. */
+        int oakLogDropsGivenUp() {
+            return (int) said.stream().filter(line -> GAVE_UP_OAK_LOGS.matcher(line).matches()).count();
         }
 
         static Block blockAt(Arena arena, int dx, int dy, int dz) {
@@ -1009,12 +1018,16 @@ final class GatherChecks {
     /**
      * A grown leaf at head height that only the body's side meets (known issue HAL-DEF-13). The scene of {@link
      * StopsWhenPackFull}, room in the pack for one more log, so that one log is cut and fetched and the rest of the
-     * tree stands. On the tick that log breaks, its drop is put down 1.7 across from the trunk's row, and the body on
-     * the same line, 3 blocks before it, facing it. The body's middle is then 0.2 from the edge of its column, so its
-     * side reaches 0.1 into the next one, where the leaf stands a column ahead; the middle's line meets nothing. A
-     * second leaf stands 0.5 from the body's other side, and must still be there at the end. Both leaves are not
-     * persistent, as {@link Tree#isGrownLeaf} wants, and each has a spruce log on top of it, over the body's head, so
-     * that it does not decay ({@link #keepTopLeaf} says why).
+     * tree stands. On the tick that log breaks, its drop is put down some 1.7 across from the trunk's row, and the body
+     * on the same line, 3 blocks before it, facing it. The body's side then reaches {@code reachesOver} into the next
+     * column, where the leaf stands a column ahead; the middle's line meets nothing. A second leaf stands at least 0.4
+     * from the body's other side, and must still be there at the end. Both leaves are not persistent, as {@link
+     * Tree#isGrownLeaf} wants, and each has a spruce log on top of it, over the body's head, so that it does not decay
+     * ({@link #keepTopLeaf} says why).
+     *
+     * <p>Two scenes: the side reaches 0.1 over, and by a hair, 0.0005. The game stops a body at a block it reaches over
+     * by more than 1.0E-7 (VoxelShape.collideX, the game's source), so the hair stops it as the 0.1 does. Nothing moves
+     * it off that line: a push sideways of under 0.003 is taken away each tick (LivingEntity, the same source).
      *
      * <p>On code before the mend the body should stall and give the drop up after 80 ticks, and the line that says so
      * names the leaf it is pressed against. It then cuts another log and may meet the leaf on that walk, so the leaf's
@@ -1022,16 +1035,21 @@ final class GatherChecks {
      */
     private static final class BreaksALeafOnlyItsSideMeets extends GatherCheck {
         private static final double BODY_DX = -1.0;
-        /** The row's middle: 0.2 from its column's edge on the leaf's side, 1.7 across from the trunk's row. */
-        private static final double ROW_DZ = -1.7;
+        /** Where the body's side just touches the leaf's column: its edge, -1.5, less half the body's width. */
+        private static final double ONLY_TOUCHING_DZ = -1.5 - 0.3;
         private static final double DROP_DX = 2.0;
         private static final int LEAF_DX = 0;
         private static final int LEAF_DY = 2;
         private static final int LEAF_DZ = -1;
         private static final int NEAR_MISS_DZ = -3;
         private static final double NEAR_THE_TRUNK = 2.5;
-        /** How far from its place or its line the body or the drop may be: under the 0.1 its side reaches over. */
-        private static final double OFF_BY_AT_MOST = 0.02;
+        /** How much of what its side reaches over the body or the drop may be off its place or its line. */
+        private static final double OFF_BY_SHARE = 0.2;
+        private final String id;
+        private final double reachesOver;
+        private final double offByAtMost;
+        /** The line the body walks to the drop, across from the trunk's row. */
+        private final double rowDz;
         private Block foot;
         private Block leaf;
         private Block nearMiss;
@@ -1042,16 +1060,24 @@ final class GatherChecks {
         /** The farthest the body was from its line while the leaf stood and the drop was not given up. */
         private double offTheLine;
 
+        BreaksALeafOnlyItsSideMeets(String id, double reachesOver) {
+            this.id = id;
+            this.reachesOver = reachesOver;
+            this.offByAtMost = reachesOver * OFF_BY_SHARE;
+            this.rowDz = ONLY_TOUCHING_DZ + reachesOver;
+        }
+
         @Override
         public String id() {
-            return "gather_breaks_a_leaf_only_the_body_side_meets";
+            return id;
         }
 
         @Override
         public String claim() {
-            return "With a grown leaf at head height in the column ahead that only the side of its body meets, and a"
-                    + " drop straight ahead, the demo companion breaks that leaf, picks the drop up and gives up on"
-                    + " nothing, and leaves a leaf out of the width of its body standing";
+            return "With a grown leaf at head height in the column ahead that only the side of its body meets, by "
+                    + Checks.fmt("%.4f", reachesOver) + " of a block, and a drop straight ahead, the demo companion"
+                    + " breaks that leaf, picks the drop up and gives up on nothing, and leaves a leaf out of"
+                    + " the width of its body standing";
         }
 
         @Override
@@ -1087,11 +1113,11 @@ final class GatherChecks {
             Item drop = arena.world.getNearbyEntitiesByType(Item.class, trunk.add(0.0, 0.5, 0.0), NEAR_THE_TRUNK,
                     item -> item.getItemStack().getType() == Material.OAK_LOG).stream().findFirst().orElse(null);
             if (drop != null) {
-                Location dropAt = arena.at(DROP_DX, ROW_DZ, 0.0F);
-                Location bodyAt = arena.at(BODY_DX, ROW_DZ, Arena.FACING_PLUS_X);
+                Location dropAt = arena.at(DROP_DX, rowDz, 0.0F);
+                Location bodyAt = arena.at(BODY_DX, rowDz, Arena.FACING_PLUS_X);
                 putInPlace = drop.teleport(dropAt) && body().teleport(bodyAt)
-                        && FollowSteering.horizontalDistance(drop.getLocation(), dropAt) <= OFF_BY_AT_MOST
-                        && FollowSteering.horizontalDistance(body().getLocation(), bodyAt) <= OFF_BY_AT_MOST;
+                        && FollowSteering.horizontalDistance(drop.getLocation(), dropAt) <= offByAtMost
+                        && FollowSteering.horizontalDistance(body().getLocation(), bodyAt) <= offByAtMost;
                 drop.setVelocity(new Vector());
                 lineZ = bodyAt.getZ();
                 staged = true;
@@ -1102,17 +1128,17 @@ final class GatherChecks {
         Outcome judge(Arena arena) {
             int standing = logsStanding(foot, ROOM_FOR_ONE_TREE);
             boolean leafBroken = timesSaid("broke oak_leaves by hand") == 1 && leaf.getType() == Material.AIR;
-            String detail = Checks.fmt("body and drop put in place: %b, on the line z %.2f, body off it by at most"
-                            + " %.3f (%.2f asked); the leaf its side meets at %d %d %d is now %s (%s); the leaf out of"
+            String detail = Checks.fmt("body and drop put in place: %b, on the line z %.4f, body off it by at most"
+                            + " %.5f (%.5f asked); the leaf its side meets at %d %d %d is now %s (%s); the leaf out of"
                             + " its width is now %s; leaves broken by the companion: %d; logs of the tree still there:"
                             + " %d of 4; oak logs picked up: %d, in the pack: %d (63 before), lying in the arena: %d;"
                             + " it left a drop: %d time(s); walks round: %d; log: %s",
-                    putInPlace, lineZ, offTheLine, OFF_BY_AT_MOST, leaf.getX(), leaf.getY(), leaf.getZ(),
+                    putInPlace, lineZ, offTheLine, offByAtMost, leaf.getX(), leaf.getY(), leaf.getZ(),
                     leaf.getType(), leafBroken ? "broken by the companion" : "not broken by the companion",
                     nearMiss.getType(), timesSaid("broke oak_leaves"), standing, pickedUp("oak_log"),
                     inPack(Material.OAK_LOG), lyingInArena(arena, Material.OAK_LOG), timesSaid("left "), walksRound(),
                     log());
-            return verdict(putInPlace && offTheLine <= OFF_BY_AT_MOST && leafBroken
+            return verdict(putInPlace && offTheLine <= offByAtMost && leafBroken
                     && nearMiss.getType() == Material.OAK_LEAVES
                     && standing == ROOM_FOR_ONE_TREE - 1 && pickedUp("oak_log") == 1
                     && inPack(Material.OAK_LOG) == ONE_SHORT_OF_A_STACK + 1
@@ -2045,10 +2071,13 @@ final class GatherChecks {
     }
 
     /**
-     * A tree the game grew itself, crown and all, and not one stacked up by a check. Its leaves decay while
-     * the companion works and drop what the game's dice say, and a log can come to rest where it cannot get
-     * to it. So the verdict rests on what is true every time: the trunk is felled and replanted, every log
-     * is in the pack or still lying, and the stop line says which. How many it had to leave is in the detail.
+     * A tree the game grew itself, crown and all, and not one stacked up by a check, on the arena's flat floor with
+     * nothing round it: every log that falls can be walked to, so every log must end in the pack, and none may be given
+     * up on the way, one it picks up later included (known issue HAL-DEF-13). Two places out of its reach are the
+     * game's chance and not ruled out by the scene: a log at rest on a leaf too high for its hand, and one still
+     * falling after the wait. Either fails the check, as a log left lying or given up; in the 948 server starts kept
+     * from 2026-12-27 to 2027-01-01 neither happened. Its leaves decay while the companion works and drop what the
+     * game's dice say, so what it gives up of other kinds is in the detail only.
      */
     private static final class FellsGameGrownTree extends GatherCheck {
         private static final long SEED = 20261204L;
@@ -2068,7 +2097,8 @@ final class GatherChecks {
         @Override
         public String claim() {
             return "Asked for every log of an oak that the game grew, the demo companion fells its whole trunk from the ground "
-                    + "and replants it; every log is in its pack or reported as left lying, and it says it has the logs only if it has";
+                    + "and replants it; every log is in its pack, none is left lying or given up on the way, and it"
+                    + " says it has the logs";
         }
 
         @Override
@@ -2098,16 +2128,16 @@ final class GatherChecks {
         Outcome judge(Arena arena) {
             int inPack = inPack(Material.OAK_LOG);
             int lying = lyingInArena(arena, Material.OAK_LOG);
-            boolean saidTheTruth = inPack == trunkLogs
-                    ? stoppedFor(GatherWood.Stop.COUNT_REACHED, trunkLogs)
-                    : stoppedFor(GatherWood.Stop.NO_TREE, inPack, trunkLogs - inPack);
             String detail = Checks.fmt("the game grew a tree: %b, trunk %d logs high, %d leaves; logs still standing: %d; "
                             + "%d logs in the pack, %d left lying; foot of the trunk is now %s; leaves broken by the companion: %d; "
-                            + "drops it gave up on: %d; walks round: %d; owner told: %s; log: %s",
+                            + "drops it gave up on: %d, of logs: %d; walks round: %d; owner told: %s; log: %s",
                     grew, trunkLogs, leavesGrown, logsStanding(foot, TALLEST), inPack, lying, foot.getType(),
-                    timesSaid("broke oak_leaves"), timesSaid("left "), walksRound(), owner.told(), log());
+                    timesSaid("broke oak_leaves"), timesSaid("left "), oakLogDropsGivenUp(), walksRound(), owner.told(),
+                    log());
             return verdict(grew && trunkLogs >= 4 && leavesGrown > 0 && logsStanding(foot, TALLEST) == 0
-                    && inPack + lying == trunkLogs && foot.getType() == Material.OAK_SAPLING && saidTheTruth, detail);
+                    && inPack == trunkLogs && lying == 0 && oakLogDropsGivenUp() == 0
+                    && foot.getType() == Material.OAK_SAPLING
+                    && stoppedFor(GatherWood.Stop.COUNT_REACHED, trunkLogs), detail);
         }
 
         /**

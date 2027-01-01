@@ -10,7 +10,17 @@ final class ReloadGrace {
     /** One second of server ticks, far more than the event after a reload needs. */
     static final int TICKS = 20;
 
+    private final int ticks;
     private int firstAsked = -1;
+
+    ReloadGrace() {
+        this(TICKS);
+    }
+
+    /** A check whose verdict needs longer than the book's refresh, as a smelt that ends on its own, says how long. */
+    ReloadGrace(int ticks) {
+        this.ticks = ticks;
+    }
 
     /** The outcome that stands now, or null while a not-passing outcome may still turn into a pass. */
     Check.Outcome settled(int tick, Check.Outcome now) {
@@ -20,6 +30,6 @@ final class ReloadGrace {
         if (firstAsked < 0) {
             firstAsked = tick;
         }
-        return tick - firstAsked >= TICKS ? now : null;
+        return tick - firstAsked >= ticks ? now : null;
     }
 }

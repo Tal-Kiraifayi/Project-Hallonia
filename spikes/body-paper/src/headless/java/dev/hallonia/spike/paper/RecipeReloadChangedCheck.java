@@ -25,7 +25,7 @@ import org.bukkit.inventory.ShapelessRecipe;
  * it still gives dirt to 1 barrier, three crafts, and the request screen still offers the old price.
  *
  * @platform.paper data-reload: the second Bukkit#reloadData sees the rewritten recipe file in the pack folder.
- *     Hypothesis until run.
+ *     Tested, run 182 (2027-01-01).
  * @platform.neoforge data-reload: MinecraftServer#reloadResources. Not built.
  */
 final class RecipeReloadChangedCheck extends RecipeReloadTwice {

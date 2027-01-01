@@ -5,6 +5,7 @@ import com.destroystokyo.paper.event.server.ServerTickStartEvent;
 import dev.hallonia.spike.core.BedMarks;
 import dev.hallonia.spike.core.CompanionEvents;
 import dev.hallonia.spike.core.HeldBodies;
+import dev.hallonia.spike.core.ServerTimeRules;
 import dev.hallonia.spike.paper.world.FollowSteering;
 import java.io.IOException;
 import java.lang.management.GarbageCollectorMXBean;
@@ -13,7 +14,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -53,9 +53,19 @@ final class ServerTimeRun implements Listener {
     static final String SCENES_PROPERTY = "hallonia.spike.serverTimeScenes";
     /** With the scenes: one block of each side for each scene, to see that they are what they claim; no verdict. */
     static final String REHEARSAL_PROPERTY = "hallonia.spike.serverTimeRehearsal";
+    /**
+     * Step 3 (issue #177, S0.5.4): 200 zombies near one companion for 5 minutes, with the hunting rule and without it.
+     * It is a scene run like step 2's, with its own scene, plan and file; {@code REHEARSAL_PROPERTY} makes it short.
+     */
+    static final String MOBS_PROPERTY = "hallonia.spike.serverTimeMobs";
+    private static final Path RESULTS_MOBS = Path.of("server-time-mobs.tsv");
     private static final Path RESULTS_STEP_1 = Path.of("server-time.tsv");
     private static final Path RESULTS_STEP_2 = Path.of("server-time-scenes.tsv");
     private static final int REHEARSAL_WARM_UP_TICKS = 800;
+    /** Step 3: one warm-up block for each side, in ticks, and the 5 minutes of a block (design: section 5c). */
+    private static final int MOBS_WARM_UP_TICKS = 1200;
+    private static final int MOBS_BLOCK_TICKS = 6000;
+    private static final int MOBS_REHEARSAL_TICKS = 600;
     private static final int[] COUNTS = {1, 25, 50, 100};
     private static final int GROUP = 25;
     private static final int ARENAS = 4;
@@ -65,9 +75,6 @@ final class ServerTimeRun implements Listener {
     private static final int WARM_UP_TICKS = 6000;
     private static final int CLOCK_TICKS = 200;
     private static final long CLOCK_WAIT_NANOS = 5_000_000L;
-    /** The wait really made, less the idle ticks' own time: 4.9 to 5.5 ms (a hair under 5.0 is sound). */
-    private static final double WAIT_LOW_MS = 4.9;
-    private static final double WAIT_HIGH_MS = 5.5;
     private static final int GIVE_UP_TICKS = 1200;
     /** The tick of a segment at which the one before it is written: all its end events have come by then. */
     private static final int FLUSH_AT = 50;
@@ -83,6 +90,7 @@ final class ServerTimeRun implements Listener {
     private final int job;
     private final boolean scenes;
     private final boolean rehearsal;
+    private final boolean mobs;
     private final Path results;
     private ServerTimeScene scene;
     /** Time spent counting blows, by the server's tick number, until the block is written. */
@@ -110,16 +118,17 @@ final class ServerTimeRun implements Listener {
     private final List<String> blockFaults = new ArrayList<>();
 
     ServerTimeRun(Logger logger, World world, HeldBodies held, BedMarks beds, String commit, int job, boolean scenes,
-                  boolean rehearsal) {
+                  boolean rehearsal, boolean mobs) {
         this.logger = logger;
         this.world = world;
         this.held = held;
         this.beds = beds;
         this.commit = commit;
         this.job = job;
-        this.scenes = scenes;
-        this.rehearsal = scenes && rehearsal;
-        this.results = scenes ? RESULTS_STEP_2 : RESULTS_STEP_1;
+        this.mobs = mobs;
+        this.scenes = scenes || mobs;
+        this.rehearsal = this.scenes && rehearsal;
+        this.results = mobs ? RESULTS_MOBS : scenes ? RESULTS_STEP_2 : RESULTS_STEP_1;
         makePlan();
     }
 
@@ -152,10 +161,14 @@ final class ServerTimeRun implements Listener {
      * ({@code abba} in spikes/server_time.py is the same rule).
      */
     private boolean withFirst() {
-        return (job % 2 == 1) != (job >= 5 && job <= 8);
+        return ServerTimeRules.withFirst(job);
     }
 
     private void makePlan() {
+        if (mobs) {
+            makeMobsPlan();
+            return;
+        }
         if (scenes) {
             makeScenePlan();
             return;
@@ -173,6 +186,26 @@ final class ServerTimeRun implements Listener {
                 plan.add(new Segment(Kind.BLOCK, count, sides[block - 1].equals("with"), block, SETTLE_TICKS,
                         BLOCK_TICKS, null));
             }
+        }
+    }
+
+    /**
+     * Step 3: the same warm-up in every job (one block of each side, rule first), the clock test, then four blocks of
+     * 6,000 ticks (5 minutes), each after its settling ticks: with the rule, without, without, with in the jobs that
+     * run "with" first, and the reverse in the others (the order of step 1, {@link #sides()}, where "with" is "rule").
+     * A rehearsal has one block of each side of 600 ticks and a short warm-up, and no verdict.
+     */
+    private void makeMobsPlan() {
+        int warmUp = rehearsal ? REHEARSAL_WARM_UP_TICKS / 2 : MOBS_WARM_UP_TICKS;
+        int measured = rehearsal ? MOBS_REHEARSAL_TICKS : MOBS_BLOCK_TICKS;
+        plan.add(new Segment(Kind.WARM_UP, 1, true, 0, 0, warmUp, ServerTimeScene.mobs(true, measured)));
+        plan.add(new Segment(Kind.WARM_UP, 1, false, 0, 0, warmUp, ServerTimeScene.mobs(false, measured)));
+        plan.add(new Segment(Kind.CLOCK, GROUP, true, 0, 0, CLOCK_TICKS, ServerTimeScene.named("rest")));
+        String[] sides = rehearsal ? new String[] {"with", "without"} : sides();
+        for (int block = 1; block <= sides.length; block++) {
+            boolean rule = sides[block - 1].equals("with");
+            ServerTimeScene made = ServerTimeScene.mobs(rule, measured);
+            plan.add(new Segment(Kind.BLOCK, 1, rule, block, made.settleTicks(), made.measuredTicks(), made));
         }
     }
 
@@ -219,8 +252,9 @@ final class ServerTimeRun implements Listener {
      *
      * @platform.paper tick-number: ServerTickStartEvent#getTickNumber, which carries the number that the same tick's
      *     ServerTickEndEvent carries (first tick = 1); the scheduler's tasks run after it, so a task reads it here.
-     * @platform.neoforge tick-number: MinecraftServer#getTickCount() is the server's own counter; the listener for
-     *     ServerTickEvent.Pre reads it. Not built.
+     * @platform.neoforge tick-number: Not needed in step 3 (ServerTimeMobsRun): the whole tick is read in the same
+     *     listener that did the work, at the end of ServerTickEvent.Post, and kept with that tick's row, so no number
+     *     is matched. MinecraftServer#getTickCount() is the server's own counter, were one wanted.
      */
     @EventHandler
     public void onTickStart(ServerTickStartEvent event) {
@@ -233,9 +267,11 @@ final class ServerTimeRun implements Listener {
      * @platform.paper whole-tick-clock: ServerTickEndEvent#getTickDuration, in ms, matched to our task's tick by the
      *     tick's number. That the scheduler's tasks lie inside it is a Hypothesis the clock test shows before any block
      *     is measured (Tested, run 52054883069: a wait of 5 ms made the whole tick longer by 4.99 to 5.03 ms).
-     * @platform.neoforge whole-tick-clock: Not built. The server writes its own tick time before
-     *     ServerTickEvent.Post (MinecraftServer#tickServer, read), and the mod's companions tick in that event, so its
-     *     figure would leave them out: the clock has to run from ServerTickEvent.Pre to the last listener of Post.
+     * @platform.neoforge whole-tick-clock: Built for step 3 only (ServerTimeMobsRun, Tested in GitHub run
+     *     53116736503): the run's own clock from the start of
+     *     ServerTickEvent.Pre to the end of its listener of ServerTickEvent.Post, the last one.
+     *     The server writes its own tick time before that event, and the mod's companions tick in it, so the server's
+     *     figure would leave them out. It is not the same measurement as this figure: see the note there.
      */
     @EventHandler
     public void onTickEnd(ServerTickEndEvent event) {
@@ -392,7 +428,7 @@ final class ServerTimeRun implements Listener {
         scene.build(arena, wide);
         wide = scene.wide();
         StandInOwner owner = scene.makeOwner(arena);
-        for (int c = 0; c < GROUP; c++) {
+        for (int c = 0; c < scene.groupSize(); c++) {
             members.add(makeMember(arena, owner, c, segment));
         }
         verifyCells(segment);
@@ -465,7 +501,7 @@ final class ServerTimeRun implements Listener {
 
     /** One tick of each while settling, on the side "with"; one that throws marks the block, as in a measured tick. */
     private void tickAll(Segment segment) {
-        if (segment.with()) {
+        if (companionsTick(segment)) {
             for (Member member : members) {
                 try {
                     member.companion.tick();
@@ -475,6 +511,22 @@ final class ServerTimeRun implements Listener {
                 }
             }
         }
+    }
+
+    /**
+     * Steps 1 and 2 tick the companions on the side "with" only. In step 3 the companion ticks on both sides: what
+     * differs is the hunting rule of the mobs, and "with" there means "with the rule".
+     */
+    private boolean companionsTick(Segment segment) {
+        return mobs || segment.with();
+    }
+
+    /** How the file names a side: "with" and "without", or in step 3 "rule" and "norule". */
+    private String sideName(boolean with) {
+        if (mobs) {
+            return with ? "rule" : "norule";
+        }
+        return with ? "with" : "without";
     }
 
     private void startMeasuring() {
@@ -521,7 +573,7 @@ final class ServerTimeRun implements Listener {
             if (waitsInTick(age)) {
                 waitFiveMillis();
             }
-        } else if (segment.with()) {
+        } else if (companionsTick(segment)) {
             for (Member member : members) {
                 try {
                     member.companion.tick();
@@ -613,7 +665,7 @@ final class ServerTimeRun implements Listener {
         if (segment.kind() == Kind.CLOCK) {
             pending = () -> judgeClock(measured);
         } else if (segment.kind() == Kind.BLOCK) {
-            String side = segment.with() ? "with" : "without";
+            String side = sideName(segment.with());
             int block = segment.block();
             String label = scenes ? segment.scene().name() : String.valueOf(count);
             ServerTimeScene ended = scenes ? segment.scene() : null;
@@ -670,12 +722,7 @@ final class ServerTimeRun implements Listener {
                 values.add(whole);
             }
         }
-        if (values.isEmpty()) {
-            return Double.NaN;
-        }
-        Collections.sort(values);
-        int middle = values.size() / 2;
-        return values.size() % 2 == 1 ? values.get(middle) : (values.get(middle - 1) + values.get(middle)) / 2;
+        return ServerTimeRules.median(values);
     }
 
     /** Every other tick of the clock test waits, the odd ones, so that a drift in the server hits both kinds alike. */
@@ -713,9 +760,7 @@ final class ServerTimeRun implements Listener {
         note(String.format(Locale.ROOT, "# clock test\t%.6f\t%.6f\t%.6f", withoutWait, withWait, waited));
         double difference = withWait - withoutWait;
         dropUpTo(run);
-        boolean waitIsFive = waited >= WAIT_LOW_MS && waited <= WAIT_HIGH_MS;
-        boolean tickHoldsIt = Math.abs(difference - waited) <= 0.5;
-        if (Double.isNaN(difference) || Double.isNaN(waited) || !waitIsFive || !tickHoldsIt) {
+        if (!ServerTimeRules.clockTestPasses(difference, waited)) {
             note(String.format(Locale.ROOT, "# fault\tclock\tthe clock test gave %.3f ms for a wait of %.3f ms",
                     difference, waited));
             finish(false);
@@ -785,13 +830,20 @@ final class ServerTimeRun implements Listener {
         head.append("# heap\t").append(Runtime.getRuntime().maxMemory() / (1024 * 1024)).append(" MB max\n");
         head.append("# clock cost ns\t").append(clockCostNanos()).append('\n');
         if (scenes) {
-            head.append("# step\t2\n");
+            head.append(mobs ? "# step\t3\n" : "# step\t2\n");
             head.append("# rehearsal\t").append(rehearsal).append('\n');
-            head.append("# scenes\t").append(String.join(",", scenesInOrder())).append('\n');
-            head.append("# block order\t").append(String.join(",", rehearsal ? new String[] {"with", "without"} : sides()))
-                    .append('\n');
+            head.append("# scenes\t").append(mobs ? "mobs200" : String.join(",", scenesInOrder())).append('\n');
+            String[] order = (rehearsal ? new String[] {"with", "without"} : sides()).clone();
+            for (int i = 0; i < order.length; i++) {
+                order[i] = sideName(order[i].equals("with"));
+            }
+            head.append("# block order\t").append(String.join(",", order)).append('\n');
+            String extras = mobs ? "mobs\tcarrying\ttargeting\tcompanion" : "cows\tzombies\tstuck\tcells";
+            if (mobs) {
+                head.append("# block ticks\t").append(rehearsal ? MOBS_REHEARSAL_TICKS : MOBS_BLOCK_TICKS).append('\n');
+            }
             head.append("job\tscene\tblock\tside\ttick\town_ns\twhole_ms\taged\topponent\twalking\tsearched\t")
-                    .append("searching\tsaid\tgc_ms\tcows\tzombies\tstuck\tcells\tobserving_ns\tdamage_ns\n");
+                    .append("searching\tsaid\tgc_ms\t").append(extras).append("\tobserving_ns\tdamage_ns\n");
         } else {
             head.append("# counts\t").append(java.util.Arrays.toString(countsInOrder())).append('\n');
             for (int count : COUNTS) {

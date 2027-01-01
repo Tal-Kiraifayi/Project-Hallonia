@@ -6,7 +6,10 @@
 # The rule is ../deploy_gate.py, asked about this worktree's head; it refuses when the worktree has uncommitted
 # changes. In order:
 #   1. ask the rule; on a refusal print its line and stop, having built and changed nothing;
-#   2. build the jar and pin its SHA-256: this run's build, whatever happens to the build folder later;
+#   2. make a private, detached worktree of that commit in a temporary folder (TD-10, window 1: a file of this
+#      working folder changed after the rule answered cannot get into the build), build the jar there and pin its
+#      SHA-256: this run's build, whatever happens to the build folder later. The worktree is removed when the script
+#      ends, whatever the end; when it cannot be made, nothing is built or installed and the line says so;
 #   3. ask the rule again; it must be a deploy for the same commit as the first answer;
 #   4. keep the jar installed now aside as a sibling file in the plugins folder, copy the built jar to another
 #      sibling (TD-10: not through Gradle's installPlugin, which can rebuild the jar after the rule was asked), and
@@ -138,11 +141,25 @@ put_earlier_jars_back() {
   done < "$EARLIER_MOVES"
 }
 
+# Takes the build's worktree and its temporary folder away, whatever state they are in. Each step may fail (a locked
+# file on Windows) and says where the folder is left; the exit status of the script is never changed by it. Only this
+# run's own worktree entry is removed, never a prune: that would drop other sessions' entries whose folder is missing.
+remove_build_tree() {
+  [ -n "$BUILD_TREE" ] || return 0
+  # The script may stand in the tree it is removing.
+  cd "$SPIKE" || echo "could not leave the build's folder; it may stay at $BUILD_TREE" >&2
+  git -C "$SPIKE" worktree remove --force "$BUILD_TREE/tree" >/dev/null 2>&1 || true
+  rm -rf "$BUILD_TREE" || echo "the build's temporary folder could not be removed; left at $BUILD_TREE" >&2
+  git -C "$SPIKE" worktree remove --force "$BUILD_TREE/tree" >/dev/null 2>&1 || true
+}
+
 # On every exit. The staged file goes if it is still there; if the rename was armed and the staged file is gone while
 # the installed jar is not verified, the rename happened and is undone; the kept sibling goes unless it is the only
 # whole copy of the jar installed before.
 cleanup() {
   local status=$?
+  # set -e holds inside this trap: one failing clean-up step must not end it, or change the exit status.
+  set +e
   # A second signal must not end the put-back half way: the lines it prints say which jar is installed.
   trap '' INT TERM
   trap - EXIT
@@ -153,9 +170,11 @@ cleanup() {
   if [ "$KEEP_BACKUP" != yes ] && [ -n "$BACKUP_JAR" ]; then rm -f "$BACKUP_JAR"; fi
   if [ "$status" != 0 ] && [ -n "$EARLIER_MOVES" ]; then put_earlier_jars_back; fi
   [ -z "$EARLIER_MOVES" ] || rm -f "$EARLIER_MOVES"
+  remove_build_tree
   exit "$status"
 }
 
+BUILD_TREE=""
 ARMED=no
 EARLIER_MOVES=""
 STAGED_JAR=""
@@ -169,10 +188,18 @@ trap 'exit 143' TERM
 
 ask_the_rule
 FIRST=$DEPLOYED
-BUILT_JAR="$SPIKE/build/libs/hallonia.jar"
 PLUGINS="$TARGET/plugins"
 INSTALLED_JAR="$PLUGINS/hallonia.jar"
-cd "$SPIKE"
+# The folder of this spike inside the repository, as git knows it ("spikes/body-paper/").
+SPIKE_IN_REPOSITORY=$(git -C "$SPIKE" rev-parse --show-prefix)
+BUILD_TREE=$(mktemp -d) || { echo "refused: no temporary folder for the build; nothing was built or installed" >&2; exit 1; }
+if ! git -C "$SPIKE" worktree add --detach "$BUILD_TREE/tree" "$FIRST" >/dev/null; then
+  echo "refused: a clean copy of commit $FIRST could not be made in a temporary folder; nothing was built or installed" >&2
+  exit 1
+fi
+BUILD_SPIKE="$BUILD_TREE/tree/$SPIKE_IN_REPOSITORY"
+BUILT_JAR="$BUILD_SPIKE/build/libs/hallonia.jar"
+cd "$BUILD_SPIKE"
 ./gradlew jar
 PINNED=$(sha_of "$BUILT_JAR") || { echo "refused: the built jar cannot be read" >&2; exit 1; }
 ask_the_rule

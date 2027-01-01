@@ -40,7 +40,9 @@ import net.neoforged.neoforge.attachment.IAttachmentSerializer;
  *     26.3 source; Tested headless (GitHub run 53094152712) by pack_kept_over_a_restart,
  *     pack_kept_over_its_owners_death and
  *     hunger_kept_over_a_restart: written, read back and joined again with stand-in players, through a death and out
- *     of the End. A whole server stop and start was not staged: Hypothesis.
+ *     of the End. A whole server stop and start was not staged: Hypothesis. A stack that the game cannot write is left
+ *     out alone, and the game's log says so (PlayerDataStorage#save): Tested headless (GitHub run 53108058744) by
+ *     pack_in_the_file_without_a_piece_that_cannot_be_written.
  * @platform.neoforge set-aside: The record that cannot be read, whole, under "unreadable" in the same attachment, from
  *     then on written with the pack. NeoForge hands a serializer no value that is not a compound tag: that one is
  *     dropped, as on Paper. Read in the 26.3 source; Tested headless by pack_that_cannot_be_read_is_set_aside (GitHub
@@ -49,11 +51,12 @@ import net.neoforged.neoforge.attachment.IAttachmentSerializer;
 final class CompanionPack extends SimpleContainer {
     /**
      * Each stack with its slot, and a record set aside. A stack this game cannot read (an item of a mod that is gone)
-     * stays as it was written, and is written again: to fail on it would lose the whole pack.
+     * stays as it was written, and is written again: to fail on it would lose the whole pack. One it cannot write is
+     * left out of the file alone ({@link EachOnItsOwn}).
      */
     private static final MapCodec<CompanionPack> READABLE = RecordCodecBuilder.mapCodec(fields -> fields.group(
-            Codec.either(ItemStackWithSlot.CODEC, CompoundTag.CODEC).listOf().fieldOf("items")
-                    .forGetter(CompanionPack::written),
+            new EachOnItsOwn<>(Codec.either(ItemStackWithSlot.CODEC, CompoundTag.CODEC), "in the pack")
+                    .fieldOf("items").forGetter(CompanionPack::written),
             StoredCondition.IN_THE_RECORD.forGetter(CompanionPack::condition),
             CompoundTag.CODEC.optionalFieldOf("unreadable").forGetter(pack -> pack.setAside))
             .apply(fields, CompanionPack::read));

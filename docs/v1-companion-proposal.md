@@ -37,7 +37,7 @@ Terms used here:
   - Whether a companion moves smoothly in a client is unjudged, and that decides the Paper walking route. Looks passed: skin, name, gear, the pack and trade screens, two poses and walking legs look right in screenshots from the owner's client (Paper, 2026-12-03).
   - The extra target rule cannot make the breeze or the creaking attack on either platform, or the hoglin on Paper. Phantom, slime, magma cube, ghast and ender dragon are unchecked.
   - ~~The NeoForge run was on 26.1.2, not 26.3.~~ Done 2026-12-04: repeated on 26.3, same results.
-  - The server cost of the extra target rule on a few hundred mobs is unmeasured.
+  - The server cost of the extra target rule with 200 mobs is recorded on both platforms, with no threshold ([results](epic-0-server-cost-and-mobs-results.md#result)).
   - AI usage per hour of play is unmeasured.
 
 ## 2. Decisions so far
@@ -118,7 +118,7 @@ What a companion can do, as the owner set it out on 2026-12-03. V1 and V2 are in
 | Craft | | At a crafting table, for requested or needed items. | Built in the Paper demo on 2026-12-04, with smelting. Tested headless in a real crafting grid and a real furnace (17 checks). The request screen's clicks are not yet run in a client. |
 | Gather, farm, task | | Starts here. | Wood and crops are built in the Paper demo as errands (2026-12-04) and Tested headless (23 checks). Not yet seen in a client. "Task" is not started. The scope is Proposed (section 4.3). |
 
-All four V1 behaviours are now built in the Paper demo. V1 as section 8 defines it needs more than these: the AI side has not been started, and NeoForge has no demo.
+All four V1 behaviours are now built in the Paper demo. V1 as section 8 defines it needs more than these: the AI side has not been started, and NeoForge has a play start of the body only, with the companion following, fighting and keeping a pack (nobody has played it).
 
 The three V2 behaviours were built on 2026-12-04 on the branch `feature/v2-behaviours`, on Paper only, and are waiting for the owner's review. They were merged into `main` the same day (pull request 1, build `64c1f4f`) before any case was run in a client. That was the owner's decision, in their words: "we shouldn't be testing anything that hasn't been committed. I'm okay with publicly declaring I had a bug on something I tested after we pushed it to main branch." What was built where the owner had not said is listed in section 4.3. Results are in the [Paper spike's README](../spikes/body-paper/README.md#results).
 
@@ -562,7 +562,7 @@ Where each spike stands:
 |---|---|
 | 1, 2, 6 | Passed server side on both platforms. Walking speed, ice, water and knockback were identical between the two movement routes. Not seen in a client. |
 | 3, 7 | Seen in the owner's client on Paper, in screenshots: skin, name, gear, the pack and trade screens, two poses and walking legs. Open: smoothness of movement, jumping, catch-up, fighting back and being punched. The demo is Paper only. |
-| 4 | Passed for 14 goal-based mob types. Tick time with 200 mobs is not recorded. |
+| 4 | Passed for 14 goal-based mob types. Tick time with 200 mobs is recorded on both platforms, with no threshold ([results](epic-0-server-cost-and-mobs-results.md#result)). |
 | 5 | Recorded. Gaps: breeze and creaking on both platforms, hoglin on Paper. Phantom is unchecked. |
 | 11 | Armour and the attack-damage attribute passed on both platforms. On Paper, eating and a raised shield passed headless (2026-12-03); the shield needs a plugin-side rule there (section 6.9). The pack and trade screens were seen in the owner's client. Eating and the shield are not yet seen in a client, and are unchecked on NeoForge. |
 | 12 | Recorded: a vanilla brain works only if it replaces the entity's own protected brain field. |
@@ -575,7 +575,7 @@ The NeoForge run used Minecraft 26.1.2, because that build was already on the ma
 | 1 | Paper walking by adding velocity | The mannequin walks at a normal pace, slows in water, slides on ice and is knocked back when hit, as seen on an unmodded 26.3 client |
 | 2 | NeoForge walking by movement input | Same checks |
 | 3 | Animation | Legs and arm swing are visible on an unmodded client on both platforms |
-| 4 | Extra target rule on goal-based mobs | A zombie, a skeleton and a creeper each attack an untouched mannequin from the same distance at which they attack a player, on both platforms. Server tick time with 200 mobs carrying the rule is recorded. |
+| 4 | Extra target rule on goal-based mobs | A zombie, a skeleton and a creeper each attack an untouched mannequin from the same distance at which they attack a player, on both platforms. Server tick time with 200 mobs carrying the rule is recorded (done, [results](epic-0-server-cost-and-mobs-results.md#result)). |
 | 5 | Brain-based and special mobs | For piglin, piglin brute, hoglin, breeze, creaking, warden, enderman and phantom: a working route on each platform, or a recorded gap |
 | 6 | Damage | The companion's strike hurts a mob and the mob fights back |
 | 7 | Default skin | A chosen built-in skin shows on the mannequin |

@@ -7,7 +7,7 @@ import java.util.function.Supplier;
 import org.bukkit.Bukkit;
 
 /**
- * The three reload checks take turns. A reload changes the whole server, and a later reload heals what an earlier one
+ * The four reload checks take turns. A reload changes the whole server, and a later reload heals what an earlier one
  * left stale, so while one of them waits for its verdict no other may change a pack or reload. Each check holds a
  * {@link Place}: it makes its pack and reloads only when every check before it has had its verdict and has taken its
  * pack away ({@link Place#done()}, whatever the ending was). Until then it only waits, and its time budget is its own
@@ -18,7 +18,7 @@ final class ReloadTurn {
     static final String WORLD = "reload-check";
     /** The namespace, and so the pack folder, of each check in its turn. */
     static final List<String> NAMESPACES = List.of("hallonia_reload_check", "hallonia_reload_changed",
-            "hallonia_reload_removed");
+            "hallonia_reload_removed", "hallonia_reload_begun");
     private static final boolean[] FINISHED = new boolean[NAMESPACES.size()];
 
     private ReloadTurn() {

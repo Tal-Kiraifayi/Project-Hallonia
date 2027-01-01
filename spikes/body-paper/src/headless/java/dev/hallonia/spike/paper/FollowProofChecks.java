@@ -33,7 +33,8 @@ final class FollowProofChecks {
     static List<Check> all() {
         return List.of(
                 new FollowsAWalkedOwner(),
-                new HopsUpWithoutALongPause(),
+                new HopsUpWithoutALongPause("follow_hops_up_a_step_without_a_long_pause", false),
+                new HopsUpWithoutALongPause("follow_hops_up_a_step_met_at_an_angle_without_a_long_pause", true),
                 new AfloatInWaterTwoDeep(),
                 new SlidesOnIce());
     }
@@ -236,6 +237,12 @@ final class FollowProofChecks {
      * across (along +X) after its owner moved until it stands on top of the step, its longest run of ticks with less
      * than {@link #NO_PROGRESS} across is at most 10: half a second (chosen from five measured runs, each a pause of 3).
      * Pauses are counted from its first progress; the wait before that is bounded by the 150 ticks it has to get on top.
+     * Met at an angle (HAL-DEF-44), the scene of a play test: the owner joins at dx -11, dz -2 and is put in the lane (dz 0),
+     * then walks on steadily along +X, a walking player's step a tick, from dx -11; the companion, 2 blocks beside the
+     * lane, walks straight at the owner and reaches the step's face a little beside the lane (about 0.2 to 0.4), where
+     * it is held while its z drifts towards the lane: more than 0.003 a tick sideways, and under 0.003 across. The same
+     * bound of 10 ticks in a row. The check also demands that the scene happened: at least 3 such ticks at the face
+     * and no way round; else it fails as "the scene did not happen".
      */
     private static final class HopsUpWithoutALongPause extends WayRoundChecks.Following {
         private static final int STEP_DX = -2;
@@ -243,6 +250,17 @@ final class FollowProofChecks {
         private static final int OWNER_MOVES_AT = 20;
         private static final int ON_TOP_WITHIN = 150;
         private static final int LONGEST_PAUSE = 10;
+        private final String id;
+        private static final int ANGLED_START_DX = -11;
+        private static final int ANGLED_BESIDE_DZ = -2;
+        private static final int ANGLED_OWNER_TO_DX = 12;
+        private static final int SIDEWAYS_TICKS_AT_THE_FACE = 3;
+        /** Met at an angle: the owner walks on steadily, and the companion starts 2 blocks beside the lane. */
+        private final boolean angled;
+        private double lastZ = Double.NaN;
+        private int slidingTicks;
+        /** Where z was when it was first held at the face: how near the cell edge at dz -0.5 it came. */
+        private double zAtTheFace = Double.NaN;
         private final List<Double> hopGains = new ArrayList<>();
         private double lastX = Double.NaN;
         private int firstProgressAt = -1;
@@ -250,15 +268,22 @@ final class FollowProofChecks {
         private int longestPause;
         private int longestPauseEndsAt = -1;
 
+        HopsUpWithoutALongPause(String id, boolean angled) {
+            this.id = id;
+            this.angled = angled;
+        }
+
         @Override
         public String id() {
-            return "follow_hops_up_a_step_without_a_long_pause";
+            return id;
         }
 
         @Override
         public String claim() {
-            return "Its owner up a one-block step, the demo companion hops up it and never makes less than 0.003 blocks of"
-                    + " progress across for more than 10 ticks in a row on the way";
+            return "Its owner up a one-block step" + (angled ? ", walking on steadily with the companion starting 2"
+                    + " blocks beside their lane and meeting the step at an angle," : ", the demo companion")
+                    + " hops up it and never makes less than 0.003 blocks of progress across for more than 10 ticks in a"
+                    + " row on the way";
         }
 
         @Override
@@ -273,26 +298,54 @@ final class FollowProofChecks {
                     arena.block(dx, 1, dz, Material.STONE);
                 }
             }
-            startCompanion(arena, OWNER_START_DX, 0);
+            if (angled) {
+                startCompanion(arena, ANGLED_START_DX, ANGLED_BESIDE_DZ);
+            } else {
+                startCompanion(arena, OWNER_START_DX, 0);
+            }
         }
 
         @Override
         Outcome observe(Arena arena, int tick, List<String> fresh) {
             if (tick == OWNER_MOVES_AT) {
-                owner.moveTo(arena.at(4, 0, 90.0F).add(0.0, 1.0, 0.0));
+                owner.moveTo(angled ? arena.at(ANGLED_START_DX, 0, 90.0F) : arena.at(4, 0, 90.0F).add(0.0, 1.0, 0.0));
+            } else if (angled && tick > OWNER_MOVES_AT) {
+                walkTheOwner(arena);
             }
             watch(arena, tick);
             double x = body().getLocation().getX();
+            double z = body().getLocation().getZ();
             if (tick > OWNER_MOVES_AT && !Double.isNaN(lastX)) {
                 noteGain(tick, x - lastX);
+                boolean pressed = x - lastX < NO_PROGRESS && Math.abs(z - lastZ) > NO_PROGRESS && body().isOnGround();
+                slidingTicks += firstProgressAt >= 0 && pressed ? 1 : 0;
+                zAtTheFace = Double.isNaN(zAtTheFace) && slidingTicks > 0 ? z - arena.z(0) : zAtTheFace;
             }
             lastX = x;
+            lastZ = z;
             boolean onTop = firstProgressAt >= 0 && body().isOnGround()
                     && body().getLocation().getY() >= arena.at(0, 0, 0.0F).getY() + 1.0;
             if (!onTop) {
                 return null;
             }
-            return verdict(longestPause <= LONGEST_PAUSE, Checks.fmt("on top of the step at tick %d; %s", tick, figures()));
+            boolean happened = !angled || slidingTicks >= SIDEWAYS_TICKS_AT_THE_FACE && !wentRound;
+            if (!happened) {
+                return Outcome.fail(Checks.fmt("the scene did not happen: %d ticks at the step with under 0.003 across and over"
+                        + " 0.003 sideways (at least %d), z at the face %.2f, went round %b (no); on top at tick %d; %s",
+                        slidingTicks, SIDEWAYS_TICKS_AT_THE_FACE, zAtTheFace, wentRound, tick, figures()));
+            }
+            return verdict(longestPause <= LONGEST_PAUSE, Checks.fmt("on top of the step at tick %d; %d ticks pressed on the"
+                    + " face and drifting sideways, z at the face %.2f (the cell edge is at -0.5); %s", tick, slidingTicks,
+                    zAtTheFace, figures()));
+        }
+
+        /** A walking player's step along +X on the floor below, up on the step's level from its face on. */
+        private void walkTheOwner(Arena arena) {
+            Location at = owner.location();
+            float friction = at.clone().subtract(0.0, 0.5, 0.0).getBlock().getType().getSlipperiness();
+            double x = Math.min(at.getX() + walkingPlayerStep(friction), arena.x(ANGLED_OWNER_TO_DX));
+            double y = arena.at(0, 0, 0.0F).getY() + (x >= arena.x(STEP_DX) - 0.5 ? 1.0 : 0.0);
+            owner.moveTo(new Location(at.getWorld(), x, y, at.getZ(), Arena.FACING_PLUS_X, 0.0F));
         }
 
         private void noteGain(int tick, double gain) {

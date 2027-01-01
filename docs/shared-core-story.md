@@ -116,6 +116,9 @@ The core already has `Cell`, `Step`, `Route`, `JoinRule.Spot` and `Snapshot.Plac
 | S0.4.2, the pack opens | None | | The pack screen is the adapter's on both sides |
 | S0.4.3 | Named by its own reading | Eating asks the pack for food and the body to eat it; the shield asks about what is held. Their ports are read and ruled when S0.4.3 is taken up | |
 
+`BodyDrive`, `Opponents` and `BodyArms` were built under other names, and doors and the return got ports too: see the
+lists written afterwards, below.
+
 Three rulings follow from the code as it is:
 
 - **Steering is a rule, not a port.** Following, the way round and the hysteresis use positions, booleans and the core's way-finding (Verified). They move into the core over `BodyState`, `BodyDrive` and `Terrain`.
@@ -151,7 +154,174 @@ The look beside the owner loads nothing: a column in a chunk that is not loaded 
 
 **One difference in behaviour this change owns: a world not loaded.** A body that went with its chunk, whose world is then unloaded while it waits where it stood, now waits on: arrival asks the core's `Ground` whether that chunk is loaded, which is false in a world that is not loaded, so it waits as for a chunk not loaded, with nothing thrown and nothing loaded, and arrival tells nothing; as for any chunk that is not loaded, their owner is told once that they are too far away after 10 seconds gone. The core's unit tests `ArrivalTest.whereItStoodInAWorldNotLoadedWaits`, `BodyPresenceTest.aBodyGoneWithItsChunkInAWorldNotLoadedWaitsAndTellsNothing` and `BodyPresenceTest.aBodyGoneWithItsChunkInAWorldNotLoadedIsToldTooFarAwayOnceAfter200Ticks` hold the new answer. The earlier code asked the world object held by the place where it stood. Read from that code and the Paper API, not run: while that object was still in memory it asked the unloaded world's chunks, and once it had been collected the ask threw "World unloaded" inside the tick, at each try. A kept place is now found by its world's name, where the earlier code tested the world held by the place (`Location#isWorldLoaded`). Also read, not run: the rule turns a kept place in a world other than the owner's away before it is looked at, so the two differ only when that world was unloaded and loaded again under its name while the owner was away; the kept place is tried now, and was not before. The home try after a death still tests the world first (`HomeArrival`). Neither was staged on a server: only a second world can be unloaded, and the earlier code's answer turned on when the game's memory was collected.
 
-What else is asked today and stays on the Paper side until its own behaviour is built on NeoForge: the owner asleep, or matched by an id; the hit's cost in hunger.
+**The lists written afterwards: steering, doors, the return, the fight, hunger and the pack.** The changes that moved
+these rules did not write their lists here, as step 2 asks. The lists below were written after those changes, on
+2027-01-01, read at `0d056533`. So they record what is there; nobody ruled on them before the code was built. For the
+same reason, each reason for a question taken off is read from the code and not from a record.
+
+- "Asked by" names the class of the core that holds the rule and asks the question.
+- "Row" marks a question whose answer holds a companion's rule in each adapter, not only a fact of the platform. The
+  number is the row in the [gate reviews](epic-0-gate-reviews.md#s044--8-rules-found-on-both-sides), where both places
+  are named. Whether such a rule moves to the core is not decided here.
+
+What the three ports of the first reading became: `BodyDrive` is `SteeredBody`; `Opponents` is
+`FightingBody.mobsWithin` and `Foe`; `BodyArms` is the rest of `FightingBody`, and `Foe.takeHit`.
+
+*Steering and following* (#396, #397 and #408 for the way round, #537 for the steering). On Paper
+`FollowSteering.OnFoot` answers, over `Walker`; on the mod `MannequinBody`, over `InputWalker`. The rules are in
+`Steering`, `WayRound`, `Stance` (the order and the 16-block leash), `NoWayNotice` and `Aim`.
+
+| Port | Question, in plain types | Asked by | Row |
+|---|---|---|---|
+| `WalkingBody`, a `BodyState` | On the ground: `isOnTheGround()`, a boolean | `WayRound` | |
+| `SteeredBody`, a `WalkingBody` | In water: `isInWater()`, a boolean | `Steering` | |
+| | Ticks the body has lived: `ageInTicks()`, an int. It stands still while the server does not tick the body, so one tick gives one push | `Steering` | |
+| | The time of the body's world: `gameTime()`, a long | `Steering`, for `WayRound` | |
+| | How many chunks round a player the server ticks: `simulationDistanceInChunks()`, an int | `Steering` | |
+| | Face this way: `face(Facing)` | `Steering` | |
+| | Jump, or swim up, from now on or not: `jump(boolean)` | `Steering` | |
+| | One tick of walking this way at this gait: `walk(float yaw, Gait)` | `Steering` | 9, the speeds; how a push is made is the adapter's |
+| | Nothing walks it any more: `stopWalking()`. Paper's answer is empty, as a push there lasts one tick; the mod takes its input away | `Steering` | |
+| `Terrain`, one question added | Whether a body has room on its way from where it stands, inside its cell or not, to a cell: `hasRoomFrom(x, z, Cell, feet)`, a boolean | `ReachablePlace` | |
+
+Taken off the first reading, and why:
+
+- **The terrain of the body's world:** no question of the body. `Ground.terrainOf` gives it by the world's name, as for
+  arrival.
+- **Be put at a position, answering whether that was done:** no rule of the core asks it. On Paper
+  `FollowSteering.putAt` does it, for Paper's own `Stance` and `Sleep`, and tells the steering by `Steering.put()`. On
+  the mod nothing puts a living body elsewhere; a companion that comes back gets a new body, by `BodyMaker`.
+- **The world's time in ticks** became two questions, the world's time and the body's age.
+
+The check that the ruling on "blocked" above asks for, a body walked into a wall on NeoForge that reports "blocked",
+was not found among the mod's checks. `follow_jumps_a_step` and `follow_round_fenced_yard` run the same steering there
+and pass, but neither looks at that answer. The ruling's Hypothesis is left as it stands.
+
+*Doors and gates* (#401 for the rules, #535 for the owner's own doors, #540 for `AskedDoor` and the mod). They were in
+no row of the first reading; their rules come from [their own design](doors-and-gates-design.md). On Paper `WorldDoors`
+answers, and its `Asked`; on the mod `LevelDoors`, and its `Asked`. The rules are in `DoorsOnTheWay` (when to open),
+`OpenedDoors` (when to close), `OwnerPassages` (a door the owner left open) and `ServerDoors` (the server's one list).
+
+| Port | Question, in plain types | Asked by | Row |
+|---|---|---|---|
+| `Doors` | A closed door or gate that a hand may open stands here: `isClosedAndOpenable(Place)`, a boolean | `DoorsOnTheWay`, `OwnerPassages` | 7, the kinds of block are a fact |
+| | The door or gate in this cell, by its lower half: `doorAt(String world, Cell)`, a `Place` or none | `OwnerPassages` | |
+| | Open it for a body that comes from this cell, if the body's owner may: `open(Place, Cell)`, an `Opening` (opened, forbidden or not now, and what stands there after) | `DoorsOnTheWay` | 7, the side it comes from |
+| | Close it: `close(Place)` | `OpenedDoors` | |
+| | What stands here, as text that is equal when the block is: `dataAt(Place)`, or none | `OpenedDoors`, `OwnerPassages` | |
+| | The players near it: `playersNear(Place)`, a list of `Position` | `OpenedDoors` | 7, spectators don't count |
+| | Whether the space it fills when closed is free: `spaceWhenClosed(Place)`, free, taken or unknown | `OpenedDoors` | 7, spectators don't count |
+| `AskedDoor`, one opening | The owner is there to be asked, and holds nothing that a click would use: `canBeAskedNow()`, a boolean | `AskedDoor` | 8, the items |
+| | The owner may open it: `mayUse()`, a boolean. Here other plugins and mods are asked | `AskedDoor` | |
+| | What stands there now: `look()`, shut, open or gone | `AskedDoor` | |
+| | Open it as a hand does: `swingOpen()` | `AskedDoor` | 7, which way a gate swings is a fact |
+| | What stands there, as text: `data()` | `AskedDoor` | |
+| `Ground`, one question added | The terrain of a named world as if each closed door stood open, but for these: `terrainAsIfOpened(String, Set of Place)`, a `Terrain` or none | `WayRound` | |
+
+`AskedDoor` holds its rule itself, in `openAsItsOwner()`: ask, look again, then open. Both adapters call that one from
+their answer to `Doors.open`.
+
+*The return after a death* (#542). On Paper `WorldReturn` answers; on the mod `LevelReturn`. The rules are in
+`Respawn`, `ReturnPlace`, `ReturnRule`, `Home`, `HomeArrival`, `Resurrection` and `MonsterClearance` (the distance).
+
+| Port | Question, in plain types | Asked by | Row |
+|---|---|---|---|
+| `ReturnWorld` | The owner is dead: `isOwnerDead()`, a boolean | `ReturnPlace` | |
+| | The owner is in the Nether or the End: `isOwnerInNetherOrEnd()`, a boolean | `ReturnPlace` | 14, the dimension is a fact |
+| | Where the owner is: `ownerAt()`, a `Position` or none | `ReturnPlace`, `Respawn` | |
+| | The owner's respawn point, and what it is called: `respawnPoint()`, a `Home` or none. The one question here that may load a chunk | `Home` | 13, a fact |
+| | The world's spawn: `worldSpawn()`, a `Standing` or none | `Home` | |
+| | A living monster is near this place: `isMonsterNear(Position)`, a boolean | `Respawn` | 14, that a living enemy makes a place unsafe |
+
+Taken off the first reading: nothing. The kept home that stood under `Owner`, and the world's spawn that stood under
+`Ground`, are asked here, as the two lists above say.
+
+*The fight and the shield* (#543 and #544). On Paper `FightingMannequin` and `MobFoe` answer; on the mod
+`MannequinFighter` and `LevelFoe`. The rules are in `Fight` (whom it fights, what it spares for a pet, the reach, the
+pause between strikes, when the shield is asked up) and `CubeTouch`.
+
+| Port | Question, in plain types | Asked by | Row |
+|---|---|---|---|
+| `FightingBody` | Every mob within this many blocks: `mobsWithin(double)`, a list of `Foe` | `Fight` | |
+| | Where it is: `at()`, a `Position` | `Fight` | |
+| | Turn head and trunk this way: `face(float yaw)` | `Fight` | |
+| | Raise, or lower, what blocks: `raiseShield()`, `lowerShield()` | `Fight`; `SessionCompanion` lowers it too | 6, when the arm goes up and down |
+| | The swing that others see: `swing()` | `Fight` | |
+| | What one hit deals before armour: `attackDamage()`, a double | `Fight` | |
+| `Foe` | Its kind, for the log: `kind()`, a text | `Fight` | |
+| | Dead: `isDead()`, a boolean | `Fight` | |
+| | Whom it is after: `isAfterTheCompanion()`, `isAfterTheOwner()`, `isAfterAPetOfTheOwner()`, booleans | `Fight` | 5, what a pet is: a fact |
+| | What it is: `isTamed()`, `isGolemSomebodyMade()`, `isVillagerOrTrader()`, booleans | `Fight` | 5, a fact |
+| | Where it is, and how far: `at()`, a `Position`; `distance()`, a double | `Fight` | |
+| | Within reach of the body: `isWithinReach(double blocks)`, a boolean | `Fight` | |
+| | Its health: `health()`, a double | `Fight` | |
+| | One hit for this much damage: `takeHit(double)` | `Fight` | |
+
+Taken off the first reading, or changed, and why:
+
+- **Only the mobs that are after it or its owner:** the adapter now lists every mob near, and `Fight` picks. So which
+  mobs count is one rule in the core, with what is spared for a pet.
+- **An id for each opponent:** nothing asks for one. Two `Foe`s are equal when they are the same mob.
+- **The amount of the damage in the adapter:** `Fight` reads it by `attackDamage()` and hands it to `takeHit`, as its
+  log line says it. It still comes from the body's own attribute.
+- **`Owner.isTargetOf(mob)`** is `Foe.isAfterTheOwner()`. Paper's own owner type still has the method, and `MobFoe`
+  asks it.
+
+Three rules beside the fight have no port, as each adapter holds them whole: who hunts a companion (row 2), which mobs
+take part in that (row 3), and when a cube's touch is looked at (row 4).
+
+*Hunger and eating* (#547). The first reading named no port here ("Named by its own reading"), so nothing was taken
+off it. On Paper `HungerUpkeep.HungryMannequin`, `Meal.MannequinEater`, `Meal.GameFoods` and `Meal.PackLarder` answer;
+on the mod `HungryMannequin`, `FoodItems` and `PackLarder`. The rules are in `HungerUpkeep`, `HealthWatch`, `Hunger`,
+`HungerRules`, `HungerAppetite`, `Meal`, and for the mod's companion `Nourishment`, which joins them.
+
+| Port | Question, in plain types | Asked by | Row |
+|---|---|---|---|
+| `HungryBody` | Where it is: `at()`, a `Position` | `HungerUpkeep` | |
+| | On the ground, under water, in water: `isOnTheGround()`, `isUnderWater()`, `isInWater()`, booleans | `HungerUpkeep` | |
+| | How fast it moves upward: `upwardSpeed()`, a double | `HungerUpkeep` | |
+| | The level of the Hunger effect: `hungerEffect()`, an int or none | `HungerUpkeep`, `Nourishment` | |
+| | Its health and its greatest: `health()`, `greatestHealth()`, doubles | `HungerUpkeep`; `Nourishment` the first | |
+| | Heal it as a full stomach does, hurt it as starving does: `heal(float)`, `starve(float)` | `HungerUpkeep` | |
+| | Its world's difficulty, and whether health comes back there: `difficulty()`, a `HungerDifficulty`; `healsNaturally()`, a boolean | `HungerUpkeep` | |
+| `Eater` | Its health and its greatest: `health()`, `greatestHealth()`, doubles | `Meal` | |
+| | Start, watch and stop the use of an item: `startEating(item)`, `isUsingAnItem()`, a boolean, `stopUsing()` | `Meal` | |
+| | The hand is empty or holds this remainder: `handIsEmptyOrHolds(item or none)`, a boolean | `Meal` | 11, a fact |
+| | The effects of a food that are on it: `hasAllEffectsOf(item)`, a boolean; `effectsNowOn(item)`, a list of texts | `Meal` | |
+| | Put on what the pack says: `dress()` | `Meal` | |
+| | Drop this at its feet: `drop(item)` | `Meal` | |
+| `EatingBody`, both of these | What the last hit costs in hunger: `costOfTheLastHit()`, a float. The mod only: Paper's own `HungerUpkeep.chargeHit` does it there | `Nourishment` | |
+| `Foods` | What a food gives: `nutrition(item)`, an int; `saturation(item)`, a float | `Meal` | |
+| | It is a medicine: `isMedicine(item)`, a boolean | `Meal` | 11, what counts as one |
+| | What is left of it, its name, a copy: `remainderOf(item)`, an item or none; `name(item)`, a text; `copyOf(item)` | `Meal` | |
+| `Larder` | The first food in the carried rows that is wanted: `firstFood(a test)`, an item or none | `Meal` | 11, which is first |
+| | Take a piece out, put one in: `takeOut(item)`, a boolean; `takeIn(item)`, what found no room | `Meal` | |
+| | The pack is in doubt, or closed for its record's sake: `isInDoubt()`, `isClosed()`, booleans. The mod answers both with no, always | `Meal` | |
+
+An item is the platform's own type, which the core carries as a type parameter and never looks into. The gauge's words
+are the core's (`HungerGauge`); its picture is each adapter's (row 12, a fact).
+
+*The pack* (#545 for the layout, the words and `Carried`, #547 for `OwnersHands`). The first reading named no port, as
+the screen is each adapter's. It still is. The two ports came with the mod's companion, which is the core's
+`SessionCompanion`. **Only the mod implements them:** Paper's companion is its own class, `DemoCompanion`, which
+dresses the body and opens the screen itself and gives items back by `GiveToOwner`.
+
+| Port | Question, in plain types | Asked by | Row |
+|---|---|---|---|
+| `Carried`, on the mod `CompanionPacks.OwnersPack` | Put what is worn and held on this body: `dress(body)` | `SessionCompanion` | |
+| | The owner clicked in the screen since this was last asked: `wasClicked()`, a boolean | `SessionCompanion` | |
+| | From now on the owner may open it, or may not: `opens()`, `shuts()` | `SessionCompanion` | |
+| `OwnersHands`, on the mod `PlayersHands` | Give the owner this piece: `take(item, what to do with a refused one)`, the place where it went | `Nourishment` | 17, the order of the places |
+
+The pack's other rules take plain values and ask nothing: `PackRules` (the layout and its words, what a worn slot
+takes), used by both `CompanionPack`s; `RecordBound` (how much may be stored) and `PackDoorLines`, used by both
+`PackDoor`s; and `ComesIntoPack` (what a click brings in), used on Paper by `PackScreens` and `PackRecordEvents` and
+on the mod by `PackMenu`. Rules about the pack that each adapter still holds, with no port: the kit a companion starts
+with (row 10), a wrong piece in a worn slot and the order of filling (row 15), and armour from a dispenser (row 18).
+
+What else was asked when the first two lists were written, and stayed on the Paper side then: the owner asleep, which
+is still asked on Paper only; the owner matched by an id, which each adapter's own owner type answers (`hasId`), with
+no port; the hit's cost in hunger, now `EatingBody.costOfTheLastHit` on the mod.
 
 **The companion's name** (the story's outcome 2) is met on the Paper side: `companion_name_reads.py` finds no line that reads the name from anywhere but the companion, and CI runs it (Verified). The script reads the Paper side's source only; a class of the mod that needs the name is given it as a value, by review, until the script is pointed at both.
 
@@ -184,6 +354,24 @@ None of these changes in this story. A change that needs one of them to change s
 - The system properties, the check ids, the results file's name, the server folders.
 - The Gradle task names in use, and the commands in the READMEs.
 - The workflow's name and its three jobs' names.
+
+The jar's list of files, change by change: the [jar comparisons](epic-0-gate-jar-comparisons.md).
+
+**Where the list stands now.** Some of it has changed since, most by other work than this story's. Compared with the
+story's base, `80eb59e`, at the commit that section 4's last lists were read at. What is not in the table is unchanged,
+or was only added to.
+
+| On the list | At the story's base | Now | By | What is on record about it |
+|---|---|---|---|---|
+| The plugin's name | `HalloniaBodySpike` | `Hallonia` | #510, the normal start | "Settled by the owner on 2026-12-29 (relayed)", in [its design](design/normal-start.md), open point 4 |
+| The plugin jar's name | `hallonia-body-spike.jar` | `hallonia.jar`; the checks have a jar of their own, `hallonia-checks.jar` | #510 | The same point names `hallonia.jar` |
+| The plugin's main class | `SpikePlugin` | `CompanionPlugin`; the checks' jar starts `SpikePlugin` | #510 | The point does not name the class |
+| The keys in saved data, on Paper | `hallonia_spike` | `hallonia`; what was saved under the old key is still read | #510 | The same point names the saved keys. The mod's are unchanged |
+| The log's prefix, on Paper | `SPIKE` | `HALLONIA`, as the list above says since then. The mod's lines still start with `SPIKE` | #510 | The same point names the prefix |
+| The plugin's version stamp | `0.0.1` and the commit | The number in the file `VERSION`, 0.1.0 today, and the commit | #517, the first Paper prerelease | No ruling on the stamp was found |
+| The plugin's packages | One, `dev.hallonia.spike.paper`, and `transport` | Fourteen beside it, `transport` among them; 39 classes are still in the one. The core's and the mod's packages are unchanged | Issue #129, in steps from #502 to #533 | The owner's "Yes, bit by bit (Recommended)" of 2026-12-28, as [known issue M15](known-issues.md) quotes it |
+| The mod's Gradle task `runServer` | Ran the checks | Starts the mod for play; `runChecks` runs the checks. The name is kept | #246, a change of this story | No question is recorded |
+| Two check ids on Paper | `demo_fresh_after_a_hurt_body_went_has_full_health`, `demo_join_after_a_hurt_body_went_has_full_health` | The same, with `shadow_` before them | #434, the stored record | No ruling was looked for |
 
 ## 7. Paths and ignore entries
 
