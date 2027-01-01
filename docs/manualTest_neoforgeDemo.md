@@ -2,7 +2,7 @@
 
 What a person has to check by joining the NeoForge server's play start with an unmodded Minecraft client. The headless checks drive the play start's session with owners made by the check, not with a real player, and see nothing a client draws, so this plan covers that part.
 
-- **Covers:** the companion the mod's play start gives each player who joins: the join, the name plate and the welcome, following and sneaking with its owner, the doors and gates on the way, the fight, the return after a death, the leave and where they stood when you join again, a second player, the movement a second player sees (APP-05b), the server's stop, what an owner is told when something goes wrong (on a build with a fault put in), and what the companion does not do yet.
+- **Covers:** the companion the mod's play start gives each player who joins: the join, the name plate and the welcome, following and sneaking with its owner, the doors and gates on the way, the fight, the return after a death, the pack, hunger and meals, the leave and where they stood when you join again, a second player, the movement a second player sees (APP-05b), the server's stop, what an owner is told when something goes wrong (on a build with a fault put in), and what the companion does not do yet.
 - **Test rig:** the mod's play start, `runServer` ([how to run](../spikes/body-neoforge/README.md#how-to-run), [the join on the mod](../spikes/body-neoforge/README.md#the-join-on-the-mod)). The companion is called "Ranger".
 - **Does not cover:** Paper ([its own plan](manualTest_companionBody.md)), the client tier, the AI side, or anything the [headless checks](../spikes/body-neoforge/README.md#the-join-on-the-mod) already prove.
 - **Naming:** manual test plans are `docs/manualTest_<testname>.md`, one per area. This one is `neoforgeDemo`.
@@ -19,9 +19,9 @@ No sitting yet: every case is Not run.
 | Fail, open | 0 |
 | Fixed, needs retest | 0 |
 | Known gap | 0 |
-| Not run | 37 |
+| Not run | 39 |
 | Retired | 0 |
-| **Total** | **37** |
+| **Total** | **39** |
 
 ## How to keep this file
 
@@ -127,6 +127,15 @@ NFD-08, once in "Not there yet", is the first of these cases. All are Hypothesis
 |---|---|---|---|---|---|---|---|
 | NFD-08 | Opens their pack to you | In Survival, with an unmodded client. 1. Right-click Ranger. 2. Take the helmet out. 3. Put a pair of boots on the empty helmet slot. 4. Shift-click the helmet back. 5. Click the panes in the bottom row, also with a full cursor. 6. Put the boots on the worn chestplate, then the chestplate back. 7. Close the screen and open it again. If a second player is on, they right-click your Ranger while the screen is open | "Ranger's pack" opens: four rows with 8 bread, then the worn row with the iron kit and grey panes that name what goes there. The helmet comes off Ranger's head and goes on again. The boots stay on the cursor. No pane moves. In step 6 the chestplate comes onto the cursor and the boots go to their own slot if it is free, else into the pack. Nothing is missing or there twice. The second player gets no screen | | Not run | | Source: the README, the pack; the checks `pack_of_a_new_companion`, `pack_worn_slots_take_what_is_worn_there`, `pack_puts_a_wrong_piece_right` and `pack_opens_for_its_owner_alone`. Was "Carries no pack" until slice 5. What only a client shows: that no item flickers or stays on the cursor that is not there |
 | NFD-37 | Keeps their pack | Put something of yours you can count into Ranger's pack and take the bread out. Then look into the pack after each: 1. Ranger is killed from the console. 2. You die. 3. You go through a portal and back. 4. You leave and join. 5. The server is stopped with `stop` while the screen is open, and started again | Each time the pack is as you left it, your things once each, no new bread and no second kit, and Ranger wears what they wore | | Not run | | Source: the README, the pack; the checks `pack_kept_over_its_death`, `pack_kept_over_its_owners_death` and `pack_kept_over_a_restart` |
+
+### Hunger
+
+Both are Hypothesis until played. The console lines are conjured.
+
+| ID | Case | Steps | Expected | Req | Result | Build | Note |
+|---|---|---|---|---|---|---|---|
+| NFD-38 | Gets hungry, eats and heals | With 8 bread in Ranger's pack and no monster near. 1. Open the pack and read the last slot. 2. In the console: `effect give @e[type=minecraft:mannequin,name=Ranger] minecraft:hunger 15 40`. Keep the pack open and watch the last slot and the bread, then close it and watch and listen to Ranger. 3. In the console: `damage @e[type=minecraft:mannequin,name=Ranger,limit=1] 6`. Wait a minute | 1: cooked chicken, 20 of it, "Food 20 of 20", "Saturation 5.0"; no click takes it. 2: the slot turns to rotten flesh and its count falls. At 15 or less Ranger holds bread, is seen and heard eating for about a second and a half, holds the sword again, and there is one bread less. 3: Ranger turns red once, and heals without a meal giving health | | Not run | | Source: the README, hunger; the checks `hunger_gauge`, `hunger_eats_bread` and `hunger_heals_when_fed` |
+| NFD-39 | Hungry without food, and after a leave | Take all food out of Ranger's pack. Give the Hunger effect as in NFD-38, again if need be, until the last slot shows 6 or less, then `effect clear` the same target. 1. Sprint 20 blocks away. 2. Leave the server and join again; read the last slot. 3. Kill Ranger from the console, wait until they are back, and read it again | One chat line, once: "Ranger is too hungry to sprint. They eat food from their pack by themselves." 1: Ranger walks after you and does not sprint. 2: the food is as it was. 3: 20 of 20 | | Not run | | Source: the README, hunger; the checks `hunger_no_sprint_when_low`, `hunger_kept_over_a_restart` and `hunger_after_return` |
 
 ### Seen by a second player
 
