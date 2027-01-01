@@ -54,17 +54,49 @@ final class CompanionPacks implements SessionListener<ModOwner, SessionCompanion
         }
     }
 
-    /** Each owner, once in a login. For a tick, since a tick comes after the join's welcome. */
+    /** A companion that waits for its owner's second login: until then its owner can be asked nothing. */
+    @Override
+    public void waits(UUID ownerId) {
+        packs.get(ownerId).ownerIsAway = true;
+    }
+
+    @Override
+    public void isBack(UUID ownerId) {
+        OwnersPack pack = packs.get(ownerId);
+        pack.ownerIsAway = false;
+        pack.tellingThrew = false;
+    }
+
+    /**
+     * Each owner who is here, once in a login. For a tick, since a tick comes after the join's welcome. A telling that
+     * throws is tried again on the next tick, as on Paper, and the log has the first throw only.
+     */
     void tellWhatCouldNotBeRead() {
         packs.forEach((ownerId, pack) -> {
-            try {
-                pack.items().takeWhatCouldNotBeRead().ifPresent(unread -> {
-                    log.line(unread.forTheLog("owner " + ownerId));
-                    pack.owner.tell(unread.forItsOwner(companionName));
-                });
-            } catch (RuntimeException untold) {
-                log.trouble("an owner could not be told what of their saved pack cannot be read", untold);
+            if (pack.ownerIsAway) {
+                return;
             }
+            try {
+                tellWhatCouldNotBeRead("owner " + ownerId, pack);
+            } catch (RuntimeException untold) {
+                if (!pack.tellingThrew) {
+                    pack.tellingThrew = true;
+                    log.trouble("an owner could not be told what of their saved pack cannot be read; it is tried again"
+                            + " each tick", untold);
+                }
+            }
+        });
+    }
+
+    private void tellWhatCouldNotBeRead(String ownerInTheLog, OwnersPack pack) {
+        CompanionPack items = pack.items();
+        items.whatCouldNotBeRead().ifPresent(unread -> {
+            if (pack.inTheLog != unread) {
+                pack.inTheLog = unread;
+                log.line(unread.forTheLog(ownerInTheLog));
+            }
+            pack.owner.tell(unread.forItsOwner(companionName));
+            items.isToldOf();
         });
     }
 
@@ -90,6 +122,10 @@ final class CompanionPacks implements SessionListener<ModOwner, SessionCompanion
         private final SessionCompanion<MannequinBody> companion;
         private final OwnerSeat<ModOwner> owner;
         private boolean isOpen = true;
+        private boolean ownerIsAway;
+        private boolean tellingThrew;
+        /** What the log has a line of already; null if nothing. A new login's pack brings another. */
+        private UnreadPack inTheLog;
 
         OwnersPack(SessionCompanion<MannequinBody> companion, OwnerSeat<ModOwner> owner) {
             this.companion = companion;

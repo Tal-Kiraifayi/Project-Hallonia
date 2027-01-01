@@ -124,11 +124,14 @@ final class CompanionPack extends SimpleContainer {
         }
     }
 
-    /** What could not be read of it as its owner's file was read, once: nobody is told of it twice in one login. */
-    Optional<UnreadPack> takeWhatCouldNotBeRead() {
-        Optional<UnreadPack> untold = unread;
+    /** What could not be read of it as its owner's file was read, until its owner is told ({@link #isToldOf}). */
+    Optional<UnreadPack> whatCouldNotBeRead() {
+        return unread;
+    }
+
+    /** Its owner was told what could not be read, and is not told again in this login. */
+    void isToldOf() {
         unread = Optional.empty();
-        return untold;
     }
 
     /** True if a player would wear or hold this there by the item's own rule: a helmet, or a shield in the off hand. */

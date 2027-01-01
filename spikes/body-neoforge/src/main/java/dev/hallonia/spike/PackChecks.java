@@ -64,6 +64,8 @@ final class PackChecks {
     private static final int OFF_HAND = 41;
     private static final int FILLER = 42;
     private static final String STORED_PACK = "hallonia_spike:companion_pack";
+    private static final String TOLD_OF_AN_UNREADABLE_PACK = "[Ranger's saved pack can't be read: it is not in a form"
+            + " this version of the server knows. That isn't supported, so they came with an empty pack.]";
     /** The player's own 36 slots follow the pack's 45 in the screen, their hotbar last. */
     private static final int HOTBAR = 45 + 27;
     /** Their off hand in their inventory, and the button of the key that swaps with it. */
@@ -79,7 +81,8 @@ final class PackChecks {
         return List.of(new OfANewCompanion(held), new OpensForItsOwnerAlone(held), new WornSlots(held),
                 new PutsAWrongPieceRight(held), new TakesNothingTooHeavy(held),
                 new LosesNothingOfALargeStack(held), new ATotemIsUsedUp(held), new OverItsDeath(held),
-                new OverItsOwnersDeath(held), new OverARestart(held), new OfAnUnreadableRecord(held));
+                new OverItsOwnersDeath(held), new OverARestart(held), new OfAnUnreadableRecord(held),
+                new TellsAnOwnerWhoIsBack(held));
     }
 
     /** A player on no list. NeoForge's fake player opens no screen; this one keeps it open, as a real one does. */
@@ -238,11 +241,27 @@ final class PackChecks {
             return read;
         }
 
-        /** What this owner is told of what could not be read, in the two ticks after their join. */
+        /** A file as the game writes it, with this in the place of its stored pack. */
+        final CompoundTag fileWith(Tag record, Arena arena) {
+            PackPlayer before = new PackPlayer(arena.level, id);
+            before.pack();
+            CompoundTag file = before.saved();
+            attachmentsIn(file).put(STORED_PACK, record.copy());
+            return file;
+        }
+
+        /** The lines, of the log and to owners, of two ticks of telling what could not be read. */
+        final List<String> linesOfTwoTicks() {
+            int before = lines.size();
+            packs.tellWhatCouldNotBeRead();
+            packs.tellWhatCouldNotBeRead();
+            return List.copyOf(lines.subList(before, lines.size()));
+        }
+
+        /** What this owner is told of what could not be read, in two ticks. */
         final String toldOfWhatCouldNotBeRead(CheckOwner owner) {
             int before = owner.told().size();
-            packs.tellWhatCouldNotBeRead();
-            packs.tellWhatCouldNotBeRead();
+            linesOfTwoTicks();
             return owner.told().subList(before, owner.told().size()).toString();
         }
 
@@ -807,9 +826,6 @@ final class PackChecks {
 
     /** What Paper does with a record it cannot read: the old bytes set aside, no second kit. */
     private static final class OfAnUnreadableRecord extends Packed {
-        private static final String TOLD = "[Ranger's saved pack can't be read: it is not in a form this version of the"
-                + " server knows. That isn't supported, so they came with an empty pack.]";
-
         OfAnUnreadableRecord(HeldBodies held) {
             super(held);
         }
@@ -853,15 +869,11 @@ final class PackChecks {
         }
 
         private PackPlayer comesEmpty(Arena arena, String form, Tag record) {
-            PackPlayer before = new PackPlayer(arena.level, id);
-            before.pack();
-            CompoundTag file = before.saved();
-            attachmentsIn(file).put(STORED_PACK, record.copy());
-            PackPlayer owner = readFrom(file, arena);
+            PackPlayer owner = readFrom(fileWith(record, arena), arena);
             session = session(arena.level.getServer());
             CheckOwner joined = joins(arena, id, owner, 0);
             recordItems(form + ", the pack", owner.pack(), Map.of());
-            record(form + ", told", toldOfWhatCouldNotBeRead(joined), TOLD);
+            record(form + ", told", toldOfWhatCouldNotBeRead(joined), TOLD_OF_AN_UNREADABLE_PACK);
             session.left(id);
             return owner;
         }
@@ -869,6 +881,47 @@ final class PackChecks {
         private void recordUnread(String what, PackPlayer owner, CompoundTag expected) {
             Tag kept = packIn(owner.saved()).get("unreadable");
             answers.record(fmt("%s: %s (%s)", what, kept, expected), expected.equals(kept));
+        }
+    }
+
+    /** Paper tells it on a tick too, and again if it throws: the core's {@code RecordAtJoin.ownerLine}. */
+    private static final class TellsAnOwnerWhoIsBack extends Packed {
+        TellsAnOwnerWhoIsBack(HeldBodies held) {
+            super(held);
+        }
+
+        @Override
+        public String id() {
+            return "pack_owner_of_an_unreadable_one_is_told_once_back";
+        }
+
+        @Override
+        public String claim() {
+            return "While a companion waits for its owner's second login, nobody is asked or told of their unreadable"
+                    + " pack and the log is quiet; the new login is told once, also if telling them threw twice before,"
+                    + " with one line in the log for the pack and one for the throws";
+        }
+
+        @Override
+        Outcome step(Arena arena, int tick) {
+            CompoundTag noItems = new CompoundTag();
+            noItems.putString("things", "gone");
+            CompoundTag file = fileWith(noItems, arena);
+            session = session(arena.level.getServer());
+            CheckOwner first = joins(arena, id, readFrom(file, arena), 0);
+            session.leftForSecondLogin(id);
+            first.throwOnEveryAsk();
+            record("lines while it waits", linesOfTwoTicks().toString(), "[]");
+
+            CheckOwner second = joins(arena, id, readFrom(file, arena), 0);
+            second.throwWhenTold();
+            List<String> asItThrows = linesOfTwoTicks();
+            answers.record(fmt("lines of two ticks that throw: %d %s (2)", asItThrows.size(), asItThrows),
+                    asItThrows.size() == 2);
+            second.stopThrowing();
+            record("told then", toldOfWhatCouldNotBeRead(second), TOLD_OF_AN_UNREADABLE_PACK);
+            record("bodies made", "" + made.size(), "1");
+            return finish(arena.level);
         }
     }
 }
