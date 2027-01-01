@@ -240,8 +240,8 @@ final class PluginRuleChecks {
     }
 
     /**
-     * Known issue HAL-DEF-40: the sulfur cube is a cube too, and has no attack damage. Put half inside the body with its
-     * AI off, so that it touches from the first tick.
+     * Known issue HAL-DEF-40: the sulfur cube is a cube too, and has no attack damage. It is put back half inside the
+     * body on every tick, as bodies that overlap push each other apart, so that it touches.
      */
     private static final class SulfurCubeTouch implements Check {
         private static final int WATCH = 20;
@@ -249,6 +249,7 @@ final class PluginRuleChecks {
         private static final int LARGEST = 2;
         private Mannequin mannequin;
         private SulfurCube cube;
+        private int watched;
         private int touchingTicks;
 
         @Override
@@ -277,6 +278,8 @@ final class PluginRuleChecks {
 
         @Override
         public Outcome tick(Arena arena, int tick) {
+            watched++;
+            cube.teleport(mannequin.getLocation().add(0.5, 0, 0));
             boolean touches = cube.getBoundingBox().expand(0.1).overlaps(mannequin.getBoundingBox())
                     && cube.hasLineOfSight(mannequin);
             touchingTicks += touches ? 1 : 0;
@@ -288,13 +291,13 @@ final class PluginRuleChecks {
             if (Checks.isHurt(mannequin)) {
                 return Outcome.fail("hurt at tick " + tick);
             }
-            if (tick < WATCH) {
+            if (watched < WATCH) {
                 return null;
             }
             String detail = Checks.fmt("size %d, attack damage %s; touched in %d of %d ticks: nothing thrown, no harm",
                     cube.getSize(), cube.getAttribute(Attribute.ATTACK_DAMAGE) == null ? "none" : "some", touchingTicks,
                     WATCH);
-            return touchingTicks > 0 && cube.getSize() == LARGEST ? Outcome.pass(detail)
+            return touchingTicks == WATCH && cube.getSize() == LARGEST ? Outcome.pass(detail)
                     : Outcome.fail("cannot stage: " + detail);
         }
     }
