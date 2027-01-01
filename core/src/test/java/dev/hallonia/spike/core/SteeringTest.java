@@ -268,6 +268,46 @@ class SteeringTest {
         }
     }
 
+    /**
+     * HAL-DEF-44, the scene of a play test (one-block wall at x 10, flat floor after it): the owner walks on steadily
+     * along +X at a walking player's 0.2159 a tick, the companion straight at them has reached the wall's face at
+     * z 0.17, 4.8 blocks behind, and is held at x 9.7 while its z drifts towards the owner's lane. Each tick it moves
+     * 0.015 falling to 0.003 sideways: over the old rule's 0.003, so the old rule (blocked when under 0.003 across)
+     * sees headway and asks for the hop only once the drift has died away, after more than 10 ticks; the new one asks
+     * within 5 to 10. The body does not hop here, so both rules are read off the same ticks.
+     */
+    @Test
+    void heldAtTheFaceOfAWallWhileDriftingSidewaysItHopsWithin10TicksThoughTheOldRuleWaitedLonger() {
+        BlockWorld blocks = new BlockWorld().floor(-20, -20, 200, 20).fill(10, 1, -20, 10, 1, 20);
+        FakeSteeredBody walker = new FakeSteeredBody(new Position(WORLD, 9.7, 1.0, 0.17));
+        Steering steering = new Steering(walker, new FakeGround().with(WORLD, blocks), () -> false,
+                WayTurns.unlimited());
+        int hopAskedAt = -1;
+        int oldRuleWouldAskAt = -1;
+        double mostAcross = 0.0;
+        double leastSideways = Double.MAX_VALUE;
+        for (int tick = 1; tick <= 60; tick++) {
+            walker.lives();
+            Position before = walker.standing().at();
+            steering.tick(new Position(WORLD, 14.5 + 0.2159 * tick, 1.0, 0.5));
+            hopAskedAt = hopAskedAt < 0 && walker.jumps ? tick : hopAskedAt;
+            double yaw = Math.toRadians(walker.faces.yaw());
+            Position after = new Position(WORLD, Math.min(before.x() - Math.sin(yaw) * 0.2159, 9.7), 1.0,
+                    before.z() + Math.cos(yaw) * 0.2159);
+            walker.moveTo(after);
+            double moved = Math.hypot(after.x() - before.x(), after.z() - before.z());
+            oldRuleWouldAskAt = oldRuleWouldAskAt < 0 && tick > 5 && moved < 0.003 ? tick : oldRuleWouldAskAt;
+            if (tick <= 10) {
+                mostAcross = Math.max(mostAcross, after.x() - before.x());
+                leastSideways = Math.min(leastSideways, Math.abs(after.z() - before.z()));
+            }
+        }
+        assertTrue(mostAcross < 0.003, "held at the face: across at most " + mostAcross);
+        assertTrue(leastSideways > 0.003, "drifting over the old rule's threshold: at least " + leastSideways);
+        assertTrue(oldRuleWouldAskAt > 10, "the old rule asks for the hop at tick " + oldRuleWouldAskAt);
+        assertTrue(hopAskedAt >= 5 && hopAskedAt <= 10, "the hop is asked at tick " + hopAskedAt);
+    }
+
     private record Walk(boolean hopped, int longestStall, int searches, double beside) {
     }
 
