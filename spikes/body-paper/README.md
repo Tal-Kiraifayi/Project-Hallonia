@@ -649,6 +649,9 @@ Three checks more for HAL-DEF-41, a used totem that comes back: `pack_totem_is_u
 rule), `pack_totem_of_a_stack_goes_one_for_one_rescue` and `pack_totem_a_cancelled_rescue_is_not_used`: 825 in all, 821
 expected to pass, the same 4 known gaps (Hypothesis: written, not run on a server). Written before the mend: the first
 two are expected to fail without it, as the pack keeps the totem that the body's copy lost.
+The mend is `UsedTotems` (`EntityResurrectEvent` at MONITOR, not cancelled). Planted faults, each to turn the named checks red: no
+listener (the first two); no write of the record (the first two); a cancelled rescue counted, and no other place to look in
+when the pack was changed after the dressing (the third, the second); a whole stack taken for one rescue (the second).
 
 | Check | What it shows |
 |---|---|

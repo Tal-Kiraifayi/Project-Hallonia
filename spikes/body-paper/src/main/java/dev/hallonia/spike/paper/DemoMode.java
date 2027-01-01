@@ -620,9 +620,23 @@ final class DemoMode implements Listener, CompanionRoster {
                 + " (companion.second-login-wait-seconds)";
     }
 
-    /** The pack window's listeners, as the plugin registers them; the checks register these same ones. */
+    /**
+     * The pack window's listeners and the one for what the game uses up on a body, as the plugin registers them; the
+     * checks register these same ones.
+     */
     List<Listener> windowListeners() {
-        return List.of(new PackScreens(plugin, this, requests), new PackRecordEvents(this, records.log()));
+        return List.of(new PackScreens(plugin, this, requests), new PackRecordEvents(this, records.log()),
+                new UsedTotems(this));
+    }
+
+    /** The owner whose companion has this body now, if any. */
+    Optional<UUID> ownerOfBody(Mannequin body) {
+        return seats.keySet().stream()
+                .filter(ownerId -> {
+                    DemoCompanion companion = of(ownerId);
+                    return companion != null && companion.hasBody(body);
+                })
+                .findFirst();
     }
 
     /**
