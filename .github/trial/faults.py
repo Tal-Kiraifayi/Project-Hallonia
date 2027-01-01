@@ -124,6 +124,8 @@ STARTS = {
         'edits': [
             (SERVER_DOORS, "        opened.tick(companions);\n", ""),
             (ON_THE_WAY, "FORBIDDEN_FOR_TICKS = 6_000;", "FORBIDDEN_FOR_TICKS = 60;"),
+            (BLOCK_TERRAIN, "return under.getType() == Material.WATER || holdingTop(under) >= FLOOR_UNDER_A_GATE;",
+             "return holdingTop(under) >= FLOOR_UNDER_A_GATE;"),
         ],
         'proofs': [
             ("No door is closed behind anybody", 'follow_opens_a_door_its_owner_may_use', 'FAIL',
@@ -132,6 +134,8 @@ STARTS = {
              r'^timed out; .*the door opened 1 and shut 0 times'),
             ("A refused door is asked about again after three seconds", 'follow_leaves_a_cancelled_door_shut', 'FAIL',
              r'questions: 0 allowed, ([2-9]|\d\d+) refused'),
+            ("A gate over water is a wall", 'way_terrain_opened_wooden_door_is_a_way', 'FAIL',
+             r'a gate over water, floating in the water: not stood in'),
         ],
     },
     'd25': {
@@ -144,8 +148,7 @@ STARTS = {
             (SERVER_DOORS, "if (event.getAction() == Action.RIGHT_CLICK_BLOCK) {",
              "if (event.getAction() == Action.LEFT_CLICK_BLOCK) {"),
             (WORLD_DOORS, "? Space.TAKEN : Space.FREE;", "? Space.FREE : Space.FREE;"),
-            (BLOCK_TERRAIN, "\n                .filter(door -> holdingTop(door.lower().getRelative(0, -1, 0)) >="
-             " FLOOR_UNDER_A_GATE));", ");"),
+            (BLOCK_TERRAIN, "\n                .filter(door -> isFloorUnderAGate(door.lower().getRelative(0, -1, 0))));", ");"),
             (WORLD_DOORS, "        block.setBlockData(moved, true);\n",
              "        block.setBlockData(moved, true);\n"
              "        for (BlockFace side : open ? List.of(BlockFace.NORTH, BlockFace.SOUTH) : List.<BlockFace>of()) {\n"
@@ -184,6 +187,7 @@ STARTS = {
             (HAND_DOOR, "Tag.WOODEN_DOORS.isTagged(kind) ||", "Tag.DOORS.isTagged(kind) ||"),
             (WORLD_DOORS, "open ? GameEvent.BLOCK_OPEN : GameEvent.BLOCK_CLOSE", "GameEvent.BLOCK_OPEN"),
             (ASKED, " || Tag.ITEMS_SIGNS.isTagged(item)", ""),
+            (ASKED, "return owner.isDead();", "return false;"),
         ],
         'proofs': [
             ("The door is not looked at again after a no", 'follow_goes_through_a_door_a_plugin_opened_itself', 'FAIL',
@@ -197,6 +201,8 @@ STARTS = {
              r'COPPER_DOOR, into it: room across yes \(no expected\) \(not as expected\)'),
             ("The game hears of an opening as the gate shuts", 'follow_opens_and_closes_a_fence_gate', 'FAIL',
              r'^opened away from the body: true; the game heard '),
+            ("A dead owner is asked for at a door", 'follow_leaves_a_door_shut_while_its_owner_is_dead', 'FAIL',
+             r'^timed out; .*the door opened 1 and.*questions: 1 allowed, 0 refused'),
             ("A sign in the owner's off hand is no tool", 'follow_waits_at_a_door_while_its_owner_holds_a_tool', 'FAIL',
              r'^timed out; .*the door opened 1 and.*questions: 1 allowed, 0 refused'),
         ],

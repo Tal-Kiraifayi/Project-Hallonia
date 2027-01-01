@@ -13,10 +13,10 @@ permissions:
   contents: read
 
 env:
-  # On NeoForge the companion sprints like a player and says it cannot keep up (#539), at 9a8716739006c6cbb99ea6a70508d8eabc408f7a. Five passes of Paper, five of NeoForge and five of the normal start.
-  BASELINE: 9a8716739006c6cbb99ea6a70508d8eabc408f7a
+  # a dead owner is not asked for at a door (#541), at 89dad4803324322f6365dfc8953b5c2973657f24. Five passes of Paper, five of NeoForge and five of the normal start.
+  BASELINE: 89dad4803324322f6365dfc8953b5c2973657f24
   # The data reload check runs alone, four times, on the same commit.
-  RELOAD_COMMIT: 9a8716739006c6cbb99ea6a70508d8eabc408f7a
+  RELOAD_COMMIT: 89dad4803324322f6365dfc8953b5c2973657f24
   PAPER_JAR: paper-26.3-273.jar
   PAPER_SHA256: 2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364
 
