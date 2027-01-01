@@ -112,7 +112,9 @@ final class GatherChecks {
                 new FetchesADropBesideTheTrunk(false),
                 new FollowsFromAWalkRound(),
                 new BreaksALeafOnlyItsSideMeets(),
-                new StraightWayReadsNoUnloadedChunk());
+                new StraightWayReadsNoUnloadedChunk(),
+                new DropAtACornerChecks.PillarOnlyTheSideMeets(),
+                new DropAtACornerChecks.LowerDropBeyondAPillar());
     }
 
     /**
