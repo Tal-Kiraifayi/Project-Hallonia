@@ -178,6 +178,14 @@ A body the world refuses, as when another plugin cancels its spawn, is an answer
 never a loss: [RefusedBody](../core/src/main/java/dev/hallonia/spike/core/RefusedBody.java) tells the log and the owner
 once, and the next body waits by the same steps of `RemakeBackoff`, from the first refusal on (HAL-DEF-34).
 
+The known errors that keep a companion away are one table,
+[KnownError](../core/src/main/java/dev/hallonia/spike/core/KnownError.java): code, where, cause, what to do, the owner's
+sentence and the known-issues row. The log's line, what the AI app is told (`Answers.because`) and the owner's sentence
+all come from the row. The closest things there were each hold one part: `Reading.Cause` two codes (the table takes its
+codes from there), `JoinLines` the sentences (the table calls them), `ThrownCauses` the fingerprint of a throw with no row
+(the table's `unknown` uses it), and `Outcome` the answers to an order. `CompanionSession` tells its listener of a login
+that got no companion (`didNotCome`), and that its owner left (`leftWithNobody`).
+
 A companion whose tick still throws after its new body is replaced (`CompanionReplacement`, made by `CompanionMaker` for
 the session). The new `DemoCompanion` takes the old one's place through the core's `BodyPresence.takeThePlaceOf`, goes
 on with its `BodyTrouble`, and gets no starting kit. What the old one has is handed over in `DemoCompanion.takeOver`,

@@ -28,6 +28,15 @@ Four tools, on one MCP server named `hallonia` (section 7). Every answer is one 
 
 **Which companion a call acts on.** The candidates are the companions of the players online; the demo gives each player one (`DemoMode`, through the core's `CompanionSession`). If the setting `ai-loop.owner` names a player (N2, option b, confirmed), only that player's companion is a candidate, whoever else is online; with that player offline there is none. With exactly one candidate, every call acts on it. With none, `wait_for_event` waits its full timer and answers `nothing_yet` with `"companion": "none"`; `get_status` answers `{"refused": "no_companion"}`; `give_order` gives the outcome `refused_no_companion`. With more than one, nothing is guessed: what happens is as N2 proposes.
 
+**Why there is no companion** (Proposed, added after the contract was confirmed; the owner, 2027-01-01, on who hears of a failed start: you and the AI. Built on Paper; the core's unit tests cover it; Hypothesis in a server until a run). An answer may carry one key more, `error`: `{"code": "<the error's code>", "do": "<what to do>"}`. Every other key stays as it is, and an answer with no known cause has no `error`.
+
+| Answer | `error` is there when |
+|---|---|
+| `get_status` `{"refused": "no_companion"}`, `give_order` `refused_no_companion`, `wait_for_event` `nothing_yet` with `"none"` | An owner whose companion the calls could act on joined, and none came: the join threw (`unknown`), or the body of their earlier companion is not out of the world yet (`earlier-body`). Of several owners, the one told last. Until their companion is made or they leave |
+| `get_status` with a `snapshot`, and any refusal `give_order` gets from the typed command's entry point | The companion is there and the server refuses its body (`body-refused`) |
+
+The codes, with the cause, what to do, the owner's sentence and the log's line of each, are one table in the core, [KnownError](../core/src/main/java/dev/hallonia/spike/core/KnownError.java); a code is never used again for another error. An open wait call is not woken by an error, and the decision log has no line of its own for one yet.
+
 ## 2. The snapshot
 
 Criterion 2: "The snapshot's fields (`E-04`); which hold text written by a player; the form of the untrusted mark; the longest length of each text field and how longer text is cut."
@@ -114,7 +123,7 @@ The checks every order meets, in this order; the first that fails is the outcome
 
 | Outcome | When | Source |
 |---|---|---|
-| `refused_no_companion` | No candidate companion | Section 1 |
+| `refused_no_companion` | No candidate companion; `error` says why, if the game knows (section 1) | Section 1 |
 | `refused_more_than_one_companion` | More than one candidate | Section 1; N2 |
 | `refused_unknown_event` | `event_id` is not an event delivered to this companion | Section 6 |
 | `refused_second_order` | An order for that event was already received. This is the refusal open point d names ("refused as stale"); it has its own code so the AI can tell it from the next one | Open point d |
