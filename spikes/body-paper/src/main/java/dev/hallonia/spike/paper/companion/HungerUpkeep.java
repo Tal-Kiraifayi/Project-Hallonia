@@ -24,23 +24,16 @@ import org.bukkit.potion.PotionEffectType;
  *
  * @platform.paper hunger-movement: The body's change of place between two plugin ticks, with the steering's
  *     word on whether it was sprinting; a mannequin has no sprint flag to read. Tested.
- * @platform.neoforge hunger-movement: The same from the body's position in the entity tick event. Not built.
  * @platform.paper hunger-jump: The API reports no jump, so one is counted when the body leaves the ground
  *     moving up while the steering is jumping an obstacle. Tested.
- * @platform.neoforge hunger-jump: LivingEvent.LivingJumpEvent fires for the game's own jumpFromGround. Not built.
  * @platform.both hunger-effect: The Hunger status effect acts on players only (HungerMobEffect), so the
  *     adapter reads it off the body and charges the hunger for it. Tested on Paper.
  * @platform.paper hunger-effect: getPotionEffect(PotionEffectType.HUNGER). Tested.
- * @platform.neoforge hunger-effect: getEffect(MobEffects.HUNGER). Not built.
  * @platform.paper hunger-hit-cost: getLastDamageCause().getDamageSource().getDamageType().getExhaustion(),
  *     read when the body's health has dropped. Tested.
- * @platform.neoforge hunger-hit-cost: DamageSource.getFoodExhaustion() in LivingDamageEvent.Post. Not built.
  * @platform.paper hunger-health: heal(amount, RegainReason.SATIATED), and damage(1, a STARVE damage source). Tested.
- * @platform.neoforge hunger-health: heal(float), and hurtServer(level, damageSources().starve(), 1). Not built.
  * @platform.paper hunger-world-rules: World.getDifficulty() and getGameRuleValue(GameRules.NATURAL_HEALTH_REGENERATION).
  *     Tested on normal difficulty only.
- * @platform.neoforge hunger-world-rules: level.getDifficulty() and getGameRules().get(GameRules.NATURAL_HEALTH_REGENERATION).
- *     Not built.
  */
 public final class HungerUpkeep {
     private final Hunger hunger;

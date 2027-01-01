@@ -557,7 +557,6 @@ public final class CompanionPack implements InventoryHolder {
      *
      * @platform.paper food-values: item.getData(DataComponentTypes.FOOD) gives the item's own nutrition,
      *     saturation and "can always eat". Tested.
-     * @platform.neoforge food-values: stack.get(DataComponents.FOOD), the same record. Not built.
      */
     ItemStack firstFood(Predicate<ItemStack> wanted) {
         for (int slot = 0; slot < STORAGE_SLOTS; slot++) {

@@ -26,8 +26,7 @@ import net.minecraft.world.phys.Vec3;
  * @param seat the owner of the companion that returns
  * @platform.neoforge death-return: Built: the companion comes back at their owner's respawn point or the world's spawn,
  *     or beside their owner when the owner is more than 128 blocks from it or in the Nether or the End, in a new body
- *     at full health with the iron kit on. There is no hunger to fill and no pack to keep yet (slice 5). Not run yet:
- *     Hypothesis.
+ *     at full health, fed, and wearing what its owner's pack holds. Not run yet: Hypothesis (hunger_after_return).
  * @platform.neoforge home-world-loaded: No home is in a level that is not loaded: such a respawn point is none
  *     (PlayerOwner, as the game has it), and the world's spawn falls back to the overworld, which is always loaded.
  *     Read (26.3 source).

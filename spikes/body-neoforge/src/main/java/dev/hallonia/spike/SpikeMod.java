@@ -54,7 +54,7 @@ import org.slf4j.Logger;
  * @platform.neoforge ai-leave: Not built: the AI loop runs on Paper only in Epic 0 (decision 6); see
  *     docs/neoforge-postponed-features.md, feature 2. Putting a companion away while its owner is still on the server
  *     would be the session's own ({@link CompanionSession#putAway}); the mod's companion shuts its pack for
- *     it, and has no meal to end yet.
+ *     it and ends its meal.
  * @platform.neoforge ai-return: Not built: the AI loop runs on Paper only in Epic 0 (decision 6); see
  *     docs/neoforge-postponed-features.md, feature 2. A companion put away is brought back by the session's own
  *     {@link CompanionSession#comeBack}, as the AI app's contact asks for it; the mod has no AI loop to ask.

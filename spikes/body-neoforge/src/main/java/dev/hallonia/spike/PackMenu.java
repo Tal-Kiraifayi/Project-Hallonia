@@ -8,7 +8,6 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.BooleanSupplier;
 import java.util.stream.Stream;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
@@ -36,7 +35,9 @@ import net.minecraft.world.item.Items;
  *     works each click out by itself and then sends the slots the client guessed wrong. Read in the 26.3 source, not
  *     run yet: Hypothesis (pack_worn_slots_take_what_is_worn_there, pack_puts_a_wrong_piece_right); what the client
  *     draws is NFD-08's.
- * @platform.neoforge hunger-gauge: Not built: the mod's companion has no hunger yet, so slot 44 is a filler.
+ * @platform.neoforge hunger-gauge: Slot 44 shows an item whose count is the food level, as the markers are shown: the
+ *     slot's getItem, asked by the game once a tick, answers with it between clicks. Read, not run yet: Hypothesis
+ *     (hunger_gauge).
  */
 final class PackMenu extends AbstractContainerMenu {
     private static final int SLOT_PIXELS = 18;
@@ -46,19 +47,30 @@ final class PackMenu extends AbstractContainerMenu {
     /** The key that swaps with the off hand, as the game numbers it beside the hotbar's 0 to 8. */
     private static final int OFF_HAND_KEY = 40;
 
+    /** The companion whose pack this is, as its screen needs it. */
+    interface Host {
+        /** False once the companion this screen was opened from is no longer there with its owner. */
+        boolean isOpen();
+
+        /** What shows its hunger now. */
+        ItemStack gauge();
+
+        /** Its owner clicked in this screen. */
+        void isClicked();
+    }
+
     private final CompanionPack pack;
     private final PackDoor door;
-    private final BooleanSupplier isOpen;
+    private final Host host;
     /** The pack's slots the drag under way has reached. */
     private final Set<Slot> dragged = new LinkedHashSet<>();
     private boolean inAClick;
 
-    /** @param isOpen whether the companion this screen was opened from is still there with its owner */
-    PackMenu(int containerId, Inventory inventory, CompanionPack pack, PackDoor door, BooleanSupplier isOpen) {
+    PackMenu(int containerId, Inventory inventory, CompanionPack pack, PackDoor door, Host host) {
         super(MenuType.GENERIC_9x5, containerId);
         this.pack = pack;
         this.door = door;
-        this.isOpen = isOpen;
+        this.host = host;
         SimpleContainer nothing = new SimpleContainer(PackRules.SIZE);
         for (int index = 0; index < PackRules.SIZE; index++) {
             int x = 8 + index % PackRules.SLOTS_IN_A_ROW * SLOT_PIXELS;
@@ -68,6 +80,8 @@ final class PackMenu extends AbstractContainerMenu {
                 addSlot(new WornSlot(worn.get(), x, y));
             } else if (index < PackRules.STORAGE_SLOTS) {
                 addSlot(new Slot(pack, index, x, y));
+            } else if (index == PackRules.HUNGER_GAUGE_SLOT) {
+                addSlot(new GaugeSlot(nothing, index, x, y));
             } else {
                 addSlot(new FillerSlot(nothing, index, x, y));
             }
@@ -98,6 +112,7 @@ final class PackMenu extends AbstractContainerMenu {
                     player.getInventory().placeItemBackInInventory(noRoom, Prediction.SERVER_ONLY));
         } finally {
             inAClick = false;
+            host.isClicked();
         }
     }
 
@@ -178,7 +193,7 @@ final class PackMenu extends AbstractContainerMenu {
     /** The game asks this before each click and once a tick, and closes the screen when it is false. */
     @Override
     public boolean stillValid(Player player) {
-        return isOpen.getAsBoolean();
+        return host.isOpen();
     }
 
     /** As a chest's, but a thing that is worn goes on at once if its own slot is free, as in a player's own screen. */
@@ -227,7 +242,7 @@ final class PackMenu extends AbstractContainerMenu {
         }
     }
 
-    private final class FillerSlot extends Slot {
+    private class FillerSlot extends Slot {
         private final ItemStack shown = marker(DyeColor.GRAY, PackRules.FILLER_LABEL);
 
         FillerSlot(SimpleContainer nothing, int index, int x, int y) {
@@ -242,6 +257,17 @@ final class PackMenu extends AbstractContainerMenu {
         @Override
         public boolean mayPlace(ItemStack stack) {
             return false;
+        }
+    }
+
+    private final class GaugeSlot extends FillerSlot {
+        GaugeSlot(SimpleContainer nothing, int index, int x, int y) {
+            super(nothing, index, x, y);
+        }
+
+        @Override
+        public ItemStack getItem() {
+            return inAClick ? super.getItem() : host.gauge();
         }
     }
 }

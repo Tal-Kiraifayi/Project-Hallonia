@@ -38,7 +38,7 @@ import org.bukkit.entity.Mannequin;
  *     Seen in a client.
  * @platform.both sprint: A mannequin sprints only in the sense that it is walked at a sprinting player's
  *     speed. The game stops a player sprinting at a food level of 6 in the client, so for a companion the
- *     steering asks its hunger. Tested on Paper. The mod's companion has no hunger yet, so it always may.
+ *     steering asks its hunger. Tested on Paper.
  */
 public final class FollowSteering {
     public static final double STOP_DISTANCE = Steering.STOP_DISTANCE;

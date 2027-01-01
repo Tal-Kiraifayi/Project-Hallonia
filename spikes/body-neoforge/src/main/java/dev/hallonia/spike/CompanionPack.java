@@ -3,6 +3,7 @@ package dev.hallonia.spike;
 import com.mojang.datafixers.util.Either;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
 import dev.hallonia.spike.core.PackRules;
 import dev.hallonia.spike.core.PackRules.Worn;
 import java.util.ArrayList;
@@ -29,22 +30,26 @@ import net.neoforged.neoforge.attachment.AttachmentType;
  *
  * @platform.neoforge stored-record: An AttachmentType on the player, with a codec as its serializer, copyOnDeath, and a
  *     copyHandler that hands the same object on, as the player it comes from is gone. The game writes it with the
- *     player's file (Entity#saveWithoutId). It holds the pack alone; where the companion stood, its health and its
- *     hunger are not stored. Read in the 26.3 source, not run yet: Hypothesis (pack_kept_over_a_restart,
- *     pack_kept_over_its_owners_death).
+ *     player's file (Entity#saveWithoutId). It holds the pack, the companion's food, saturation and health, and what
+ *     it has beside the pack ({@link StoredCondition}); where the companion stood is not stored. Read in the 26.3 source, not run yet: Hypothesis (pack_kept_over_a_restart,
+ *     pack_kept_over_its_owners_death, hunger_kept_over_a_restart).
  */
 final class CompanionPack extends SimpleContainer {
     /**
      * Each stack with its slot. One this game cannot read (an item of a mod that is gone) stays as it was written, and
      * is written again: to fail on it would lose the whole pack.
      */
-    static final MapCodec<CompanionPack> CODEC = Codec.either(ItemStackWithSlot.CODEC, CompoundTag.CODEC).listOf()
-            .fieldOf("items").xmap(CompanionPack::read, CompanionPack::written);
+    static final MapCodec<CompanionPack> CODEC = RecordCodecBuilder.mapCodec(fields -> fields.group(
+            Codec.either(ItemStackWithSlot.CODEC, CompoundTag.CODEC).listOf().fieldOf("items")
+                    .forGetter(CompanionPack::written),
+            StoredCondition.IN_THE_RECORD.forGetter(CompanionPack::condition)
+    ).apply(fields, CompanionPack::read));
     /** On every player it is asked of. One who has none has a new companion: its kit and its rations, once. */
     static final AttachmentType<CompanionPack> ON_ITS_OWNER = AttachmentType.builder(CompanionPack::ofANewCompanion)
             .serialize(CODEC).copyOnDeath().copyHandler((pack, newPlayer, registries) -> pack).build();
 
     private final List<Either<ItemStackWithSlot, CompoundTag>> notPlaced = new ArrayList<>();
+    private StoredCondition condition = new StoredCondition();
 
     /** An empty one. */
     CompanionPack() {
@@ -76,6 +81,11 @@ final class CompanionPack extends SimpleContainer {
             case MAIN_HAND -> EquipmentSlot.MAINHAND;
             case OFF_HAND -> EquipmentSlot.OFFHAND;
         };
+    }
+
+    /** How its companion is, for the record they share. */
+    StoredCondition condition() {
+        return condition;
     }
 
     /** The stacks in its slots, the pack's own and not copies. */
@@ -124,7 +134,8 @@ final class CompanionPack extends SimpleContainer {
         }
     }
 
-    private void takeIn(ItemStack stack, int slotsFilledUp) {
+    /** As {@link #takeIn(ItemStack)}, but only the first so many slots are filled up. */
+    void takeIn(ItemStack stack, int slotsFilledUp) {
         Optional<Worn> own = PackRules.wornByAShiftClick(worn -> isMadeFor(worn, stack),
                 worn -> getItem(worn.index()).isEmpty());
         if (own.isPresent()) {
@@ -146,8 +157,10 @@ final class CompanionPack extends SimpleContainer {
         }
     }
 
-    private static CompanionPack read(List<Either<ItemStackWithSlot, CompoundTag>> entries) {
+    private static CompanionPack read(List<Either<ItemStackWithSlot, CompoundTag>> entries,
+            StoredCondition condition) {
         CompanionPack pack = new CompanionPack();
+        pack.condition = condition;
         entries.forEach(entry -> entry.left().filter(pack::hasRoomFor).ifPresentOrElse(
                 placed -> pack.setItem(placed.slot(), placed.stack()), () -> pack.notPlaced.add(entry)));
         return pack;

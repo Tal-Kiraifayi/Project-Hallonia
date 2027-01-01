@@ -26,9 +26,7 @@ import org.bukkit.potion.PotionEffectType;
  * meal starts and ends, and where its piece goes, is there; here is what the game does for it.
  *
  * @platform.paper eating: startUsingItem(EquipmentSlot.HAND) starts the meal; hasActiveItem turning false ends it. Tested.
- * @platform.neoforge eating: The game's startUsingItem(InteractionHand.MAIN_HAND) and isUsingItem. Untested.
  * @platform.paper food-remainder: item.getData(DataComponentTypes.USE_REMAINDER).transformInto(). Tested.
- * @platform.neoforge food-remainder: stack.get(DataComponents.USE_REMAINDER).convertInto(). Not built.
  */
 public final class Meal {
     private final CompanionPack pack;
