@@ -16,6 +16,7 @@ import dev.hallonia.spike.paper.owner.ProtectedPlaces;
 import dev.hallonia.spike.paper.world.BlockTerrain;
 import dev.hallonia.spike.paper.world.FollowSteering;
 import dev.hallonia.spike.paper.world.LoadedColumn;
+import dev.hallonia.spike.paper.world.Workplaces;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -399,7 +400,8 @@ public final class Sleep {
         Location here = body.getLocation();
         BlockTerrain terrain = new BlockTerrain(body.getWorld());
         if (bed == null || isMonsterNear(here)
-                || !isGood(bed, here, terrain, monstersRound(centre(bed), FROM_THE_BED_A_MONSTER_COUNTS))) {
+                || !isGood(bed, here, terrain,
+                        monstersRound(Workplaces.middleOf(bed), FROM_THE_BED_A_MONSTER_COUNTS))) {
             if (!marks.scans().take()) {
                 steering.stop();
                 return true;
@@ -628,7 +630,7 @@ public final class Sleep {
      * stands there when it is asked again: else a monster that stands still could turn it back at every look.
      */
     private boolean isGood(Block head, Location here, BlockTerrain terrain, List<Location> monsters) {
-        return isEmptyBedHead(head) && beds.isOpen(cellOf(head)) && !isNearOneOf(monsters, centre(head))
+        return isEmptyBedHead(head) && beds.isOpen(cellOf(head)) && !isNearOneOf(monsters, Workplaces.middleOf(head))
                 && cellBeside(terrain, head, here).filter(cell -> !isNearOneOf(monsters,
                         new Location(head.getWorld(), cell.middleX(), cell.y(), cell.middleZ()))).isPresent();
     }
@@ -642,13 +644,14 @@ public final class Sleep {
         if (isMonsterNear(here)) {
             return null;
         }
-        List<Location> monsters = monstersRound(centre(ownerBed), BedReach.RANGE + FROM_THE_BED_A_MONSTER_COUNTS);
+        List<Location> monsters = monstersRound(Workplaces.middleOf(ownerBed),
+                BedReach.RANGE + FROM_THE_BED_A_MONSTER_COUNTS);
         return nearestEmptyBed(here, ownerBed, head -> isGood(head, here, terrain, monsters));
     }
 
     /** "No monsters nearby" as it is about to lie down: none near the bed or the body. */
     private static boolean isClearOfMonsters(Block head, Location body) {
-        return !isMonsterNear(centre(head)) && !isMonsterNear(body);
+        return !isMonsterNear(Workplaces.middleOf(head)) && !isMonsterNear(body);
     }
 
     private static boolean isMonsterNear(Location at) {
@@ -721,7 +724,7 @@ public final class Sleep {
             say.accept("on guard");
         }
         steering.stop();
-        float yaw = FollowSteering.yawTowards(body.getLocation(), centre(ownerBed));
+        float yaw = FollowSteering.yawTowards(body.getLocation(), Workplaces.middleOf(ownerBed));
         body.setRotation(yaw, 0.0F);
         body.setBodyYaw(yaw);
         return !findsABedOnALook(body, ownerBed);
@@ -802,7 +805,7 @@ public final class Sleep {
                 }
                 for (int dy = -BedReach.HEIGHT; dy <= BedReach.HEIGHT; dy++) {
                     Block block = ownerBed.getRelative(dx, dy, dz);
-                    double distance = centre(block).distanceSquared(from);
+                    double distance = Workplaces.middleOf(block).distanceSquared(from);
                     if (distance < nearestDistance && isEmptyBedHead(block) && !block.equals(ownerBed)
                             && accepts.test(block)) {
                         nearest = block;
@@ -868,7 +871,4 @@ public final class Sleep {
         };
     }
 
-    private static Location centre(Block block) {
-        return block.getLocation().add(0.5, 0.0, 0.5);
-    }
 }
