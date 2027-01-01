@@ -711,7 +711,9 @@ class BodyPresenceTest {
         assertThrows(IllegalStateException.class, presence::tick);
         List<List<String>> each = run(presence, 5 * Resurrection.TRY_EVERY_TICKS);
         assertEquals(7, made.size(), "the first try, then a try each second: " + each.size());
-        assertTrue(done.stream().noneMatch(line -> line.startsWith("log: ")), "the same cause is not logged: " + done);
+        assertEquals(1, done.stream().filter(line -> line.startsWith("log: HALLONIA|error|unknown|")).count(),
+                "the cause has its error's line once: " + done);
+        assertEquals(1, done.stream().filter(line -> line.startsWith("log: ")).count(), "and no other: " + done);
         assertEquals(Optional.empty(), presence.body());
         assertEquals(0, made.stream().filter(FakeBody::isInTheWorld).count(), "every try was rolled back: " + made);
     }

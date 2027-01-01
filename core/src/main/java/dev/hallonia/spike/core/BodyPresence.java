@@ -223,6 +223,11 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
         return presence() == Presence.AWAY;
     }
 
+    /** The error while the world refusing the body is why there is none: what the AI app is told. */
+    public Optional<KnownError> error() {
+        return refusal.error();
+    }
+
     /**
      * What their owner is told while the world refusing the body is why there is none: the answer to a typed word then,
      * in place of the line for a body away or not arrived. Empty when there is a body, or none for another reason.
@@ -308,7 +313,7 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
             spawnBody();
         } catch (RuntimeException threw) {
             ticksToTryAgain = Resurrection.TRY_EVERY_TICKS - 1;
-            makingsThatThrew.tell(threw, "a new body threw again, for another cause: ", say);
+            makingsThatThrew.tell(threw, "making the body", "a new body threw again, for another cause: ", say);
         }
     }
 

@@ -186,7 +186,7 @@ class CompanionSessionTest {
         UUID id = idOf("refused");
         refusing.joined(id, ownerAt(0));
         assertTrue(refusing.hasCompanion(id));
-        assertEquals(List.of(JOINING, LINE_PREFIX + NAME + "|" + RefusedBody.LOG_LINE, JoinLines.bodyRefused(NAME),
+        assertEquals(List.of(JOINING, KnownError.BODY_REFUSED.line(), JoinLines.bodyRefused(NAME),
                 WELCOME), lines);
         lets.set(0, true);
         for (int tick = 1; tick <= RemakeBackoff.FIRST_WAIT_TICKS; tick++) {
@@ -616,9 +616,10 @@ class CompanionSessionTest {
         assertAll(
                 () -> assertFalse(session.hasCompanion(thrower), "the thrower: a companion"),
                 () -> assertEquals(madeBefore, made.size(), "bodies made for the thrower"),
-                () -> assertEquals(3, logged.size(), "lines of that join: " + logged),
+                () -> assertEquals(4, logged.size(), "lines of that join: " + logged),
                 () -> assertEquals(JOINING, logged.getFirst(), "the first line of that join"),
                 () -> assertTrue(logged.get(1).startsWith(JOIN_THREW), "the second line of that join: " + logged),
+                () -> assertTrue(logged.get(2).startsWith("HALLONIA|error|unknown|joining|java.lang."), logged.get(2)),
                 () -> assertEquals(List.of(COULD_NOT_JOIN), throwing.told(), "what the thrower was told"),
                 () -> assertEquals(List.of(WELCOME), sound.told(), "what the other owner was told"));
         List<String> threwAt = new ArrayList<>();

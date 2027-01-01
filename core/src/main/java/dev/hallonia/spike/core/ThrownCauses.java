@@ -18,19 +18,23 @@ final class ThrownCauses {
 
     /** True, and counted, if this cause is new and there is room for it; false if it was told or the room is used. */
     boolean isNew(RuntimeException threw) {
-        return told.size() < MOST && told.add(causeOf(threw));
+        return told.size() < MOST && told.add(fingerprint(threw));
     }
 
     /**
-     * What a try that threw is told as: the first of a run goes on to the caller, a later one with a new cause has its
-     * line in the log, {@code line} and the throw, and one with a cause told already is dropped. A log that throws
-     * changes nothing.
+     * What a try that threw is told as: each new cause has its line of an unknown error in the log
+     * ({@link KnownError#unknownLine}); the first of a run then goes on to the caller, who logs its stack trace, a later
+     * one has a second line, {@code line} and the throw, and one with a cause told already is dropped. A log that
+     * throws changes nothing.
+     *
+     * @param where what was tried, for the error's line
      */
-    void tell(RuntimeException threw, String line, Consumer<String> say) {
+    void tell(RuntimeException threw, String where, String line, Consumer<String> say) {
         boolean isTheFirst = told.isEmpty();
         if (!isNew(threw)) {
             return;
         }
+        new TickParts().run(() -> say.accept(KnownError.unknownLine(where, threw)));
         if (isTheFirst) {
             throw threw;
         }
@@ -42,7 +46,8 @@ final class ThrownCauses {
         told.clear();
     }
 
-    private static String causeOf(RuntimeException threw) {
+    /** The cause of a throw in one line: its class and the line that threw it, never its message. */
+    static String fingerprint(RuntimeException threw) {
         StackTraceElement[] trace = threw.getStackTrace();
         return threw.getClass().getName() + (trace.length == 0 ? "" : " at " + trace[0]);
     }

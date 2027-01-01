@@ -123,6 +123,8 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
     private int ticksToDrain;
     /** The login of an owner who is waiting for a body to go, the latest one: joined from the retry once it has. */
     private final Map<UUID, O> pendingLogin = new HashMap<>();
+    /** The owners on the server whose companion did not come, as the listener was told. */
+    private final Set<UUID> withNobody = new HashSet<>();
     /** A body that still stands after this many rounds, a minute, is logged once more. */
     private static final int STILL_THERE_AFTER_ROUNDS = 60;
 
@@ -165,8 +167,7 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
             boolean toldAlready = pendingLogin.containsKey(id);
             pendingLogin.put(id, owner);
             if (!toldAlready) {
-                say("joining waits: a body of this owner's earlier companion is not out of the world yet");
-                tell(owner, JoinLines.onItsWay(words.name()));
+                didNotCome(id, owner, KnownError.EARLIER_BODY, KnownError.EARLIER_BODY.line());
             }
             return;
         }
@@ -174,7 +175,7 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
         if (stillHere != null) {
             goesOn(id, stillHere, owner);
         } else {
-            contain(id, "joining", () -> join(id, owner)).ifPresent(trouble -> tell(owner, whyNobodyCame(trouble)));
+            contain(id, "joining", () -> join(id, owner)).ifPresent(trouble -> joinThrew(id, owner, trouble));
         }
     }
 
@@ -186,8 +187,21 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
         return pendingLogin.containsKey(id);
     }
 
-    private String whyNobodyCame(RuntimeException trouble) {
-        return trouble instanceof StaysAway away ? away.ownerLine() : JoinLines.couldNotJoin(words.name());
+    /** Its stack trace is in the log by now ({@link #contain}). A maker that made nobody on purpose has its own words. */
+    private void joinThrew(UUID id, O owner, RuntimeException trouble) {
+        if (trouble instanceof StaysAway away) {
+            tell(owner, away.ownerLine());
+        } else {
+            didNotCome(id, owner, KnownError.UNKNOWN, KnownError.unknownLine("joining", trouble));
+        }
+    }
+
+    /** The operator, the listener and the owner are each told why nobody came. */
+    private void didNotCome(UUID id, O owner, KnownError why, String logLine) {
+        log.line(logLine);
+        withNobody.add(id);
+        tellListener(() -> listener.didNotCome(id, owner, why));
+        why.ownerLine(words.name()).ifPresent(line -> tell(owner, line));
     }
 
     /**
@@ -201,7 +215,7 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
         Optional<RuntimeException> trouble =
                 contain(id, "joining", () -> came.add(maker.goesOn(newLogin, companion.member())));
         if (trouble.isPresent()) {
-            tell(newLogin, whyNobodyCame(trouble.get()));
+            joinThrew(id, newLogin, trouble.get());
             return;
         }
         MemberMaker.GoneOn secondLogin = came.getFirst();
@@ -333,6 +347,9 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
      */
     public void left(UUID id) {
         pendingLogin.remove(id);
+        if (withNobody.remove(id)) {
+            tellListener(() -> listener.leftWithNobody(id));
+        }
         boolean hadOne = companions.containsKey(id);
         Optional<RuntimeException> trouble;
         try {
@@ -616,6 +633,7 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
             takeOut(id, SessionListener.Ended.SERVER_STOP);
         }
         pendingLogin.clear();
+        withNobody.clear();
         List.copyOf(notRemoved.keySet()).forEach(id -> drained(id, false));
     }
 
@@ -787,6 +805,7 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
 
     private void tellMade(UUID id, Seated<O, M> companion, SessionListener.Made how) {
         toldOf.add(id);
+        withNobody.remove(id);
         tellListener(() -> listener.made(id, companion.member(), companion.seat(), how));
     }
 

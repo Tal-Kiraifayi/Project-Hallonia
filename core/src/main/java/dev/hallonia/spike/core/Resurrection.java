@@ -117,7 +117,7 @@ public final class Resurrection {
         try {
             return oneTry(monsterNear, comeBack);
         } catch (RuntimeException threw) {
-            causes.tell(threw, "the return threw again, for another cause: ", say);
+            causes.tell(threw, "coming back", "the return threw again, for another cause: ", say);
             return Optional.empty();
         }
     }

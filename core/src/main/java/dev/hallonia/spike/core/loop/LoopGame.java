@@ -1,5 +1,6 @@
 package dev.hallonia.spike.core.loop;
 
+import dev.hallonia.spike.core.KnownError;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -13,7 +14,7 @@ import java.util.concurrent.Future;
  * later stories add to it: S0.2.2 adds applying an order and telling the owner a line that is not an order's own; S0.2.3
  * reads E-06 row 13's interval by {@link #now}; S0.2.5 adds where the decision log's lines go ({@link #log}). The game,
  * for its part, tells the core when a companion is made or ends ({@link Loop#companionMade}, {@link
- * Loop#companionEnded}), is a candidate again ({@link Loop#companionIsBack}), is put away or comes back
+ * Loop#companionEnded}) or did not come ({@link Loop#didNotCome}), is a candidate again ({@link Loop#companionIsBack}), is put away or comes back
  * ({@link Loop#companionPutAway}, {@link Loop#companionCameBack}), when its owner asks ({@link Loop#request}), when an
  * order the owner typed raised the version
  * ({@link Loop#typedOrderRaisedVersion}), what the table escalated ({@link Loop#raiseIfDriven}, once
@@ -34,6 +35,14 @@ public interface LoopGame {
      * main server thread (G-08).
      */
     Optional<Snapshot> snapshot(String companionKey);
+
+    /**
+     * The known error that keeps this companion's body out of the world now; by default none, for a game that cannot
+     * say. Call only on the main server thread (G-08).
+     */
+    default Optional<KnownError> errorOf(String companionKey) {
+        return Optional.empty();
+    }
 
     /**
      * Applies an order to this companion through the typed command's entry point (loop contract, section 3): its

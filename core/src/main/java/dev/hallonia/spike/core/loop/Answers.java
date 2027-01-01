@@ -1,8 +1,10 @@
 package dev.hallonia.spike.core.loop;
 
+import dev.hallonia.spike.core.KnownError;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /** The tools' answers, each one JSON object in the tool result's text (loop contract, section 1), built in one place. */
 public final class Answers {
@@ -59,6 +61,16 @@ public final class Answers {
     /** The answer when no one companion was selected: {@code version} is left out (contract, section 1). */
     static Map<String, Object> orderRefused(Outcome refusal) {
         return orderWithNoVersion(refusal, List.of(), List.of());
+    }
+
+    /** This answer, with the known error behind it if there is one: its code and what to do (contract, section 1). */
+    static Map<String, Object> because(Map<String, Object> answer, Optional<KnownError> why) {
+        if (why.isEmpty()) {
+            return answer;
+        }
+        Map<String, Object> withWhy = new LinkedHashMap<>(answer);
+        withWhy.put("error", Map.of("code", why.get().code(), "do", why.get().action()));
+        return withWhy;
     }
 
     private static Map<String, Object> orderWithNoVersion(Outcome outcome, List<Effect> effects, List<String> saidToOwner) {

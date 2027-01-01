@@ -11,9 +11,7 @@ import java.util.function.Consumer;
  */
 final class RefusedBody {
     /** Logged once for a run of refusals. */
-    static final String LOG_LINE = "body refused: something on this server, probably a plugin or a mod, cancelled its"
-            + " spawn; that is not supported; tries again, longer each time, up to "
-            + RemakeBackoff.LONGEST_WAIT_TICKS / GameTime.TICKS_PER_SECOND + " seconds";
+    static final String LOG_LINE = KnownError.BODY_REFUSED.line();
 
     private final String name;
     private final Owner owner;
@@ -81,8 +79,13 @@ final class RefusedBody {
         told = false;
     }
 
+    /** The error, while a refusal is why there is no body. */
+    Optional<KnownError> error() {
+        return isWhy ? Optional.of(KnownError.BODY_REFUSED) : Optional.empty();
+    }
+
     /** The owner's line, while a refusal is why there is no body. */
     Optional<String> line() {
-        return isWhy ? Optional.of(JoinLines.bodyRefused(name)) : Optional.empty();
+        return error().flatMap(why -> why.ownerLine(name));
     }
 }

@@ -1,5 +1,6 @@
 package dev.hallonia.spike.core.loop;
 
+import dev.hallonia.spike.core.KnownError;
 import dev.hallonia.spike.core.Presence;
 import java.time.Instant;
 import java.util.List;
@@ -159,6 +160,14 @@ final class FakeGame implements LoopGame {
     @Override
     public List<String> candidates() {
         return List.copyOf(candidates);
+    }
+
+    /** The known error that keeps every companion's body out of the world; null: none. */
+    volatile KnownError error;
+
+    @Override
+    public Optional<KnownError> errorOf(String companionKey) {
+        return Optional.ofNullable(error);
     }
 
     /** Each snapshot says how many were taken before it, as its food level, so a test can tell a fresh one. */

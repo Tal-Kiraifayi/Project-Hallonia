@@ -40,6 +40,16 @@ public record SessionListeners<O extends Owner, M extends SessionMember>(List<Se
         tell(listener -> listener.cameBack(id));
     }
 
+    @Override
+    public void didNotCome(UUID id, O owner, KnownError why) {
+        tell(listener -> listener.didNotCome(id, owner, why));
+    }
+
+    @Override
+    public void leftWithNobody(UUID id) {
+        tell(listener -> listener.leftWithNobody(id));
+    }
+
     private void tell(Consumer<SessionListener<O, M>> what) {
         EachTried tried = new EachTried();
         each.forEach(listener -> tried.run(() -> what.accept(listener)));

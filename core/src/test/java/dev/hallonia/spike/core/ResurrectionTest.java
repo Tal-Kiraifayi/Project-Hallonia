@@ -127,7 +127,9 @@ class ResurrectionTest {
             waitBetweenTries(Resurrection.TRY_EVERY_TICKS - 1);
             assertEquals(Optional.of(DeathLines.resurrectedStatus), resurrection.tick(NO_MONSTER, GROUND));
         }
-        assertEquals(List.of(), logged, "the same cause again is not logged");
+        assertEquals(2, logged.size(), "one line a death, and the same cause again is not logged: " + logged);
+        assertTrue(logged.stream().allMatch(line -> line.startsWith("HALLONIA|error|unknown|coming back|")),
+                logged.toString());
     }
 
     /** A try that puts the body back throws for this cause; the next one asks 20 ticks later. */
@@ -167,7 +169,10 @@ class ResurrectionTest {
                 thrownAt(1, "one"), another, thrownAt(2, "two"), another)) {
             assertEquals(Optional.empty(), laterTryThrowing(threw), threw.toString());
         }
-        assertEquals(List.of("the return threw again, for another cause: java.lang.IllegalStateException: two",
+        assertEquals(List.of(KnownError.unknownLine("coming back", thrownAt(1, "one")),
+                KnownError.unknownLine("coming back", thrownAt(2, "two")),
+                "the return threw again, for another cause: java.lang.IllegalStateException: two",
+                KnownError.unknownLine("coming back", another),
                 "the return threw again, for another cause: java.lang.IllegalArgumentException: three"), logged);
     }
 
@@ -178,20 +183,23 @@ class ResurrectionTest {
         for (int body = 2; body <= 5; body++) {
             assertEquals(Optional.empty(), laterTryThrowing(thrownAt(1, "body " + body + " can not be taken on")));
         }
-        assertEquals(List.of(), logged);
+        assertEquals(List.of(KnownError.unknownLine("coming back", thrownAt(1, ""))), logged);
     }
 
-    /** One raised and nine logged make the ten causes a death tells apart; the next death counts anew. */
+    /**
+     * One raised and nine logged make the ten causes a death tells apart; the next death counts anew. Each has its
+     * error's line, and each of the nine the line with its message too.
+     */
     @Test
     void aDeathLogsNoMoreThanItsMostCauses() {
         firstTryThrowing(thrownAt(1, "line 1"));
         for (int line = 2; line <= 30; line++) {
             assertEquals(Optional.empty(), laterTryThrowing(thrownAt(line, "line " + line)));
         }
-        assertEquals(9, logged.size(), "lines: " + logged);
+        assertEquals(10 + 9, logged.size(), "lines: " + logged);
         firstTryThrowing(thrownAt(30, "line 30"));
         laterTryThrowing(thrownAt(29, "line 29"));
-        assertEquals(10, logged.size(), "a new death");
+        assertEquals(10 + 9 + 2 + 1, logged.size(), "a new death");
     }
 
     /** The monster has left and putting the body back throws: no monster holds it now, and come must not say so. */

@@ -1,6 +1,7 @@
 package dev.hallonia.spike.core.loop;
 
 import dev.hallonia.spike.core.CompanionEvents;
+import dev.hallonia.spike.core.KnownError;
 import dev.hallonia.spike.core.Presence;
 import dev.hallonia.spike.core.Triage;
 import java.time.Duration;
@@ -48,6 +49,8 @@ public final class Loop {
     /** Counts the signals sent on {@link #changed}: a wait tells a real one from a time-out or a spurious wake. */
     private long signals;
     private final Map<String, TrackedCompanion> companions = new HashMap<>();
+    /** Why the owners on the server with no companion have none, by key, the latest told last ({@link #didNotCome}). */
+    private final Map<String, KnownError> withNobody = new LinkedHashMap<>();
     private long companionsMade;
     private long latestWait;
     private int openWaits;
@@ -167,6 +170,7 @@ public final class Loop {
             if (replaced != null) {
                 logDrops(now, key, replaced.queue().clear(), DecisionLines.Dropped.COMPANION_ENDED);
             }
+            withNobody.remove(key);
             companionsMade++;
             String id = String.valueOf(companionsMade);
             companions.put(key, new TrackedCompanion(key, id, queueLength));
@@ -290,6 +294,41 @@ public final class Loop {
         try {
             TrackedCompanion companion = companions.get(key);
             return companion != null && companion.isAway();
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /**
+     * An owner joined and has no companion, for this reason. While there is no companion to act on, the answers that say
+     * so give it, the latest told, until one is made for that owner or {@link #leftWithNobody}. No open wait call is
+     * woken, so nobody asks in a fast loop.
+     */
+    public void didNotCome(String key, KnownError why) {
+        lock.lock();
+        try {
+            withNobody.remove(key);
+            withNobody.put(key, why);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /** The owner {@link #didNotCome} was told of has left. */
+    public void leftWithNobody(String key) {
+        lock.lock();
+        try {
+            withNobody.remove(key);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /** This answer that there is no companion, with the reason if the game told one. */
+    private Map<String, Object> becauseNobodyCame(Map<String, Object> answer) {
+        lock.lock();
+        try {
+            return Answers.because(answer, withNobody.values().stream().reduce((earlier, later) -> later));
         } finally {
             lock.unlock();
         }
@@ -850,20 +889,24 @@ public final class Loop {
         lock.lock();
         try {
             List<TrackedCompanion> found = candidates();
-            if (found.size() != 1) {
-                return Answers.refused(found.isEmpty() ? Answers.NO_COMPANION : Answers.MORE_THAN_ONE_COMPANION);
+            if (found.isEmpty()) {
+                return becauseNobodyCame(Answers.refused(Answers.NO_COMPANION));
+            }
+            if (found.size() > 1) {
+                return Answers.refused(Answers.MORE_THAN_ONE_COMPANION);
             }
             key = found.getFirst().key();
         } finally {
             lock.unlock();
         }
-        Optional<Optional<Snapshot>> taken = handOff.run(
-                () -> tracked(key) == null ? Optional.<Snapshot>empty() : game.snapshot(key));
+        Optional<Optional<Map<String, Object>>> taken = handOff.run(
+                () -> tracked(key) == null ? Optional.<Map<String, Object>>empty() : game.snapshot(key)
+                        .map(snapshot -> Answers.because(Answers.snapshot(snapshot), game.errorOf(key))));
         if (taken.isEmpty()) {
             logWithTheLock(() -> DecisionLines.getStatusBusy(game.now(), key));
             return Answers.refused(Answers.SERVER_BUSY);
         }
-        return taken.get().map(Answers::snapshot).orElse(Answers.refused(Answers.NO_COMPANION));
+        return taken.get().orElseGet(() -> becauseNobodyCame(Answers.refused(Answers.NO_COMPANION)));
     }
 
     /**
@@ -1007,7 +1050,8 @@ public final class Loop {
                 Outcome refused =
                         found.isEmpty() ? Outcome.REFUSED_NO_COMPANION : Outcome.REFUSED_MORE_THAN_ONE_COMPANION;
                 game.log(DecisionLines.orderReceived(game.now(), null, call, refused, List.of(), null));
-                return Answers.orderRefused(refused);
+                Map<String, Object> answer = Answers.orderRefused(refused);
+                return found.isEmpty() ? becauseNobodyCame(answer) : answer;
             }
             companion = found.getFirst();
             Optional<TrackedCompanion.Delivered> delivered = companion.delivered(call.eventId());
@@ -1041,7 +1085,8 @@ public final class Loop {
         } finally {
             lock.unlock();
         }
-        return Answers.order(result.outcome(), result.effects(), said, version);
+        return Answers.because(Answers.order(result.outcome(), result.effects(), said, version),
+                result.outcome().isRefusal() ? game.errorOf(companion.key()) : Optional.empty());
     }
 
     /**
@@ -1225,7 +1270,7 @@ public final class Loop {
     private Map<String, Object> timerRanOut() {
         List<TrackedCompanion> found = candidates();
         return switch (found.size()) {
-            case 0 -> Answers.nothingYet(Answers.NONE);
+            case 0 -> becauseNobodyCame(Answers.nothingYet(Answers.NONE));
             case 1 -> Answers.nothingYet(Answers.HERE);
             default -> Answers.refused(Answers.MORE_THAN_ONE_COMPANION);
         };

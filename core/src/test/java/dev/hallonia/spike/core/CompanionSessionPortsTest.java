@@ -325,7 +325,7 @@ class CompanionSessionPortsTest {
         assertAll(
                 () -> assertEquals(1, members.size(), "no second body is made while the first stands"),
                 () -> assertFalse(session.hasCompanion(ID), "a companion"),
-                () -> assertTrue(join.stream().anyMatch(line -> line.contains("joining waits")), join.toString()),
+                () -> assertTrue(join.stream().anyMatch(line -> line.equals(KnownError.EARLIER_BODY.line())), join.toString()),
                 () -> assertTrue(session.loginWaits(ID), "the login waits"));
         first.throwsAsItIsRemoved = false;
         List<String> next = linesOf(() -> session.joined(ID, login("Ann")));
@@ -333,6 +333,43 @@ class CompanionSessionPortsTest {
                 () -> assertEquals(2, members.size(), "the second is made once the first is out"),
                 () -> assertTrue(next.contains("removed"), next.toString()),
                 () -> assertFalse(session.loginWaits(ID), "the login no longer waits"));
+    }
+
+    /** The listener hears why nobody came, once a login, and that its owner left; not once a companion has come. */
+    @Test
+    void theListenerHearsWhyNobodyCameAndThatTheirOwnerLeftWithNobody() {
+        makerThrows = true;
+        List<String> join = linesOf(() -> session.joined(ID, login("Ann")));
+        List<String> leave = linesOf(() -> session.left(ID));
+        makerThrows = false;
+        session.joined(ID, login("Ann"));
+        List<String> leaveWithOne = linesOf(() -> session.left(ID));
+        assertAll(
+                () -> assertEquals(1, join.stream().filter("didNotCome 1 unknown"::equals).count(), join.toString()),
+                () -> assertEquals(1, join.stream().filter(line -> line.startsWith("HALLONIA|error|unknown|joining|"))
+                        .count(), join.toString()),
+                () -> assertEquals(List.of("leftWithNobody 1"), leave),
+                () -> assertFalse(leaveWithOne.contains("leftWithNobody 1"), leaveWithOne.toString()));
+    }
+
+    /** A log-in that waits for an earlier body: told once, and no longer with nobody once the companion is made. */
+    @Test
+    void theListenerHearsOfAnEarlierBodyInTheWayOnce() {
+        session.joined(ID, login("Ann"));
+        Member first = members.getFirst();
+        first.throwsAsItIsRemoved = true;
+        session.left(ID);
+        List<String> joins = linesOf(() -> {
+            session.joined(ID, login("Ann"));
+            session.joined(ID, login("Ann"));
+        });
+        first.throwsAsItIsRemoved = false;
+        session.joined(ID, login("Ann"));
+        List<String> leave = linesOf(() -> session.left(ID));
+        assertAll(
+                () -> assertEquals(1, joins.stream().filter("didNotCome 1 earlier-body"::equals).count(),
+                        joins.toString()),
+                () -> assertFalse(leave.contains("leftWithNobody 1"), leave.toString()));
     }
 
     /**
@@ -1055,6 +1092,16 @@ class CompanionSessionPortsTest {
         @Override
         public void cameBack(UUID id) {
             tell("cameBack " + id.getLeastSignificantBits());
+        }
+
+        @Override
+        public void didNotCome(UUID id, Login owner, KnownError why) {
+            tell("didNotCome " + id.getLeastSignificantBits() + " " + why.code());
+        }
+
+        @Override
+        public void leftWithNobody(UUID id) {
+            tell("leftWithNobody " + id.getLeastSignificantBits());
         }
 
         private void tell(String line) {
