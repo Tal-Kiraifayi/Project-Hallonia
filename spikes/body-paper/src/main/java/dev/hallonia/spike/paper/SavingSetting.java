@@ -1,29 +1,39 @@
 package dev.hallonia.spike.paper;
 
-import org.bukkit.Bukkit;
+import java.io.IOException;
+import java.io.Reader;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import org.bukkit.configuration.file.YamlConfiguration;
 
 /**
  * Whether the server saves its players at all (the page's fact P4: with {@code players.disable-saving} it stops the
  * writing only; a login still reads the file). With it on, a companion's record is written into a player that is never
  * saved: the plugin says so once in the log at its start, and a companion that stands still tells its owner so.
  *
- * @platform.paper saving-disabled: Server.Spigot#getSpigotConfig, key players.disable-saving of spigot.yml, which the
- *     server has read before it enables its plugins. Read in the classes of 26.3 build 273:
- *     SpigotConfig#disablePlayerDataSaving is set from that key, and PlayerDataStorage#save tests it;
- *     config/paper-global.yml has no such key. The method is deprecated for removal, with no other way in the API
- *     found. Hypothesis: that the plugin's start says so has not been seen on a server.
+ * @platform.paper saving-disabled: The file config/paper-global.yml under the server's folder, key
+ *     players.disable-saving, read with YamlConfiguration. Since 26.4.1 the key lives there: Paper's source of the
+ *     branch dev/26.4.1 has GlobalConfiguration.Players#disableSaving, which its PlayerDataStorage patch tests in
+ *     save, and LegacySpigotConfig keeps the key in place when it moves spigot.yml's settings. Server.Spigot#getSpigotConfig,
+ *     which this read 26.3's spigot.yml through, is gone from the API, and the API has no accessor for the setting.
+ *     The file is what the server read at its start, so an edit made since is seen here and not by the server.
+ *     A missing, unreadable or different-placed file answers false, as an unanswered question did before.
+ *     Hypothesis: that the file layout is that of build 94, and that the plugin's start says so, has not been seen
+ *     on a server.
  * @platform.neoforge saving-disabled: Not built.
  */
 final class SavingSetting {
     private SavingSetting() {
     }
 
-    /** What the server's own settings say now; false if they can't be asked. It decides only what is told. */
-    @SuppressWarnings({"deprecation", "removal"})
+    /** Where Paper keeps its global settings, from the server's folder. */
+    private static final Path SETTINGS_FILE = Path.of("config", "paper-global.yml");
+
+    /** What the server's settings file says now; false if it can't be asked. It decides only what is told. */
     static boolean isDisabledNow() {
-        try {
-            return Bukkit.getServer().spigot().getSpigotConfig().getBoolean("players.disable-saving", false);
-        } catch (RuntimeException | LinkageError notAsked) {
+        try (Reader settings = Files.newBufferedReader(SETTINGS_FILE)) {
+            return YamlConfiguration.loadConfiguration(settings).getBoolean("players.disable-saving", false);
+        } catch (IOException | RuntimeException notAsked) {
             return false;
         }
     }
