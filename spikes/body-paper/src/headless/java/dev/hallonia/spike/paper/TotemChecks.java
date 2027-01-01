@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.paper.Check.Outcome;
 import dev.hallonia.spike.paper.pack.CompanionPack;
 import java.util.ArrayList;
 import java.util.List;
