@@ -2,7 +2,7 @@
 
 Throwaway code. It repeats the [NeoForge body spike](../body-neoforge/README.md) through the real Paper API, to answer one question: can a vanilla mannequin do what a Hallonia companion needs using only Paper's public API?
 
-- **This branch (`dev/mc-26.4-update`, never merged into `main`):** it names Paper 26.4 build 71 (alpha channel, `paper-api` 26.4.build.71-alpha) and NeoForge 26.4.0.34-beta. **Not run yet on these builds.** The six runs on 26.4 below were made on build 57 at an older commit.
+- **This branch (`dev/mc-26.4-update`, never merged into `main`):** it names Paper 26.4.1 build 94 (beta channel, `paper-api` 26.4.1.build.94-beta) and NeoForge 26.4.1.9-beta. The plugin's `api-version` stays '26.4': it is the lowest API the plugin needs, and nothing here uses a 26.4.1-only call (Hypothesis, no compile yet). **Not run yet on these builds.** The six runs on 26.4 below were made on build 57 at an older commit.
 - **Run on:** Paper 26.3 build 273 (stable), headless, 2026-12-02. The first twelve runs of the body checks were made on 2026-12-02 and 2026-12-03, the last seven on 2026-12-03; later runs are in the run history under [Results](#results). Every check gave the same result on each run it was in, except the blaze (no hit landed in 2 runs of 12) and the vex (1 run of 12).
 - **Public API only:** the Gradle build compiles against `paper-api` and not the server jar, so any use of server internals fails the build. It builds clean. One check reads one thing past the API, by reflection, at run time: the title of the pack's inventory, which the API does not give for an inventory (`demo_right_click_screens`, platform note `pack-title`). The product's code does not use reflection, and the loop contract's count of Paper internals leaves the check sources out (section 10).
 - **Three layers, kept apart by the build:** `core` (rules with no game class, compiled with nothing on the classpath), the Paper adapter with its normal start and demo (`src/main`), and the check harness (`src/headless`). They make [two jars](#two-jars-and-the-normal-start). Why, and what is still to come: [decision 1](../../docs/decisions/0001-core-module-now-port-types-later.md).
@@ -12,8 +12,8 @@ Throwaway code. It repeats the [NeoForge body spike](../body-neoforge/README.md)
 
 ## How to run
 
-1. Put `paper-26.4-71.jar` in `server/` (from papermc.io, build 71 of 26.4, alpha channel, the newest 26.4 build in Paper's download service on 2027-01-01; sha256 `78efd34434bddbce82c796b2a5829ecebe1a7ef96260ecb66d380e0da5c69ddd`, as the service lists it). On `main`, `paper-26.3-273.jar` (sha256 `2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364`).
-2. In `server/`, run `java -Dpaperclip.patchonly=true -jar paper-26.4-71.jar` once. Paper downloads Mojang's 26.4 server jar and unpacks its libraries.
+1. Put `paper-26.4.1-94.jar` in `server/` (from papermc.io, build 94 of 26.4.1, beta channel, the newest in Paper's download service on 2027-01-01; sha256 `63ed116cc87ad2741044ee235b12f1bbcceddbf5699dfbfda6b528e2acf64010`, as the service lists it). On `main`, `paper-26.3-273.jar` (sha256 `2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364`).
+2. In `server/`, run `java -Dpaperclip.patchonly=true -jar paper-26.4.1-94.jar` once. Paper downloads Mojang's 26.4.1 server jar and unpacks its libraries.
 3. Accept the Minecraft EULA: `eula=true` in `server/eula.txt`.
 4. Add the settings files listed below to `server/`.
 5. Mark it as a check server: an empty file named `.hallonia-check-server` in `server/`. A full run refuses a folder without it (below). `copy-server.sh` marks the copies it makes. A check server made before the marker existed gets the same empty file.
@@ -2156,8 +2156,8 @@ The mode of the project's own test servers ([the others](#two-jars-and-the-norma
 ### How to run
 
 1. With the server stopped, `./gradlew jar installPlugin` (or the full `./gradlew check headlessChecks` in a second checkout first). Set `white-list=false` in `server/server.properties`. The server only listens on this machine.
-2. In `server/`, from PowerShell: `java -Xmx2G '-Dhallonia.spike.mode=demo' -jar paper-26.4-71.jar --nogui --world demo`. The quotes matter in PowerShell. `--world demo` keeps the demo out of the world the checks build their arenas in.
-3. In an unmodded Minecraft 26.4 client: Multiplayer, Direct Connection, `localhost:` and that server's own port (the test server's is 25598).
+2. In `server/`, from PowerShell: `java -Xmx2G '-Dhallonia.spike.mode=demo' -jar paper-26.4.1-94.jar --nogui --world demo`. The quotes matter in PowerShell. `--world demo` keeps the demo out of the world the checks build their arenas in.
+3. In an unmodded Minecraft 26.4.1 client: Multiplayer, Direct Connection, `localhost:` and that server's own port (the test server's is 25598).
 
 **Which build is running.** The plugin's version ends in the commit it was built from, for example `0.0.1+e328fa1`, with
 `-dirty` added if files had been changed since that commit. The server log has it at start as
