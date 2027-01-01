@@ -8,7 +8,7 @@ The plan is a Paper plugin and a NeoForge mod on one shared Java core. Today the
 
 ## Start here
 
-- [Refined requirements (2026-12-02)](docs/hallonia-refined-requirements.md): the planning baseline. Every requirement is marked Confirmed, Proposed, Verified or Open. Section 12 lists open decisions; section 10 lists the proposed V1 epics. Owner decisions of 2026-12-03 are recorded in the V1 proposal until the requirements are updated.
+- [Refined requirements (2026-12-02)](docs/hallonia-refined-requirements.md): the planning baseline. Every requirement is marked Confirmed, Proposed, Verified or Open. Section 12 lists open decisions; section 10 lists the V1 epics. Owner decisions of 2026-12-03 are recorded in the V1 proposal until the requirements are updated.
 
 ## What exists today
 
@@ -66,6 +66,7 @@ CI runs `spikes/verified_versions.py`, which fails when the build files, the Pap
 - [V1 companion proposal](docs/v1-companion-proposal.md)
 - [The body on NeoForge: design (Proposed)](docs/neoforge-body-design.md)
 - [The AI loop on NeoForge: design (Proposed)](docs/neoforge-ai-loop-design.md)
+- [The Book of Life: design](docs/book-of-life-design.md): each companion's own book and the one log behind it
 - [Standards alignment](docs/standards-alignment.md)
 - [Epic 0 gate: the reviews on record](docs/epic-0-gate-reviews.md)
 - [Epic 0: gate results](docs/epic-0-gate-results.md): every criterion of the gate, its state and its proof

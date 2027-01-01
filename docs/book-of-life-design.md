@@ -1,0 +1,147 @@
+# The Book of Life: design
+
+Status: the layout, the free copies, the kept log and the job after a death are **Confirmed** (the owner, 2027-01-01,
+section 1). How they are built, sections 3 to 7, and what section 2 marks so are **Proposed**. Nothing on this page is Tested: statements about the game's
+or our own code were read by a design spike on 2027-01-01 and not run, sizes were computed by its script.
+
+Every companion gets a book: name and first day, every visit, facts about them, six pages for its owner to write on,
+then a diary of jobs, deaths and errors. Requirements: [P-03, P-08, P-09, X-03](hallonia-refined-requirements.md).
+
+## 1. The owner's words, 2027-01-01
+
+Each answer is quoted here only. Words in quotation marks after an option's name are the option's own text.
+
+| # | On | Answer |
+|---|---|---|
+| A1 | How profiles are kept (P-03), typed in place of an option | "We can store this in Minecraft books, which will be sourced from probably some file underneath the hood. But I'm taking inspiration from the Minecraft library of banned books and articles. And we can call each of these the Book of Life for the companion. And these books would be stored with the companion in their own inventory. And that way everything that happens to them is documented in a log type journal. And this also allows the companion a faster way to restore when they die. So if we want to evaluate them for improvement, we can review the books of life of all of these different companions." |
+| A2 | A book item, or drawn fresh from the file each time | "A real book item": "You can hold and shelve it, but it goes stale, can be copied, and takes a pack slot." |
+| A3 | Order of work | "Diary and errors (Recommended)": "Three small deliveries: error codes, the diary, the book itself." |
+| A4 | The layout, typed | "This new book of life should start out where the first page is the name of the companion, the day that it was first instantiated, and then a second page would be the log of logins, where it would just be comma separated values of the date, time, and just literally all of the different logins using this companion. Third page would actually be the introduction to this companion of any configurable facts that we decide to include there. And then from page 10 onward, you would have your sort of diary logging there. And the reason why we leave the blank pages in between is those are left for the owner of the companion to fill in as they see fit. And these are basically custom pages that they can fill out. They don't do anything yet, but we may convert that to a section of user instructions that are secondary with limits later on. But that's like a V5 feature. For right now, we just want the space and the template of how the book will be laid out defined." |
+| A5 | How long the diary remembers | Everything, for good: quoted in [decision 16](decisions/0016-the-decision-log-keeps-every-file.md) |
+| A6 | The price of a copy, typed | "We don't need a quill." "And this book, what you can do is make it unsellable. That way, they can have as many copies of the book as they frickin' want, but they're worthless. Nobody will actually take them at the vendor. Now, conversely, I would like to consider that if there isn't a bookshelf mechanic already, which I think there is, we may even consider creating a master copy bookshelf that if a person designates a bookshelf as a place for their books of life, that they can have them all there. So that's also an option for like a V3 on." |
+| A7 | The job after a death, typed | "Their cause of death goes in book of life and a note of their current task for rezz and resume" |
+| A8 | A stop after two deaths at the same job, typed | "No. What you can do is it will keep going, and then the person will tell the companion to stop and go to something new if they actually want that. There may be cases where you just end up dying a lot, and that goes for the player as much as the companion. That's part of playing Minecraft on something other than peaceful or easy." |
+| A9 | May it be built, in three steps, with plain facts on page 3 (what the companion does, when it comes back, how long it waits for you) | "Yes, all three steps (Recommended)": "Each step merges after review and all tests, and is listed for you. You see the finished book in a recording." |
+
+Errors in the book: the answer on X-03, in the [requirements](hallonia-refined-requirements.md), section 5.11.
+
+## 2. The template (A4)
+
+A page shows 14 lines of about 20 characters; a book holds 100 pages.
+
+| Page | Content | Who writes | Limit (Proposed) |
+|---|---|---|---|
+| 1 | Name; the day first made | Server | 2 lines |
+| 2 | "Logins: 8", then `2026-12-30,20:55`, newest first | Server | The newest 13 and the count of all; see section 8, question 1 |
+| 3 | "About me": what they do, when they come back, how long they wait (A9) | Server | 14 lines |
+| 4 to 9 | Blank | **The owner** | 14 lines, 1,024 bytes a page |
+| 10 on | The diary, newest day first | Server | To page 100 in the companion's pack, to page 30 in a copy |
+
+Older days leave the book, not the log.
+
+**Proposed by the design spike, not the owner's words:**
+
+- The same result of the same job in a row is one line with a count.
+- A second login within 120 seconds is the same visit. The owner asked for all logins: section 8, question 1.
+- The diary shows no places, chat or player names. This conflicts with the owner's answer on what the diary keeps:
+  section 8, question 6.
+
+## 3. One log, and the book is drawn from it
+
+The [decision log](epic-0-loop-contract.md#5-the-decision-log) is the closest record there is. It changes in three ways:
+
+1. **Always on.** The plugin's start opens it; today the AI port's start does.
+2. **Four new kinds of line:** `job_ended`, `companion_died` with its cause and the job in hand, `companion_returned`
+   and `error`. The contract's section 5 and `spikes/decision_log_measures.py` change with them.
+3. **Nothing deleted** by default ([decision 16](decisions/0016-the-decision-log-keeps-every-file.md)).
+
+No index, which would be a second store: each `companion_made` line also carries the visit's number and the first day,
+and the server reads backwards from the newest file, off its main thread, until the book is full. Hypothesis: about a
+second for each 100 MB when someone was away for long.
+
+## 4. The job after a death (A7, A8)
+
+- The cause of death and the job in hand go into the log and are shown in the book.
+- After **every** return the companion goes on with that job by itself. It asks nothing, and there is no stop after a
+  number of deaths. Its owner ends the job by giving another order.
+- Proposed: the companion itself keeps the job over its return; it is not read back from the book. The rules on how far
+  from its owner a companion works stay as they are.
+- This changes the line "Bot dies" of [spike E-06](spike-e06-decision-events.md), by which the job and the backlog are
+  forgotten, as the code still does.
+
+## 5. The owner's pages
+
+Each "Done" sends all pages. The server saves pages 4 to 9 if the writer is the companion's owner, and writes every
+other page anew, so text typed there vanishes. They are kept in the companion's
+[stored record](companion-persistence-stored-record.md), beside the pack, and not in the log. **No AI reads them:** they
+do nothing in V1.
+
+## 6. The book item (A2, A6)
+
+- **Place:** slot 43 of the pack window, a filler today, so none of the pack's own slots is used up. With an empty hand, one click takes a copy and the
+  other reads the book in place (Hypothesis). The slot never empties.
+- **Unsellable without refusing anything:** the item is of the written-book kind and holds writable pages. As read in
+  the game's trade files, no villager and no wandering trader takes a written book, and it can't be copied by crafting.
+  Chiseled bookshelves and lecterns accept it.
+- **Test first:** whether the event for an edited book hands over the new pages for this kind of item (Hypothesis). If
+  not: a book and quill, refused in the villager's window.
+- **Going stale:** the copy its owner holds is renewed, at most once a second. In a chest, on a shelf or in another's
+  hand it stays as it was, and whoever holds it can read it.
+- **Not stopped:** shops of other plugins that look only at the kind of item, data packs with new trades, players who
+  pay each other.
+
+**Size.** The worry about a limit (A5) is right in substance: a packet over 8,388,608 bytes, or 2,097,151 compressed,
+ends the connection. Two guards: copies end at page 30, and an owner's page is cut at 1,024 bytes with a line to the
+owner.
+
+| Worst case, before / after compression | No guard | With the guards |
+|---|---|---|
+| One book | 46,453 / 23,812 bytes | 12,949 / 7,936 bytes |
+| A double chest of them and your own 36 slots | 4.18 / 2.18 MB, too big | 1.17 / 0.64 MB |
+| A double chest of full shulker boxes | 67.7 / 35.4 MB | 18.9 / 10.4 MB, too big from the 11th box on |
+
+On Paper the last row passes, as it sends such a chest slot by slot. On NeoForge it doesn't, as in the unmodded game:
+Proposed: accept that, and document it. Taking is one copy a second for each player.
+
+## 7. Errors, and the three deliveries (A3)
+
+One table in the core, a row for each known error: code, cause, where, what to do, the player's sentence, its
+[known-issues](known-issues.md) row. The player sees the sentence, the AI the code and what to do, the log one line;
+an unknown error also logs its stack trace. Counting a code over all books shows a pattern.
+
+| # | Delivery | Size (estimate) |
+|---|---|---|
+| 1 | The error table; codes to the log and the AI | 200 to 300 lines |
+| 2 | The log: always on, the four kinds, the backward read, `/companion book`; the job after a death (put here by this page, Proposed) | 250 to 400 lines, without the job |
+| 3 | The book, its guards, one played case | 400 to 600 lines |
+
+Undone by one revert for each. Server checks for delivery 3 cover at least: the page limits, an edit by the owner and
+by another, the pages after a restart and after a death, no trade that wants the book, and the fullest chest and pack
+under the limit.
+
+## 8. Not decided
+
+1. **Page 2:** the owner asked for all logins (A4); one page holds 13. Proposed: the newest 13 and the count of all,
+   with every login in the log. Also Proposed, and also less than all: a second login within 120 seconds is not
+   listed as a visit of its own.
+2. **Profiles:** A1 answers a question about profile files, and A4 says that the owner's pages do nothing yet. How a
+   profile is written and loaded in V1 stays open ([requirements, open conflicts](hallonia-refined-requirements.md)).
+3. **The backlog after a death:** A7 names the current job only. Today the jobs that wait are forgotten too.
+4. **A log-out between a death and the return:** a job in hand is lost at a log-out (LIM-5).
+5. **Copies to page 30:** set by the size guard after A5; the owner was told and has not answered.
+6. **Places and the owner's words in the diary:** the owner chose the option by which both stay
+   ([decision 16](decisions/0016-the-decision-log-keeps-every-file.md)); the spike's line in section 2 leaves them out
+   of the book. Open whether the book shows them or only the log keeps them. Whoever holds a copy can read it.
+
+**Later, ideas of the owner:** a bookshelf that its owner marks as the home of their books, kept up to date by the
+server (A6, version 3 or later); the owner's pages as user instructions with limits (A4, version 5).
+
+## 9. Standards alignment
+
+| Element | Standard | Disposition | Reason |
+|---|---|---|---|
+| Diary | Append-only log with a read-only projection, from [Event Sourcing](https://learn.microsoft.com/azure/architecture/patterns/event-sourcing) | Adapt | The book is drawn from the log; a companion's state is not: the stored record holds it |
+| How long the log is kept | Storage limitation (GDPR, article 5(1)(e)) | Deviate | [Decision 16](decisions/0016-the-decision-log-keeps-every-file.md) |
+| Item | The game's own item parts | Adapt | The written kind with writable pages |
+| Errors | ITIL known error | Adapt | The record is the row in the known issues |
+| Text a player writes | [OWASP LLM01, prompt injection](https://genai.owasp.org/llmrisk/llm01-prompt-injection/) | Adopt | No AI reads it |
