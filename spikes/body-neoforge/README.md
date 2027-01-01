@@ -224,7 +224,7 @@ The V2 behaviours (crafting and smelting, gathering; of hunger the rest of Paper
 ## Results
 
 175 checks (173 expected to pass, 2 known gaps) since `follow_hops_up_a_step_met_at_an_angle_without_a_long_pause`
-(HAL-DEF-44) came. Hypothesis: not run on a server yet. Before it:
+(HAL-DEF-44) came. Tested in GitHub run 53115727381 (code a15a8c1e, 2027-01-01), 5 of 5 mod runs alike, the fault shown (slide counts as headway); on top at tick 92, longest pause 7 ticks of 10 allowed. Before it:
 
 174 checks (172 expected to pass, 2 known gaps) since `phantom_hunt_goal` came (#204, HAL-CHK-19), in a scene open to the
 sky ([Mob targeting](#mob-targeting)). Tested in GitHub run 53109939145 (code ffcce37b, 2027-01-01), before the check of the
@@ -452,7 +452,7 @@ The first two slices of [the body on NeoForge](../../docs/neoforge-body-design.m
 |---|---|---|
 | `follow_a_walked_owner_rests_near_them` | Tested, run 53068089224 | The owner walks 20 blocks at a walking player's pace, past Ranger, and stops: 120 ticks later Ranger has been still for the last 20 or more, between 1.5 and 3.0 blocks from them |
 | `follow_jumps_a_step` | Tested, run 53068089224 | The owner goes up a one-block step: within 150 ticks Ranger stands on it within 3 blocks of them, jumped at least once, never went round and told nothing |
-| `follow_hops_up_a_step_met_at_an_angle_without_a_long_pause` | Hypothesis, not run yet | HAL-DEF-44: the step of `follow_jumps_a_step`, the owner walked on steadily from dx -11 and Ranger starting 2 blocks beside the lane, drifting sideways at the face: from its first step to standing on top, at most 10 ticks in a row with under 0.003 blocks of progress across; the bound and scene of the Paper check of the same id, and the same condition that the scene happened |
+| `follow_hops_up_a_step_met_at_an_angle_without_a_long_pause` | Tested, run 53115727381 (5 of 5) | HAL-DEF-44: the step of `follow_jumps_a_step`, the owner walked on steadily from dx -11 and Ranger starting 2 blocks beside the lane, drifting sideways at the face: from its first step to standing on top, at most 10 ticks in a row with under 0.003 blocks of progress across; the bound and scene of the Paper check of the same id, and the same condition that the scene happened |
 | `follow_round_fenced_yard` | Tested, run 53068089224 | The owner goes into a fenced yard whose gap is on the far side: within 300 ticks Ranger stands within 3 blocks of them, and 20 ticks later is in the yard within 3.5 blocks; went round, never jumped and told nothing |
 | `follow_no_way_waits` | Tested, run 53068089224 | Fenced in with the owner off: the owner is told once, word for word with the block Ranger waits in, and Ranger moves less than 0.3 blocks. A fence taken out: they come within 200 ticks. Fenced in again: told and logged a second time. No jump throughout |
 | `session_hold_stays_at_its_post` | Tested, run 53068089224 | On hold with the owner 12 blocks off for 100 ticks: moved less than 0.5 blocks, told nothing. On follow they come within 150 ticks |
