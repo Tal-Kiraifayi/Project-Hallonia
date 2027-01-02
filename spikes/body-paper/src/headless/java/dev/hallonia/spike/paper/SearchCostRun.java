@@ -21,19 +21,19 @@ import org.bukkit.Material;
 import org.bukkit.World;
 
 /**
- * The measurement of issue #458 (docs/search-cost-design.md, section 4): what one search for a way costs on Paper's
- * real blocks, with the memory of {@link dev.hallonia.spike.core.RememberedTerrain} and without it. One job is one
- * start of the server ({@code -PsearchCost=<job>}); it writes {@code search-cost.tsv} and {@code spikes/search_cost.py}
- * judges the files. A slow time never fails the run. No body, no companion, no AI loop: only
- * {@link WayFinder#find} and {@link WayFinder#findWithoutMemory} over {@link BlockTerrain}, on the main thread.
+ * TRIAL (branch trial/shut-in-cost, never merged): the time measurement of pull request #582, docs/search-cost-design.md
+ * section 9. What one search for a way costs on Paper's real blocks, with the early give-up of
+ * {@link WayFinder#findUnlessShutIn} ("early") and without it, {@link WayFinder#find} ("full"). It is the run of slice 1
+ * with other scenes and other sides. One job is one start of the server ({@code -PsearchCost=<job>}); it writes
+ * {@code search-cost.tsv} and {@code spikes/shut_in_cost.py} judges the files. A slow time never fails the run. No body,
+ * no companion, no AI loop: only the two searches over {@link BlockTerrain}, on the main thread.
  *
  * <p>Time and count are separate runs ({@code -PsearchCostCount}): the counter sits between the memory and the world,
  * so it sees questions and slows every one of them, and it stays out of the timed run.
  *
- * <p>In the time run each tick does one task: one search with and one without (in an order that alternates), or a
- * batch of 25 of each in a row. Each search makes its own memory and drops it; nothing is kept over a batch. The route
- * of each search is kept in an array and compared afterwards; reading it is what keeps the JIT from dropping a
- * search. Nothing is written to a file inside the timed work.
+ * <p>In the time run each tick does one pair: one search of each side, in an order that alternates. Each search makes its
+ * own memory and drops it. The route of each search is kept in a field and compared afterwards; reading it is what
+ * keeps the JIT from dropping a search. Nothing is written to a file inside the timed work.
  */
 final class SearchCostRun {
     static final String JOB_PROPERTY = "hallonia.spike.searchCost";
@@ -41,10 +41,10 @@ final class SearchCostRun {
     private static final Path RESULTS = Path.of("search-cost.tsv");
     private static final int FLOOR_Y = 100;
     private static final int BODY_Y = FLOOR_Y + 1;
-    private static final int WARM_UP_TICKS = 300;
-    private static final int SINGLE_SAMPLES = 200;
-    private static final int BATCH_SAMPLES = 40;
-    private static final int BATCH = 25;
+    private static final int PLACES = 8;
+    /** 75 pairs in each place, as in the run of slice 1. */
+    private static final int WARM_UP_TICKS = 75 * PLACES;
+    private static final int SAMPLES = 200;
     private static final int COUNT_REPEATS = 3;
     private static final int ORIGIN_X = 2000;
     private static final int ORIGIN_Z = 2000;
@@ -54,8 +54,12 @@ final class SearchCostRun {
     private record Place(String name, Cell start, Destination goal) {
     }
 
-    /** One tick's work in the time run: a place, how many searches in a row, which sample of that. */
-    private record Task(int place, int batch, int sample) {
+    /** What both sides give in a place, found once before the first sample and not timed. */
+    private record Reference(Route full, Route early) {
+        /** The same steps, or no way from either. "Out of budget" may become "no route": section 9 of the design. */
+        boolean isSameWay() {
+            return full.isFound() == early.isFound() && full.steps().equals(early.steps());
+        }
     }
 
     private final Logger logger;
@@ -65,12 +69,11 @@ final class SearchCostRun {
     private final boolean counting;
     private final BlockTerrain terrain;
     private final List<Place> places = new ArrayList<>();
-    private final List<Task> tasks = new ArrayList<>();
-    /** What each place gives, found once before the first sample and not timed; every search must equal it. */
-    private final List<Route> references = new ArrayList<>();
-    /** Every route of a batch, kept in arrays made beforehand and compared after the timing, not during it. */
-    private final Route[] withStore = new Route[BATCH];
-    private final Route[] withoutStore = new Route[BATCH];
+    /** One for each place; every later search must equal its side's. */
+    private final List<Reference> references = new ArrayList<>();
+    /** The routes of the pair in hand, compared after the timing, not during it. */
+    private Route fullRoute;
+    private Route earlyRoute;
     /** The floor of each place (west edge, width, depth): nothing may be standable just outside it. */
     private final List<int[]> floors = new ArrayList<>();
     private final StringBuilder rows = new StringBuilder();
@@ -101,48 +104,31 @@ final class SearchCostRun {
     }
 
     private void step() {
-        int built = ticks;
-        if (built < 4) {
-            build(built);
+        if (ticks < PLACES) {
+            build(ticks);
             return;
         }
-        if (built == 4) {
-            planTasks();
+        if (ticks == PLACES) {
+            checkTheRims();
+            for (Place place : places) {
+                references.add(new Reference(searchFull(terrain, place), searchEarly(terrain, place)));
+            }
         }
-        int after = ticks - 4;
+        int after = ticks - PLACES;
         if (counting) {
             countStep(after);
             return;
         }
         if (after < WARM_UP_TICKS) {
-            Place place = places.get(after % places.size());
-            searchPair(place, 1, after, false);
+            searchPair(after % PLACES, after / PLACES, false);
             return;
         }
         int index = after - WARM_UP_TICKS;
-        if (index >= tasks.size()) {
+        if (index >= SAMPLES * PLACES) {
             finish(true);
             return;
         }
-        Task task = tasks.get(index);
-        searchPair(places.get(task.place()), task.batch(), task.sample(), true);
-    }
-
-    private void planTasks() {
-        checkTheRims();
-        for (Place place : places) {
-            references.add(WayFinder.findWithoutMemory(terrain, place.start(), place.goal(), Set.of()));
-        }
-        for (int sample = 0; sample < SINGLE_SAMPLES; sample++) {
-            for (int place = 0; place < places.size(); place++) {
-                tasks.add(new Task(place, 1, sample));
-            }
-        }
-        for (int sample = 0; sample < BATCH_SAMPLES; sample++) {
-            for (int place = 0; place < places.size(); place++) {
-                tasks.add(new Task(place, BATCH, sample));
-            }
-        }
+        searchPair(index % PLACES, index / PLACES, true);
     }
 
     /**
@@ -168,70 +154,65 @@ final class SearchCostRun {
         }
     }
 
-    /** One search with the memory and one without, in an order that alternates with the sample and the job. */
-    private void searchPair(Place place, int batch, int sample, boolean record) {
-        boolean withFirst = ((sample + job) & 1) == 0;
-        long withNanos;
-        long withoutNanos;
-        if (withFirst) {
+    /** One search of each side, in an order that alternates with the sample and the job. */
+    private void searchPair(int index, int sample, boolean record) {
+        Place place = places.get(index);
+        boolean earlyFirst = ((sample + job) & 1) == 0;
+        long earlyNanos;
+        long fullNanos;
+        if (earlyFirst) {
             long t0 = System.nanoTime();
-            searchWith(place, batch);
-            withNanos = System.nanoTime() - t0;
+            earlyRoute = searchEarly(terrain, place);
+            earlyNanos = System.nanoTime() - t0;
             t0 = System.nanoTime();
-            searchWithout(place, batch);
-            withoutNanos = System.nanoTime() - t0;
+            fullRoute = searchFull(terrain, place);
+            fullNanos = System.nanoTime() - t0;
         } else {
             long t0 = System.nanoTime();
-            searchWithout(place, batch);
-            withoutNanos = System.nanoTime() - t0;
+            fullRoute = searchFull(terrain, place);
+            fullNanos = System.nanoTime() - t0;
             t0 = System.nanoTime();
-            searchWith(place, batch);
-            withNanos = System.nanoTime() - t0;
+            earlyRoute = searchEarly(terrain, place);
+            earlyNanos = System.nanoTime() - t0;
         }
         if (record) {
-            Route reference = references.get(places.indexOf(place));
-            boolean identical = true;
-            for (int i = 0; i < batch; i++) {
-                identical &= withStore[i].equals(withoutStore[i]) && withStore[i].equals(reference);
-            }
-            String row = "%s\t%d\t%d\t%s\t%d\t%d\t%d\t%d\t%s\t%d\n";
-            rows.append(String.format(Locale.ROOT, row, place.name(), batch, sample,
-                    withFirst ? "with-first" : "without-first", withNanos, withoutNanos, identical ? 1 : 0,
-                    reference.expanded(), reference.outcome(), reference.steps().size()));
+            String row = "%s\t%d\t%s\t%d\t%d\t%s\n";
+            rows.append(String.format(Locale.ROOT, row, place.name(), sample, earlyFirst ? "early-first" : "full-first",
+                    earlyNanos, fullNanos, whatCameOut(index, fullRoute, earlyRoute)));
         }
     }
 
-    /** The memory is made inside {@link WayFinder#find}, so its making and dropping are in the time. */
-    private void searchWith(Place place, int batch) {
-        for (int i = 0; i < batch; i++) {
-            withStore[i] = WayFinder.find(terrain, place.start(), place.goal(), Set.of());
-        }
+    /** Whether the way is the same and the same as ever, then outcome, steps and cells looked at of full and early. */
+    private String whatCameOut(int index, Route full, Route early) {
+        Reference reference = references.get(index);
+        boolean same = reference.isSameWay() && full.equals(reference.full()) && early.equals(reference.early());
+        return String.format(Locale.ROOT, "%d\t%s\t%d\t%d\t%s\t%d\t%d", same ? 1 : 0, full.outcome(),
+                full.steps().size(), full.expanded(), early.outcome(), early.steps().size(), early.expanded());
     }
 
-    private void searchWithout(Place place, int batch) {
-        for (int i = 0; i < batch; i++) {
-            withoutStore[i] = WayFinder.findWithoutMemory(terrain, place.start(), place.goal(), Set.of());
-        }
+    private static Route searchEarly(Terrain world, Place place) {
+        return WayFinder.findUnlessShutIn(world, place.start(), place.goal(), Set.of());
     }
 
-    /** The count run: each place, a few times, with and without the memory, the counter between it and the world. */
+    private static Route searchFull(Terrain world, Place place) {
+        return WayFinder.find(world, place.start(), place.goal(), Set.of());
+    }
+
+    /** The count run: each place, a few times, both sides, the counter between the search's memory and the world. */
     private void countStep(int after) {
-        if (after >= places.size() * COUNT_REPEATS) {
+        if (after >= PLACES * COUNT_REPEATS) {
             finish(true);
             return;
         }
-        int index = after % places.size();
+        int index = after % PLACES;
         Place place = places.get(index);
-        Route reference = references.get(index);
-        for (boolean withMemory : new boolean[] {true, false}) {
-            Counting counter = new Counting(terrain);
-            Route route = withMemory ? WayFinder.find(counter, place.start(), place.goal(), Set.of())
-                    : WayFinder.findWithoutMemory(counter, place.start(), place.goal(), Set.of());
-            String row = "%s\t%s\t%d\t%d\t%d\t%d\t%s\t%d\t%d\n";
-            rows.append(String.format(Locale.ROOT, row, place.name(), withMemory ? "with" : "without", counter.standing,
-                    counter.room, counter.across, route.expanded(), route.outcome(), route.steps().size(),
-                    route.equals(reference) ? 1 : 0));
-        }
+        Counting full = new Counting(terrain);
+        Counting early = new Counting(terrain);
+        Route fullFound = searchFull(full, place);
+        Route earlyFound = searchEarly(early, place);
+        String row = "%s\t%d\t%d\t%d\t%d\t%d\t%d\t%s\n";
+        rows.append(String.format(Locale.ROOT, row, place.name(), full.standing, full.room, full.across,
+                early.standing, early.room, early.across, whatCameOut(index, fullFound, earlyFound)));
     }
 
     /** Passes every question on and counts the three the memory keeps. */
@@ -299,10 +280,14 @@ final class SearchCostRun {
     private void build(int index) {
         int ox = ORIGIN_X + index * SPACING;
         switch (index) {
-            case 0 -> buildNoWay(ox);
-            case 1 -> buildLongWay(ox);
-            case 2 -> buildUneven(ox);
-            default -> buildSmallPen(ox);
+            case 0 -> buildClosedBox(ox);
+            case 1 -> buildWalledCell(ox);
+            case 2 -> buildGoalInTheAir(ox);
+            case 3 -> buildFencePen(ox);
+            case 4 -> buildLargeShutIn(ox);
+            case 5 -> buildLongWay(ox);
+            case 6 -> buildUneven(ox);
+            default -> buildOpenWay(ox);
         }
     }
 
@@ -330,12 +315,13 @@ final class SearchCostRun {
         world.getBlockAt(x, y, z).setType(material, false);
     }
 
+    /** As following searches for a leader in this cell. */
     private static Destination goalAt(int x, int y, int z) {
         return Destination.near(x + 0.5, y, z + 0.5, 2.5, 1);
     }
 
     /** The floor of the server-time "No way" scene: 48 by 48, a closed box 13 by 11 with walls 3 high, owner inside. */
-    private void buildNoWay(int ox) {
+    private void buildClosedBox(int ox) {
         level(ox, 48, 48);
         for (int x = 17; x <= 29; x++) {
             for (int z = 18; z <= 28; z++) {
@@ -346,7 +332,7 @@ final class SearchCostRun {
                 }
             }
         }
-        places.add(new Place("no_way", new Cell(ox + 5, BODY_Y, ORIGIN_Z + 23),
+        places.add(new Place("closed_box", new Cell(ox + 5, BODY_Y, ORIGIN_Z + 23),
                 goalAt(ox + 23, BODY_Y, ORIGIN_Z + 23)));
     }
 
@@ -385,18 +371,64 @@ final class SearchCostRun {
         places.add(new Place("uneven", new Cell(ox + 2, BODY_Y, ORIGIN_Z + 2), goalAt(ox + 30, BODY_Y, ORIGIN_Z + 2)));
     }
 
-    /** A small pen of fences, 7 by 7, with the start in it and the goal outside: a short failed search. */
-    private void buildSmallPen(int ox) {
-        level(ox, 40, 40);
-        for (int x = 8; x <= 14; x++) {
-            for (int z = 8; z <= 14; z++) {
-                if (x == 8 || x == 14 || z == 8 || z == 14) {
-                    set(ox + x, BODY_Y, ORIGIN_Z + z, Material.OAK_FENCE);
+    /** The field of ShutInGoalTest: 61 by 61, its start in the middle, so more cells within reach than the budget. */
+    private Cell field(int ox) {
+        level(ox, 61, 61);
+        return new Cell(ox + 30, BODY_Y, ORIGIN_Z + 30);
+    }
+
+    /** One cell with a wall two high round it, and only that cell is the goal. */
+    private void buildWalledCell(int ox) {
+        Cell start = field(ox);
+        for (int x = 7; x <= 9; x++) {
+            for (int z = -1; z <= 1; z++) {
+                if (x != 8 || z != 0) {
+                    set(start.x() + x, BODY_Y, start.z() + z, Material.STONE);
+                    set(start.x() + x, BODY_Y + 1, start.z() + z, Material.STONE);
                 }
             }
         }
-        places.add(new Place("small_pen", new Cell(ox + 11, BODY_Y, ORIGIN_Z + 11),
-                goalAt(ox + 30, BODY_Y, ORIGIN_Z + 11)));
+        places.add(new Place("walled_cell", start,
+                Destination.near(start.x() + 8.5, BODY_Y, start.z() + 0.5, 0.0, 0)));
+    }
+
+    /** A leader five blocks over the field: no cell of the goal can be stood in. */
+    private void buildGoalInTheAir(int ox) {
+        Cell start = field(ox);
+        places.add(new Place("goal_in_air", start, goalAt(start.x() + 8, BODY_Y + 5, start.z())));
+    }
+
+    /** A shut pen of fences, 7 by 7, the goal inside and the start outside. */
+    private void buildFencePen(int ox) {
+        Cell start = field(ox);
+        for (int x = 8; x <= 14; x++) {
+            for (int z = -3; z <= 3; z++) {
+                if (x == 8 || x == 14 || z == -3 || z == 3) {
+                    set(start.x() + x, BODY_Y, start.z() + z, Material.OAK_FENCE);
+                }
+            }
+        }
+        places.add(new Place("fence_pen", start,
+                Destination.near(start.x() + 11.5, BODY_Y, start.z() + 0.5, 1.0, 1)));
+    }
+
+    /** A leader on a ledge of 21 by 21 cells, two blocks up: shut in, and too large for the look to see it. */
+    private void buildLargeShutIn(int ox) {
+        Cell start = field(ox);
+        for (int x = 6; x <= 26; x++) {
+            for (int z = -10; z <= 10; z++) {
+                set(start.x() + x, BODY_Y, start.z() + z, Material.STONE);
+                set(start.x() + x, BODY_Y + 1, start.z() + z, Material.STONE);
+            }
+        }
+        places.add(new Place("large_shut_in", start, goalAt(start.x() + 16, BODY_Y + 2, start.z())));
+    }
+
+    /** Open ground, the leader 20 blocks off: found before the look from the goal's side begins. */
+    private void buildOpenWay(int ox) {
+        level(ox, 41, 21);
+        places.add(new Place("open_way", new Cell(ox + 10, BODY_Y, ORIGIN_Z + 10),
+                goalAt(ox + 30, BODY_Y, ORIGIN_Z + 10)));
     }
 
     // ---- the file ---------------------------------------------------------------------------------------------
@@ -407,7 +439,7 @@ final class SearchCostRun {
         }
         finished = true;
         StringBuilder text = new StringBuilder();
-        text.append("# mode\t").append(counting ? "count" : "time").append('\n');
+        text.append("# mode\t").append(counting ? "shut-in count" : "shut-in time").append('\n');
         text.append("# job\t").append(job).append('\n');
         text.append("# version\t").append(version).append('\n');
         text.append("# java\t").append(System.getProperty("java.version")).append('\n');
