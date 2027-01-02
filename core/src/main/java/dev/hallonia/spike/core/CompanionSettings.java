@@ -3,24 +3,31 @@ package dev.hallonia.spike.core;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 
 /**
  * The companion's settings, read once when the plugin starts from the {@code companion} section of its settings file,
- * the way the AI loop's are read from theirs. Two: from the Epic 0 design's decision 38, how long after their
+ * the way the AI loop's are read from theirs. Three: from the Epic 0 design's decision 38, how long after their
  * owner leaves the place a companion stood is still used when the owner joins again ({@link JoinRule}); and how long a
- * companion waits, with what it carries, for its owner's second login to take over ({@link CompanionSession}).
+ * companion waits, with what it carries, for its owner's second login to take over ({@link CompanionSession});
+ * and what their Book of Life shows.
  *
  * @param keptPlaceMinutes whole minutes from 0 to 1440; 0: a kept place is never used. Refused outside that range
  *     when made, not only when read.
  * @param secondLoginWaitSeconds whole seconds from 0 to 600; 0: the rule is off, a leave for a second login is an
  *     ordinary leave. Refused outside that range when made, not only when read.
+ * @param bookShowsPlacesAndWords false: the book shows no place and nothing its owner typed; the log keeps both (the
+ *     owner, 2027-01-01: "A settings switch turns places and words off.")
  */
-public record CompanionSettings(int keptPlaceMinutes, int secondLoginWaitSeconds) {
+public record CompanionSettings(int keptPlaceMinutes, int secondLoginWaitSeconds, boolean bookShowsPlacesAndWords) {
     /** The section of the settings file, and the key under it (the key's name Proposed, decision 38). */
     public static final String SECTION = "companion";
     static final String KEPT_PLACE_MINUTES = "kept-place-minutes";
     static final String SECOND_LOGIN_WAIT_SECONDS = "second-login-wait-seconds";
+    static final String BOOK_SHOWS_PLACES_AND_WORDS = "book-shows-places-and-words";
+    private static final Set<String> KEYS =
+            Set.of(KEPT_PLACE_MINUTES, SECOND_LOGIN_WAIT_SECONDS, BOOK_SHOWS_PLACES_AND_WORDS);
     /** Hallonia's own, Proposed with decision 38: a day. */
     static final int MOST_MINUTES = 1440;
     /** Hallonia's own: ten minutes. */
@@ -36,6 +43,11 @@ public record CompanionSettings(int keptPlaceMinutes, int secondLoginWaitSeconds
     /** The kept-place minutes given, the second login's wait at its default. */
     public CompanionSettings(int keptPlaceMinutes) {
         this(keptPlaceMinutes, DEFAULT_WAIT_SECONDS);
+    }
+
+    /** As above, with the second login's wait given too. */
+    public CompanionSettings(int keptPlaceMinutes, int secondLoginWaitSeconds) {
+        this(keptPlaceMinutes, secondLoginWaitSeconds, true);
     }
 
     public CompanionSettings {
@@ -69,13 +81,22 @@ public record CompanionSettings(int keptPlaceMinutes, int secondLoginWaitSeconds
         }
         mapping.keySet().stream()
                 .map(String::valueOf)
-                .filter(key -> !KEPT_PLACE_MINUTES.equals(key) && !SECOND_LOGIN_WAIT_SECONDS.equals(key))
+                .filter(key -> !KEYS.contains(key))
                 .forEach(key -> log.accept(LINE + "." + LogText.safe(key, LogText.LONGEST_FROM_A_FILE)
                         + "|unknown key, ignored"));
         return new CompanionSettings(
                 wholeNumber(mapping, KEPT_PLACE_MINUTES, MOST_MINUTES, ACCEPTED, DEFAULTS.keptPlaceMinutes, log),
                 wholeNumber(mapping, SECOND_LOGIN_WAIT_SECONDS, MOST_SECONDS, WAIT_ACCEPTED,
-                        DEFAULTS.secondLoginWaitSeconds, log));
+                        DEFAULTS.secondLoginWaitSeconds, log),
+                trueOrFalse(mapping, BOOK_SHOWS_PLACES_AND_WORDS, DEFAULTS.bookShowsPlacesAndWords, log));
+    }
+
+    private static boolean trueOrFalse(Map<?, ?> mapping, String key, boolean byDefault, Consumer<String> log) {
+        Object given = mapping.get(key);
+        if (given != null && !(given instanceof Boolean)) {
+            log.accept(LINE + "." + key + "|" + shown(given) + " is not accepted (true or false); using " + byDefault);
+        }
+        return given instanceof Boolean yesOrNo ? yesOrNo : byDefault;
     }
 
     /** One key's value: the default, with one line, if it is present and not accepted; each key on its own. */

@@ -452,6 +452,8 @@ The checks of story S0.2.5, the decision log (`DecisionLogChecks`, and through t
 | `decision_log_row_2_once_for_a_far_owner` | Criterion 9 through the workload: a stand-in errand in the middle of a unit and the owner moved 30 blocks off for a hundred ticks: one row-2 line (`set_job_aside`) and then none. With the workload not telling the table's answers, it failed |
 | `decision_log_row_4_when_the_next_errand_starts` | Criterion 9 through the workload: an errand ending mid-unit with the next one waiting for it: one row-4 line (`start_next`), the next errand in hand. With the workload not telling the table's answers, it failed |
 | `decision_log_death_and_return` | The Book of Life's design, section 3, with the loop off: a companion with a stand-in job in hand, killed by a creeper the check placed, leaves one `companion_died` line (place, `minecraft:mob_attack`, `minecraft:creeper`, the job) and, once back, one `companion_returned` line with its new place. Not run yet |
+| `companion_book_tells_a_death_and_a_return` | After such a death and return, `/companion book`, typed twice in one tick, tells the owner once: the heading, "Day 1: Ranger died at <place> by a creeper, while stand-in chores." and "Day 1: Ranger came back at <place>." Not run yet |
+| `companion_book_with_places_off` | The same with `companion.book-shows-places-and-words: false`: the same sentences with no place. Not run yet |
 | `decision_log_line_cost_on_the_main_thread` | The design's "Cost on the server's thread": a hundred lines with a whole snapshot of a live companion, made and written on the main server thread to a log of the check's own; every line whole in the file, in order. It reports the median, the ninetieth percentile, the second worst and the worst cost of a line, and how many took over a millisecond; it judges only that the lines are whole. With lines written with no end of line, it threw on reading the file back, as the request check failed |
 
 The played case of the app closed mid-play, and the record of what it takes to get the loop back, are in the [manual test plan for the AI going away](../../docs/manualTest_aiLoopGone.md).
@@ -2229,6 +2231,7 @@ ready line says how long a kept place is used, or, at 0, that it is never used. 
 |---|---|---|
 | `kept-place-minutes` | 30 (the owner, 2026-12-08: "For number 1, I'm okay with 30 minutes.") | A whole number from 0 to 1440 (the key's name and the range Proposed, decision 38): how long after you leave the place your companion stood is still used when you join again. Exactly that long counts as expired; 0: never used |
 | `second-login-wait-seconds` | 120 (the owner, 2026-12-17: "120 seconds") | A whole number from 0 to 600 (Hallonia's own range): how long a companion waits, body and pack in the world, after its owner's leave was caused by a second login of the same account, for the new login to take over; at or over it the leave is an ordinary one. 0: the rule is off. A bad value in one key leaves the other key's value as it is, and gives its own line |
+| `book-shows-places-and-words` | true (the owner, 2027-01-01: "Yes, as in the log") | true or false. False: `/companion book` tells no place and nothing the owner typed; the log keeps both ("A settings switch turns places and words off.") |
 
 The start also logs one line, `HALLONIA|demo|second-login: ...`, after the ready line: how many seconds a second login's
 leave keeps the companion, or that it is an ordinary leave when the setting is 0.
@@ -2297,6 +2300,7 @@ On peaceful a companion's food level never drops, as a player's does not. To see
 | `/companion gather wood [count]` | Fells trees within 16 blocks of you until it has that many logs (8 if you give none). It takes only a tree it can take whole, leaves a trunk of 7 logs or more, and replants where the trunk stood if it has a sapling of that kind and one can grow there. |
 | `/companion gather crops [count]` | Harvests that many ripe plants within 16 blocks of you and plants each one again if it has the seed and the crop can grow there. Wheat sometimes drops no seed, and then that plot stays empty unless the pack already held a seed. |
 | `/companion ask <words>` | Puts a request in your own words to the companion's AI ([AI loop endpoint](#ai-loop-endpoint)). Taken, it is answered by the AI's order. With no AI attached, or another player's companion driven, you are told "No AI is attached to Ranger." and nothing is kept. While the companion is away or has not arrived, you are told that instead. Paper only for now. |
+| `/companion book` | Tells you the newest 10 entries of your companion's Book of Life, the newest last: jobs that ended, deaths, returns, errors and what you asked the AI. Read from the decision log; it works while they are dead or away too |
 
 ### Following rules
 

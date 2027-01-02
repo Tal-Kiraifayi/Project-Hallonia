@@ -15,6 +15,7 @@ import dev.hallonia.spike.paper.workload.EscalationRoute;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.BiPredicate;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 
 /**
@@ -135,6 +136,13 @@ interface LoopCompanions {
 
     /** Something happened to the companion that the decision log keeps ({@link LifeEvent}). By default nothing is done. */
     default void happened(DemoCompanion companion, LifeEvent event) {
+    }
+
+    /**
+     * The newest entries of this owner's companion's Book of Life, each told to {@code owner} on a tick to come. By
+     * default nothing is done: there is no log to read.
+     */
+    default void tellBook(UUID ownerId, String name, boolean placesAndWords, Consumer<String> owner) {
     }
 
     /** That owner left, and no companion had come. */

@@ -48,7 +48,7 @@ final class CompanionCommand implements TabExecutor {
      */
     private static final List<String> SUBCOMMANDS = List.of(TypedWord.FOLLOW.wire(), TypedWord.HOLD.wire(),
             TypedWord.COME.wire(), "swing", "pose", "skin", "kit", "pack", "trade", "mob", "backlog",
-            TypedWord.RESUME.wire(), TypedWord.DROP.wire(), "fresh", "ask");
+            TypedWord.RESUME.wire(), TypedWord.DROP.wire(), "fresh", "ask", "book");
     /** The words of {@code /companion ask} (Epic 0 design, open point a). */
     static final String ASK_USAGE = "ask <words>";
     private static final Map<String, Class<? extends Mob>> MOBS = Map.of(
@@ -76,7 +76,7 @@ final class CompanionCommand implements TabExecutor {
             + " set the job aside, backlog lists what waits, resume sends them back, drop forgets it.";
     /** The demo's help, test commands and all. */
     static final String HELP = "/companion follow | hold | come | swing | pose <pose> | " + SKIN_USAGE
-            + " | kit | pack | trade | mob <type> | backlog | resume | drop | " + ASK_USAGE + " | fresh."
+            + " | kit | pack | trade | mob <type> | backlog | resume | drop | " + ASK_USAGE + " | book | fresh."
             + HOW_TO_USE_THEM
             + " The world starts peaceful; mob <type> switches it to easy. fresh makes them as new beside you:"
             + " full health and food; their pack and what they wear stay theirs, and no new kit is given. kit and fresh"
@@ -84,7 +84,7 @@ final class CompanionCommand implements TabExecutor {
             + also(BEHAVIOUR_COMMANDS.values().stream().map(Subcommand::usage));
     /** The normal start's help (Proposed): the demo's without the test commands ({@link TestWords}). */
     private static final String NORMAL_HELP = "/companion follow | hold | come | " + SKIN_USAGE
-            + " | pack | trade | backlog | resume | drop | " + ASK_USAGE + "."
+            + " | pack | trade | backlog | resume | drop | " + ASK_USAGE + " | book."
             + HOW_TO_USE_THEM
             + also(BEHAVIOUR_COMMANDS.entrySet().stream().map(CompanionCommand::usageForEveryone));
 
@@ -182,12 +182,15 @@ final class CompanionCommand implements TabExecutor {
     private final RequestScreens requests;
     private final LoopCompanions loop;
     private final StartMode mode;
+    private final boolean bookShowsPlacesAndWords;
 
-    CompanionCommand(CompanionRoster companions, RequestScreens requests, LoopCompanions loop, StartMode mode) {
+    CompanionCommand(CompanionRoster companions, RequestScreens requests, LoopCompanions loop, StartMode mode,
+                     boolean bookShowsPlacesAndWords) {
         this.companions = companions;
         this.requests = requests;
         this.loop = loop;
         this.mode = mode;
+        this.bookShowsPlacesAndWords = bookShowsPlacesAndWords;
     }
 
     /**
@@ -222,6 +225,12 @@ final class CompanionCommand implements TabExecutor {
             return true;
         }
         String word = args[0].toLowerCase(Locale.ROOT);
+        if (word.equals("book")) {
+            // First: it is there whatever became of them, and also while they are dead or away.
+            loop.tellBook(player.getUniqueId(), companion.name(), bookShowsPlacesAndWords,
+                    line -> player.sendMessage(Component.text(line)));
+            return true;
+        }
         if (isAnsweredAsOneWhoLeft(player, companion, word)) {
             return true;
         }

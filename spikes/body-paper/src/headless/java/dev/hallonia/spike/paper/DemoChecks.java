@@ -198,7 +198,7 @@ final class DemoChecks {
     private static final class JoinTellsTheWelcomeLine extends DemoWithStandInPlayer {
         private static final String WELCOME = "Ranger is your companion. /companion follow | hold | come | swing | pose <pose>"
                 + " | skin <own, built-in or player name> | kit | pack | trade | mob <type> | backlog | resume | drop"
-                + " | ask <words> | fresh. Right-click the companion for their pack, sneak and right-click to ask them to make"
+                + " | ask <words> | book | fresh. Right-click the companion for their pack, sneak and right-click to ask them to make"
                 + " something. They follow on foot; come fetches them when they cannot keep up. A new order is weighed against"
                 + " the job in hand: follow and hold set the job aside, backlog lists what waits, resume sends them back, drop"
                 + " forgets it. The world starts peaceful; mob <type> switches it to easy. fresh makes them as new beside you:"

@@ -20,6 +20,8 @@ import java.util.stream.Stream;
  * @param placesAndWords false: no place and nothing the owner typed is shown; the log keeps both all the same
  */
 public record Diary(String name, LocalDate firstDay, boolean placesAndWords) {
+    /** How many of the newest entries {@code /companion book} tells: what the chat shows at once. */
+    public static final int NEWEST_TOLD = 10;
     private static final Set<String> KINDS = Stream.of(LogLine.Kind.JOB_ENDED, LogLine.Kind.COMPANION_DIED,
             LogLine.Kind.COMPANION_RETURNED, LogLine.Kind.ERROR).map(LogLine.Kind::wire).collect(Collectors.toSet());
     /** Kinds of damage that read badly after "by"; any other is shown as the game calls it. */
@@ -36,6 +38,19 @@ public record Diary(String name, LocalDate firstDay, boolean placesAndWords) {
     private static boolean isRequest(Map<String, Object> line) {
         return LogLine.Kind.EVENT_MADE.wire().equals(line.get("line"))
                 && EventKind.REQUEST.wire().equals(line.get("kind"));
+    }
+
+    /** What the owner is told before the sentences, if there are any. */
+    public static String heading(String name) {
+        return name + "'s book, the newest last:";
+    }
+
+    public static String nothingYet(String name) {
+        return "Nothing is written in " + name + "'s book yet.";
+    }
+
+    public static String cannotBeRead(String name) {
+        return name + "'s book can't be read now. The server's log says why.";
     }
 
     /** One sentence for each entry, the oldest first; the same one again in a row is one with a count. */

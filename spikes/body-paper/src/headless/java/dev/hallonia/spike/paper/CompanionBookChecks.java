@@ -1,7 +1,9 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.CompanionSettings;
 import dev.hallonia.spike.core.loop.LogKeeping;
 import java.nio.file.Path;
+import java.time.InstantSource;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -20,7 +22,8 @@ final class CompanionBookChecks {
     }
 
     static List<Check> all() {
-        return List.of(new DeathAndReturnInTheLog());
+        return List.of(new DeathAndReturnInTheLog(), new BookTellsADeathAndAReturn(true),
+                new BookTellsADeathAndAReturn(false));
     }
 
     /** A companion with a job in hand, killed by a creeper, then ticked as the demo does until it is back. */
@@ -34,6 +37,11 @@ final class CompanionBookChecks {
         private Path data;
         private Creeper creeper;
         private Mannequin dead;
+
+        /** The companion's settings of the check's own demo. */
+        CompanionSettings settings() {
+            return CompanionSettings.DEFAULTS;
+        }
 
         /** Called on each tick once it is back; an outcome ends the check. */
         abstract Outcome back(Mannequin body);
@@ -50,7 +58,8 @@ final class CompanionBookChecks {
                 AiLoop.Started started = AiLoop.start(JavaPlugin.getPlugin(SpikePlugin.class),
                         DecisionLogChecks.settings("ai-loop:\n  enabled: false\n"), data);
                 DemoMode demo = new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class), arena.held, arena.beds,
-                        started.companions(), CheckRecordFolders.fresh(), CheckDemoRecord.DEFAULT);
+                        started.companions(), settings(), InstantSource.system(), CheckRecordFolders.fresh(),
+                        CheckDemoRecord.DEFAULT);
                 ending.onEnd(() -> {
                     demo.removeAll();
                     started.stop();
@@ -150,6 +159,63 @@ final class CompanionBookChecks {
             }
             return wrong.isEmpty() ? Outcome.pass("lines: " + lines)
                     : Outcome.fail("wrong: " + wrong + "; lines: " + lines);
+        }
+    }
+
+    /**
+     * The owner, 2027-01-01: "Day 12: Ranger died at 120, 64, -310 by a creeper, while mining iron." and "A settings
+     * switch turns places and words off." Once it is back its owner types {@code /companion book}, twice in one tick,
+     * and hears their book once: the heading, the death and the return, on day 1, with the places or, with
+     * {@code companion.book-shows-places-and-words} false, without them.
+     */
+    private static final class BookTellsADeathAndAReturn extends KilledByACreeper {
+        /** Long after the answer, so that a second one would be heard. */
+        private static final int LISTENS_FOR = 40;
+        private final boolean places;
+        private int heardBefore;
+        private int ticks;
+        private List<String> expected;
+
+        BookTellsADeathAndAReturn(boolean places) {
+            this.places = places;
+        }
+
+        @Override
+        public String id() {
+            return places ? "companion_book_tells_a_death_and_a_return" : "companion_book_with_places_off";
+        }
+
+        @Override
+        public String claim() {
+            return "After a death by a creeper with a job in hand and the return, /companion book, typed twice in one "
+                    + "tick, tells the owner once the heading, the death and the return, oldest first, "
+                    + (places ? "with their places" : "and no place, with the book's setting off");
+        }
+
+        @Override
+        CompanionSettings settings() {
+            return new CompanionSettings(30, 120, places);
+        }
+
+        @Override
+        Outcome back(Mannequin body) {
+            if (ticks++ == 0) {
+                expected = List.of("Ranger's book, the newest last:",
+                        "Day 1: Ranger died" + at(diedAt) + " by a creeper, while " + JOB + ".",
+                        "Day 1: Ranger came back" + at(body.getLocation()) + ".");
+                heardBefore = owner.player.heard().size();
+                owner.type("book");
+                owner.type("book");
+            }
+            if (ticks < LISTENS_FOR) {
+                return null;
+            }
+            expectEqual(expected, owner.heardSince(heardBefore), "the owner heard");
+            return wrong.isEmpty() ? Outcome.pass("heard: " + expected) : Outcome.fail("wrong: " + wrong);
+        }
+
+        private String at(Location at) {
+            return places ? " at " + at.getBlockX() + ", " + at.getBlockY() + ", " + at.getBlockZ() : "";
         }
     }
 }

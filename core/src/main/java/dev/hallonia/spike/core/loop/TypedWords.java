@@ -23,11 +23,13 @@ public final class TypedWords {
     /** The contract's list, and no others. */
     public static final Set<String> RAISE_THE_VERSION = RAISE_THE_VERSION_WHEN.keySet();
     /**
-     * The contract's list of the others, with the two typed words it does not name, which are others too: {@code fresh}
-     * makes a new companion, whose version starts at 0, and {@code ask} raises a request, not an order.
+     * The contract's list of the others, with the three typed words it does not name, which are others too:
+     * {@code fresh} makes a new companion, whose version starts at 0, {@code ask} raises a request, not an order, and
+     * {@code book} only reads.
      */
     public static final Set<String> LEAVE_THE_VERSION =
-            Set.of("backlog", "pack", "trade", "kit", "pose", "skin", "swing", "hunger", "mob", "help", "fresh", "ask");
+            Set.of("backlog", "pack", "trade", "kit", "pose", "skin", "swing", "hunger", "mob", "help", "fresh", "ask",
+                    "book");
 
     private TypedWords() {
     }

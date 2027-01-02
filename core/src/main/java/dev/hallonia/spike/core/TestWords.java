@@ -14,7 +14,7 @@ public final class TestWords {
     private static final String HUNGER = "hunger";
     /** Everyone's, in every start; {@code hunger} only with no word after it. */
     private static final Set<String> PLAYERS_WORDS = Set.of("follow", "hold", "come", "skin", "pack", "trade",
-            "backlog", "resume", "drop", "ask", "craft", "smelt", "gather", HUNGER);
+            "backlog", "resume", "drop", "ask", "book", "craft", "smelt", "gather", HUNGER);
     /** For operators in the demo too, each refused with a line of its own where it is carried out. */
     private static final Set<String> REFUSED_WHERE_CARRIED_OUT = Set.of("kit", "fresh", "mob");
 
