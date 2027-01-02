@@ -68,8 +68,8 @@ it has enough. Hypothesis: about a second for each 100 MB when someone was away 
 - `/companion book` tells the newest 10 entries in chat, the newest last: jobs that ended, deaths, returns, errors and
   what the owner asked the AI. It works while the companion is dead or away, and if nobody came. One read at a time
   for each owner, and a pause of 3 seconds after each answer: typed in it, the same answer is told again from memory.
-- Day 1 is the UTC day of the oldest file that names the companion, looked up by reading from the oldest file on, once
-  for each owner between two starts; nothing older is read for them. Each request reads back until the
+- Day 1 is the UTC day of the oldest file with a line of the companion's own, looked up by reading from the oldest file
+  on, once for all companions between two starts; nothing older is read for them. Each request reads back until the
   entries it tells have their whole count, or to that day, but 200 entries at most: a count cut off there says so,
   "(at least 100 times)". One request reads 64 MB at most and one is read at a time on the server
   ([LIM-37](known-issues.md)).

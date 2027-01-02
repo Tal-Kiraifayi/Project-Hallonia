@@ -76,6 +76,10 @@ gives no token figure; the other three then end at the log's last line, and the 
 - **The next order** after a line is the first `order_typed`, or `order_received` whose `outcome` raises the version,
   that comes later in the log. A table row is no order itself, so for a row it is the first such line after the row; a
   second row in between does not end the search, and the typed order then counts against that later row only.
+- **An `order_typed` line with `times`** stands for that many typed orders, of which it is the newest: the log writes 10
+  a minute of the words that give no job ([LIM-36](known-issues.md)). It counts once in `O`, as the orders it stands for
+  came one after another with no line of `D` of that companion between them, and only the first after a decision counts.
+  A count of typed orders adds `times`, or 1 without it; `decision_log_measures.py` counts lines.
 - **A merged timer** writes no line (contract, section 5), so it is in no count.
 
 ## 3. Where each field comes from
@@ -87,11 +91,11 @@ The decision log is `decision-log/<yyyy-mm-dd>.jsonl`. Every line has `t`, `line
 |---|---|---|---|---|
 | The run, `H` | `attached`, `gone` | `t`, `companion` | `DecisionLines.java:73`, `:78` | `runs_and_stretches`, `decision_log_measures.py:208` |
 | `H` | `companion_made`, `companion_ended` | `t`, `companion`, `why` | `DecisionLines.java:59`, `:63` | The same |
-| `T`, `D` table | `table_row` | `row`, `decision` | `DecisionLines.java:192`; which rows: `TableRow.java:46` | By hand (gap 5) |
+| `T`, `D` table | `table_row` | `row`, `decision` | `DecisionLines.java:197`; which rows: `TableRow.java:46` | By hand (gap 5) |
 | `E` | `event_made` | `tier`, `kind`, `event_id` | `DecisionLines.java:92` (the tier: `:99`) | `measures`, `decision_log_measures.py:398` |
 | `G` | `event_made` | `kind`, `errand`, `reason_code` | `EventDetail.java:50` | `goals_reached`, `decision_log_measures.py:438`; the errands, `:108` |
 | `D` AI, the usual answer | `order_received` | `event_id`, `word`, `outcome` | `DecisionLines.java:141`; which outcomes: `Outcome.java:72` | By hand (gap 5) |
-| `O` | `order_typed` | `t`, `word`, `companion` | `DecisionLines.java:182` | By hand (gap 5) |
+| `O` | `order_typed` | `t`, `word`, `companion`; `times` for a count of orders | `DecisionLines.java:184` | By hand (gap 5) |
 | Overtaken, lost | `event_dropped` | `event_id`, `why` | `DecisionLines.java:126` | By hand |
 | Unanswered | `event_sent` | `event_id` | `DecisionLines.java:111` | By hand |
 

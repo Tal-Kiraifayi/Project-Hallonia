@@ -7,6 +7,7 @@ import dev.hallonia.spike.core.Triage;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -91,6 +92,9 @@ public final class Loop {
      */
     private Map<String, Object> lastClient;
 
+    /** The game is carrying out an order of the AI's, not one typed. The main server thread's only. */
+    private boolean carriesOutAnAiOrder;
+
     /** The monotonic clock every duration counted here runs on ({@link LoopClock}). */
     private final LoopClock clock;
 
@@ -166,9 +170,9 @@ public final class Loop {
         lock.lock();
         try {
             Instant now = game.now();
+            writeHeldBack();
             TrackedCompanion replaced = companions.remove(key);
             if (replaced != null) {
-                replaced.typedOrders().takeHeldBack().ifPresent(game::log);
                 logDrops(now, key, replaced.queue().clear(), DecisionLines.Dropped.COMPANION_ENDED);
             }
             withNobody.remove(key);
@@ -343,6 +347,7 @@ public final class Loop {
     public List<QueuedEvent> companionEnded(String key, DecisionLines.Ended why) {
         lock.lock();
         try {
+            writeHeldBack();
             TrackedCompanion ended = companions.remove(key);
             signalChange();
             if (ended == null) {
@@ -350,7 +355,6 @@ public final class Loop {
             }
             Instant now = game.now();
             List<QueuedEvent> dropped = ended.queue().clear();
-            ended.typedOrders().takeHeldBack().ifPresent(game::log);
             log(DecisionLines.companionEnded(now, key, why));
             logDrops(now, key, dropped, DecisionLines.Dropped.COMPANION_ENDED);
             return dropped;
@@ -1074,7 +1078,7 @@ public final class Loop {
             lock.unlock();
         }
         OrderWord word = call.word().orElseThrow();
-        OrderResult result = game.applyOrder(companion.key(), word, call.arguments());
+        OrderResult result = applied(companion.key(), word, call.arguments());
         List<String> said = new ArrayList<>(result.saidToOwner());
         if (result.outcome() == Outcome.NO_CHANGE && event.kind() == EventKind.REQUEST) {
             said.add(game.tellOwner(companion.key(), OwnerLine.HEARD_YOU));
@@ -1094,6 +1098,16 @@ public final class Loop {
         }
         return Answers.because(Answers.order(result.outcome(), result.effects(), said, version),
                 result.outcome().isRefusal() ? game.errorOf(companion.key()) : Optional.empty());
+    }
+
+    /** The game carries the AI's order out; what its tables answer meanwhile is about that order ({@link #triaged}). */
+    private OrderResult applied(String key, OrderWord word, Map<String, Object> arguments) {
+        carriesOutAnAiOrder = true;
+        try {
+            return game.applyOrder(key, word, arguments);
+        } finally {
+            carriesOutAnAiOrder = false;
+        }
     }
 
     /**
@@ -1363,13 +1377,14 @@ public final class Loop {
 
     /**
      * Row 1: what the triage table answered for a new order to this companion, typed or the AI's. Main server thread.
-     * Of a follow or hold there is no line while its owner's typed orders are only counted ({@link TypedOrderPace}).
+     * Of a typed follow or hold there is no line while its owner's orders are only counted ({@link TypedOrderPace}).
      */
     public void triaged(String key, Triage.Decision answer) {
         lock.lock();
         try {
             TrackedCompanion companion = companions.get(key);
-            boolean onlyCounted = companion != null && companion.typedOrders().isUsedUp(game.now());
+            boolean onlyCounted = companion != null && !carriesOutAnAiOrder
+                    && companion.typedOrders().isUsedUp(game.now());
             if (!onlyCounted || !TableRow.isObeyed(answer)) {
                 tableRow(key, TableRow.triaged(answer));
             }
@@ -1415,13 +1430,16 @@ public final class Loop {
         }
     }
 
-    /** With the lock held: every line goes this way, after the typed order of its companion that was held back. */
+    /** With the lock held: every line goes this way, after the typed orders that were held back. */
     private void log(LogLine line) {
-        TrackedCompanion companion = companions.get(line.companion());
-        if (companion != null) {
-            companion.typedOrders().takeHeldBack().ifPresent(game::log);
-        }
+        writeHeldBack();
         game.log(line);
+    }
+
+    /** With the lock held: every companion's typed order held back, oldest first, so that no time goes back. */
+    private void writeHeldBack() {
+        companions.values().stream().flatMap(companion -> companion.typedOrders().takeHeldBack().stream())
+                .sorted(Comparator.comparing(LogLine::t)).forEach(game::log);
     }
 
     /** With the lock held: a line for each event dropped, in the order dropped. */

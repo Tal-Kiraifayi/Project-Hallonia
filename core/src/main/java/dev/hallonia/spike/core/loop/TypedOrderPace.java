@@ -11,8 +11,9 @@ import java.util.stream.Stream;
 /**
  * How many of one companion's typed orders have a line each in the decision log, which by default keeps every file:
  * {@link #MOST_IN_A_MINUTE} a minute of the words that give no job (Proposed, LIM-36). The newest one over that is held
- * back with a count, and is written before the companion's next line of any kind, so that the log says what it was
- * told last. An order with any other word, a job's, is always written. Used with the loop's lock held.
+ * back with a count, and is written before the next line of any kind, whoever that is about, so that the log says what
+ * it was told last and its times don't go back. An order with any other word, a job's, is always written, and so is every
+ * order of the AI's. Used with the loop's lock held.
  */
 final class TypedOrderPace {
     /** More than a person gives who means each one; typed at the game's own limit, about one a second, a sixth is left. */

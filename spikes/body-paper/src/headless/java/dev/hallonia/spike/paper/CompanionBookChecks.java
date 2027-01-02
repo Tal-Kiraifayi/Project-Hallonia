@@ -1,6 +1,7 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.CompanionSettings;
+import dev.hallonia.spike.core.KnownError;
 import dev.hallonia.spike.core.loop.EventDetail;
 import dev.hallonia.spike.core.loop.LogKeeping;
 import dev.hallonia.spike.paper.body.Companions;
@@ -13,6 +14,7 @@ import java.time.InstantSource;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.stream.Stream;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Location;
@@ -151,10 +153,20 @@ final class CompanionBookChecks {
         }
 
         final List<Map<String, Object>> linesOf(String... kinds) {
-            return DecisionLogChecks.linesIn(data.resolve(LogKeeping.FOLDER)).stream()
+            return everybodysLinesOf(kinds).stream()
                     .filter(line -> owner.key().equals(line.get("companion")))
+                    .toList();
+        }
+
+        final List<Map<String, Object>> everybodysLinesOf(String... kinds) {
+            return DecisionLogChecks.linesIn(data.resolve(LogKeeping.FOLDER)).stream()
                     .filter(line -> List.of(kinds).contains(line.get("line")))
                     .toList();
+        }
+
+        /** Another owner's join brought nobody: a line in the same log that is not about this companion. */
+        final void anotherOwnerHasAnError() {
+            started.companions().didNotCome(UUID.randomUUID(), "SomebodyElse", KnownError.UNKNOWN);
         }
 
         void expectEqual(Object expected, Object found, String what) {
@@ -452,7 +464,10 @@ final class CompanionBookChecks {
         }
     }
 
-    /** Typed in turn, far more often than the log has lines a minute for (LIM-36); then its owner quits. */
+    /**
+     * Typed in turn, far more often than the log has lines a minute for (LIM-36); then another owner's line is written,
+     * and its owner quits.
+     */
     private static final class FollowAndHoldTypedQuickly extends Scene {
         private static final int TYPED = 30;
         private static final int WRITTEN = 10;
@@ -465,7 +480,8 @@ final class CompanionBookChecks {
         @Override
         public String claim() {
             return "/companion follow and hold typed " + TYPED + " times at once leave " + WRITTEN
-                    + " order_typed lines with their table_row lines, and one more at the quit that counts the rest";
+                    + " order_typed lines with their table_row lines, and one more that counts the rest before the next"
+                    + " line of anybody, another owner's error";
         }
 
         @Override
@@ -477,12 +493,16 @@ final class CompanionBookChecks {
                 owner.type(typed % 2 == 0 ? "hold" : "follow");
             }
             expectEqual(Stance.Order.HOLD, owner.companion().order(), "the order");
+            anotherOwnerHasAnError();
             owner.quit();
             List<Map<String, Object>> orders = linesOf("order_typed");
             expectEqual(WRITTEN + 1, orders.size(), "the orders' lines");
             expectEqual(WRITTEN, linesOf("table_row").size(), "the table's lines");
             expectEqual("hold", orders.getLast().get("word"), "the last order");
             expectEqual((long) (TYPED - WRITTEN), orders.getLast().getOrDefault("times", 1L), "how many it stands for");
+            List<Object> all = everybodysLinesOf("order_typed", "error").stream().map(line -> line.get("line")).toList();
+            expectEqual(List.of("order_typed", "error"), all.subList(all.size() - 2, all.size()),
+                    "the count and the other owner's line");
             expectEqual("companion_ended", linesOf("order_typed", "companion_ended").getLast().get("line"), "the last line");
             return verdict();
         }

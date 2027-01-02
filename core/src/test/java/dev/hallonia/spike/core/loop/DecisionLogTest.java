@@ -35,6 +35,7 @@ class DecisionLogTest {
     private static final Duration WAIT = Duration.ofMillis(50);
     private static final Duration HAND_OFF = Duration.ofMillis(20);
     private static final String KEY = "owner-a";
+    private static final String OTHER = "owner-b";
     private static final String T0 = "2026-12-06T10:15:30.120Z";
     private static final Map<String, Object> CLIENT = client("claude-code", "2.1.335");
 
@@ -496,15 +497,23 @@ class DecisionLogTest {
     }
 
     /** As the game does it: the triage table weighs a follow or hold, then its order is noted. */
+    private void typed(String key, String word) {
+        loop.triaged(key, Triage.Decision.OBEY_NOW);
+        loop.typedOrderRaisedVersion(key, TypedOrder.of(word, Outcome.DONE));
+    }
+
     private void typed(String word) {
-        loop.triaged(KEY, Triage.Decision.OBEY_NOW);
-        loop.typedOrderRaisedVersion(KEY, TypedOrder.of(word, Outcome.DONE));
+        typed(KEY, word);
+    }
+
+    private void followAndHold(String key, int orders) {
+        for (int order = 1; order <= orders; order++) {
+            typed(key, order % 2 == 0 ? "hold" : "follow");
+        }
     }
 
     private void followAndHold(int orders) {
-        for (int order = 1; order <= orders; order++) {
-            typed(order % 2 == 0 ? "hold" : "follow");
-        }
+        followAndHold(KEY, orders);
     }
 
     /** LIM-36: a log that keeps every file must not grow by a player typing follow and hold without end. */
@@ -564,6 +573,67 @@ class DecisionLogTest {
         loop.companionEnded(KEY, DecisionLines.Ended.LEFT);
         assertEquals(List.of("order_typed", "companion_ended"), kinds());
         assertEquals(2, lines().getFirst().get("times"));
+    }
+
+    /** A new minute in which both have used up their lines, then one more hold each, a second apart, in this order. */
+    private void oneHeldBackOfEach(String first, String second) {
+        moveClock(Duration.ofMinutes(1));
+        followAndHold(first, 10);
+        followAndHold(second, 10);
+        game.logged.clear();
+        for (String key : List.of(first, second)) {
+            moveClock(Duration.ofSeconds(1));
+            typed(key, "hold");
+        }
+        assertEquals(List.of(), kinds());
+        moveClock(Duration.ofSeconds(1));
+    }
+
+    private void assertInTheOrderOfTheirTimes(String... companions) {
+        List<Map<String, Object>> found = lines();
+        assertEquals(List.of(companions), found.stream().map(line -> line.get("companion")).toList());
+        List<String> times = found.stream().map(line -> (String) line.get("t")).toList();
+        assertEquals(times.stream().sorted().toList(), times);
+    }
+
+    /** The log's times don't go back (spikes/decision_log_measures.py stops at one that does), however many are here. */
+    @Test
+    void whatWasCountedIsWrittenBeforeTheNextLineOfAnybody_theOldestFirst() {
+        companionHere();
+        loop.companionMade(OTHER, DecisionLines.Made.JOINED);
+
+        oneHeldBackOfEach(KEY, OTHER);
+        loop.happened("nobody", LifeEvent.error(KnownError.UNKNOWN));
+        assertEquals(List.of("order_typed", "order_typed", "error"), kinds());
+        assertInTheOrderOfTheirTimes(KEY, OTHER, "nobody");
+
+        oneHeldBackOfEach(OTHER, KEY);
+        loop.companionMade(KEY, DecisionLines.Made.FRESH);
+        assertEquals(List.of("order_typed", "order_typed", "companion_made"), kinds());
+        assertInTheOrderOfTheirTimes(OTHER, KEY, KEY);
+
+        oneHeldBackOfEach(OTHER, KEY);
+        loop.companionEnded(KEY, DecisionLines.Ended.LEFT);
+        assertEquals(List.of("order_typed", "order_typed", "companion_ended"), kinds());
+        assertInTheOrderOfTheirTimes(OTHER, KEY, KEY);
+    }
+
+    /** The limit is for what a player types: an order of the AI's has its lines, and the owner's are counted still. */
+    @Test
+    void anAisFollowHasItsTableRow_alsoWhileItsOwnersOrdersAreOnlyCounted() {
+        companionHere();
+        followAndHold(12);
+        request("follow me");
+        Object eventId = delivered().get("event_id");
+        game.entryPoint = word -> {
+            loop.triaged(KEY, Triage.Decision.OBEY_NOW);
+            return FakeGame.passing(word);
+        };
+        game.logged.clear();
+        order(eventId, "follow");
+        assertEquals(List.of("table_row", "order_received"), kinds());
+        typed("hold");
+        assertEquals(List.of("table_row", "order_received"), kinds());
     }
 
     /** A clock set back does not silence the log until it has caught up. */
