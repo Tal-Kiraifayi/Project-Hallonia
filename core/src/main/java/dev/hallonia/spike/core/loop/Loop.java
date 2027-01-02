@@ -18,6 +18,7 @@ import java.util.concurrent.locks.Condition;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 
 /**
  * The AI loop's core: the companions it knows, their versions and queues, whether an AI is attached or gone, the four
@@ -1394,6 +1395,24 @@ public final class Loop {
     }
 
     /**
+     * Row 1, as {@link #triaged}, of an order the triage table takes on and the backlog has no room for. Of the
+     * owner's, clicked or typed, many in a minute are counted in one line ({@link TypedOrderPace}). Main server thread.
+     */
+    public void triagedAndRefused(String key, Triage.Decision answer) {
+        lock.lock();
+        try {
+            TrackedCompanion companion = companions.get(key);
+            if (companion == null || carriesOutAnAiOrder) {
+                triaged(key, answer);
+                return;
+            }
+            companion.refusedOrders().lineForRefused(game.now(), key, TableRow.triaged(answer)).ifPresent(this::log);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /**
      * Row 14 with no AI driving this companion, for an order word the tables cannot weigh: the owner is asked in chat,
      * as today's ask-the-owner does, with one {@code table_row} line (S0.2.5, criterion 9). Every asking of the owner
      * for row 14 passes here. Call on the main server thread.
@@ -1436,9 +1455,11 @@ public final class Loop {
         game.log(line);
     }
 
-    /** With the lock held: every companion's typed order held back, oldest first, so that no time goes back. */
+    /** With the lock held: every companion's orders held back, oldest first, so that no time goes back. */
     private void writeHeldBack() {
-        companions.values().stream().flatMap(companion -> companion.typedOrders().takeHeldBack().stream())
+        companions.values().stream()
+                .flatMap(companion -> Stream.of(companion.typedOrders(), companion.refusedOrders()))
+                .flatMap(pace -> pace.takeHeldBack().stream())
                 .sorted(Comparator.comparing(LogLine::t)).forEach(game::log);
     }
 

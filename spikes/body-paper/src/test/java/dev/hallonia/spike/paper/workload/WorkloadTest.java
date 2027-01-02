@@ -109,6 +109,7 @@ class WorkloadTest {
         assertEquals(1, owner.told.size());
         assertEquals(2, logged.triaged.size());
         assertEquals(logged.triaged.get(0), logged.triaged.get(1));
+        assertEquals(logged.triaged, logged.refused);
     }
 
     /** Side by side: 8 waiting, a plot in hand, a follow waiting for it. A hand-over is put off, a job goes on. */
@@ -127,6 +128,7 @@ class WorkloadTest {
         assertFalse(owner.told.getFirst().contains("jobs waiting"), owner.told.getFirst());
 
         assertEquals(Outcome.STARTS_AFTER_UNIT, work.schedule(new Job("new job")).orElseThrow().outcome());
+        assertEquals(List.of(), logged.refused);
         plantItBack();
         assertEquals(List.of("new job"), inHand());
     }
@@ -912,6 +914,15 @@ class WorkloadTest {
         @Override
         public void triaged(Triage.Decision answer) {
             triaged.add(answer);
+        }
+
+        /** Those of {@link #triaged} that were refused. */
+        private final List<Triage.Decision> refused = new ArrayList<>();
+
+        @Override
+        public void triagedAndRefused(Triage.Decision answer) {
+            triaged.add(answer);
+            refused.add(answer);
         }
 
         private final List<EventDetail.GoalFinished> ended = new ArrayList<>();

@@ -5,6 +5,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.IntFunction;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -14,7 +15,9 @@ import java.util.stream.Stream;
  * back with a count, and is written before the next line of any kind, whoever that is about, so that the log says what
  * it was told last and its times don't go back. An order with any other word, a job's, is always written, as the log is
  * the companion's diary and no one knows yet whether the job will lead to work; the game's own limit on commands bounds
- * the typed ones (LIM-36). So is every order of the AI's. Used with the loop's lock held.
+ * the typed ones (LIM-36). So is every order of the AI's. An order refused as the backlog has no room led to no work,
+ * and one clicked on the request screen is no command: its {@code table_row} line is held to the same number, by a pace of
+ * its own ({@link TrackedCompanion#refusedOrders}). Used with the loop's lock held.
  */
 final class TypedOrderPace {
     /** More than a person gives who means each one; typed at the game's own limit, about one a second, a sixth is left. */
@@ -36,12 +39,20 @@ final class TypedOrderPace {
 
     /** The order's line if it is to be written now; empty if it is held back and counted. */
     Optional<LogLine> lineFor(Instant now, String companion, TypedOrder order, long version) {
-        if (!NO_JOB.contains(order.word())) {
-            return Optional.of(DecisionLines.orderTyped(now, companion, order, version, 1));
-        }
+        IntFunction<LogLine> standingFor = times -> DecisionLines.orderTyped(now, companion, order, version, times);
+        return NO_JOB.contains(order.word()) ? paced(now, standingFor) : Optional.of(standingFor.apply(1));
+    }
+
+    /** The {@code table_row} line of an order refused, if it is to be written now; empty if held back and counted. */
+    Optional<LogLine> lineForRefused(Instant now, String companion, TableRow row) {
+        return paced(now, times -> DecisionLines.tableRow(now, companion, row, times));
+    }
+
+    /** @param standingFor the line, given how many orders it stands for */
+    private Optional<LogLine> paced(Instant now, IntFunction<LogLine> standingFor) {
         if (isUsedUp(now)) {
             held++;
-            heldBack = DecisionLines.orderTyped(now, companion, order, version, held);
+            heldBack = standingFor.apply(held);
             return Optional.empty();
         }
         if (isANewMinute(now)) {
@@ -49,7 +60,7 @@ final class TypedOrderPace {
             written = 0;
         }
         written++;
-        return Optional.of(DecisionLines.orderTyped(now, companion, order, version, 1));
+        return Optional.of(standingFor.apply(1));
     }
 
     private boolean isANewMinute(Instant now) {

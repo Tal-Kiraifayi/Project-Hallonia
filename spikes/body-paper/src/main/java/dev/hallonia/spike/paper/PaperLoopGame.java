@@ -183,6 +183,11 @@ final class PaperLoopGame implements LoopGame, LoopCompanions {
     }
 
     @Override
+    public void triagedAndRefused(DemoCompanion companion, Triage.Decision answer) {
+        keyOf(companion).ifPresent(key -> loop.triagedAndRefused(key, answer));
+    }
+
+    @Override
     public void happened(DemoCompanion companion, LifeEvent event) {
         keyOf(companion).ifPresent(key -> loop.happened(key, event));
     }

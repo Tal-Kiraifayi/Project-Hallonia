@@ -580,7 +580,12 @@ public final class Workload implements WorkView {
             return Decision.ASK_OWNER;
         }
         Decision weighed = Triage.decide(orderWord, current.jobInHand());
-        answers.triaged(weighed);
+        if (takesOn(weighed) && !waitsForSeed() && !hasRoomForANewErrand()) {
+            // Whoever asked refuses it now, by the same rule of the room.
+            answers.triagedAndRefused(weighed);
+        } else {
+            answers.triaged(weighed);
+        }
         return weighed;
     }
 

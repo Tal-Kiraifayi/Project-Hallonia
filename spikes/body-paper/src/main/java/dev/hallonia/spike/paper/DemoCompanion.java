@@ -623,6 +623,11 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
             }
 
             @Override
+            public void triagedAndRefused(Triage.Decision answer) {
+                loop.triagedAndRefused(DemoCompanion.this, answer);
+            }
+
+            @Override
             public void jobEnded(EventDetail.GoalFinished how) {
                 loop.happened(DemoCompanion.this, LifeEvent.jobEnded(how));
             }
