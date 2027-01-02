@@ -1,6 +1,6 @@
-# Not counted: planted faults of the known errors and their codes (Book of Life, step 1, branch feat/known-errors): its
-# two checks on Paper, the refused body's and the log-out's, and the count of held calls of the loop's limit (N16), in one
-# start for each of the runs 1 to 3. Eight results expected, all SHOWN: 2, 2 and 4.
+# Not counted: planted faults of the decision log that is always on and /companion book (Book of Life, step 2, branch
+# feat/book-log). Two starts in run 1, one in run 2, two in run 3. Sixteen results expected, all SHOWN: 2 (a1), 1 (a4),
+# 3 (a2), 2 (a3) and 8 (a5). That /companion book answers an owner with no companion is the unit tests' too.
 # Usage: as faults-main3.py, whose form, helpers and red proofs of the normal start (#510) this keeps.
 import os, re, shutil, subprocess, sys
 from pathlib import Path
@@ -9,62 +9,111 @@ from pathlib import Path
 OUTSIDE_ROW = "stand_in_untaught_calls_outside_a_check"
 
 PAPER = "src/main/java/dev/hallonia/spike/paper/"
-GAME = PAPER + "PaperLoopGame.java"
-DEMO = PAPER + "DemoMode.java"
-REFUSED = "../../core/src/main/java/dev/hallonia/spike/core/RefusedBody.java"
-THREW = "loop_a_join_that_throws_is_told_to_the_ai_with_its_code"
-BODY = "loop_a_refused_body_is_told_to_the_ai_with_its_code"
-WAITS = "presence_waits_while_a_body_is_refused"
-SESSION = "../../core/src/main/java/dev/hallonia/spike/core/CompanionSession.java"
-LOOP = "../../core/src/main/java/dev/hallonia/spike/core/loop/Loop.java"
-LOG_OUT = "log_out_with_a_body_that_will_not_go_makes_no_second_body_at_the_login"
-ANEW = "loop_call_limit_counts_anew_after_a_stop_and_after_two_minutes_with_no_call"
+CORE = "../../core/src/main/java/dev/hallonia/spike/core/"
+AI_LOOP = PAPER + "AiLoop.java"
+BOOK_READS = PAPER + "BookReads.java"
+COMMAND = PAPER + "CompanionCommand.java"
+COMPANION = PAPER + "DemoCompanion.java"
+DEATH_NOTE = PAPER + "DeathNote.java"
+DIARY = CORE + "loop/Diary.java"
+LIVE_RECORD = PAPER + "LiveRecord.java"
+LOOP_GAME = PAPER + "PaperLoopGame.java"
+SETTINGS = CORE + "loop/LoopSettings.java"
+ALWAYS_ON = "decision_log_is_on_without_the_endpoint"
+DEATH = "decision_log_death_and_return"
+BOOK = "companion_book_tells_a_death_and_a_return"
+NO_PLACES = "companion_book_with_places_off"
 
 # 'run' is the Paper job that makes the start. No proof is decided by another fault of its start.
 STARTS = {
-    # The demo does not pass on that nobody came; and the game does not say that the body is refused. Each check meets
-    # only one of the two.
+    # The death's line leaves the job out; and the old files are never deleted.
     'a1': {
         'run': 1,
         'edits': [
-            (DEMO, "                inner.didNotCome(ownerId, owner, why);\n", ""),
-            (GAME, "return Optional.ofNullable(companions.get(companionKey)).flatMap(known -> known.companion().error());",
-             "return Optional.empty();"),
+            (DEATH_NOTE, "CompanionSnapshot.job(companion));", "null);"),
+            (AI_LOOP, "        keep(logFile, game, settings, plugin.getLogger());\n", ""),
         ],
         'proofs': [
-            ("The AI is not told that nobody came", THREW, 'FAIL', r"get_status: \{refused=no_companion\}, not "),
-            ("The AI is not told of a refused body", BODY, 'FAIL', r"the error of get_status: null, not "),
+            ("The death's line has no job", DEATH, 'FAIL', r"wrong: \[the job: null, not "),
+            ("A limit of days deletes nothing", ALWAYS_ON, 'FAIL', r"after a start with log-days 30: .*2000-01-01\.jsonl.*, not "),
         ],
     },
-    # The reason outlives its owner's leaving; and the time a call past the limit is held counts as silence.
+    # As before this step: nothing is logged unless the endpoint opens. Alone, as every check of the book fails with it.
+    'a4': {
+        'run': 1,
+        'edits': [
+            (AI_LOOP, "return logged.<LoopCompanions>map(Logged::game).orElse(LoopCompanions.NONE);",
+             "return running.map(AiLoop::companions).orElse(LoopCompanions.NONE);"),
+        ],
+        'proofs': [
+            ("With the endpoint off or its port taken nothing is logged", ALWAYS_ON, 'FAIL',
+             r"off: this companion's lines: \[\], not .*taken: this companion's lines: \[\], not "),
+        ],
+    },
+    # The return has no line; the book is read twice for one owner at a time; and files of over 30 days go by default.
     'a2': {
         'run': 2,
         'edits': [
-            (GAME, "        loop.leftWithNobody(ownerId.toString());\n", ""),
-            (LOOP, "        callLimit.answeredUnserved(clock.nanos());\n", ""),
+            (COMPANION, "                made::letGo, made::spawnBodyAsAsked, this::isBackFromDeath));",
+             "                made::letGo, made::spawnBodyAsAsked, () -> { }));"),
+            (BOOK_READS, "if (!underWay.add(ownerId)) {", "if (!underWay.add(ownerId) && ownerId == null) {"),
+            (SETTINGS, "new LoopSettings(true, 25580, 45, 5, 120, 200, 300, 16, 0, \"\");",
+             "new LoopSettings(true, 25580, 45, 5, 120, 200, 300, 16, 30, \"\");"),
         ],
         'proofs': [
-            ("The reason is told after the owner left", THREW, 'FAIL', r"get_status after they left: "),
-            ("A held call's time counts as silence", ANEW, 'FAIL', r"a call 119 seconds after a held one was answered: "),
+            ("The return is not in the log", DEATH, 'FAIL', r"the lines: \[companion_died\], not "),
+            ("The book typed twice is told twice", BOOK, 'FAIL',
+             r"the owner heard: \[Ranger's book, the newest last:[^\]]*Ranger's book, the newest last:[^\]]*\], not "),
+            ("Old files are deleted by default", ALWAYS_ON, 'FAIL',
+             r"off: the data folder: (?![^\]]*2000-01-01)[^\]]*\], not "),
         ],
     },
-    # The refused body's line is an event of the demo's again, not the known error's; and so are the line of a join that
-    # threw and that of a login that waits for an earlier body. Each of the three checks meets one of them.
+    # The settings switch does nothing; and the newest entry is told first. The first is seen by the places alone.
     'a3': {
         'run': 3,
         'edits': [
-            (REFUSED, "LOG_LINE = KnownError.BODY_REFUSED.line();", 'LOG_LINE = "body refused";'),
-            (SESSION, 'didNotCome(id, owner, KnownError.UNKNOWN, KnownError.unknownLine("joining", trouble));',
-             'didNotCome(id, owner, KnownError.UNKNOWN, words.line("nobody came"));'),
-            (SESSION, "didNotCome(id, owner, KnownError.EARLIER_BODY, KnownError.EARLIER_BODY.line());",
-             'didNotCome(id, owner, KnownError.EARLIER_BODY, words.line("the login waits"));'),
+            (COMMAND, "                    bookShowsPlacesAndWords, line -> player.sendMessage(",
+             "                    true, line -> player.sendMessage("),
+            (DIARY, "for (Map<String, Object> line : newestFirst.reversed()) {",
+             "for (Map<String, Object> line : newestFirst) {"),
         ],
         'proofs': [
-            ("The log has no code for a refused body", BODY, 'FAIL', r"the log's error lines: \[\], not "),
-            ("The log has no code for a refused body", WAITS, 'FAIL', r"lines said: .*\(not as expected\)"),
-            ("The log has no code for a join that threw", THREW, 'FAIL', r"the log's error lines: \[\]"),
-            ("The log has no code for a login that waits for an earlier body", LOG_OUT, 'FAIL',
-             r"the log's error lines of a login while the first stands: \[\], not "),
+            ("The switch leaves the places in", NO_PLACES, 'FAIL',
+             r"the owner heard: \[[^\]]*Ranger came back at -?\d+, -?\d+, -?\d+\."),
+            ("The newest entry is told first", BOOK, 'FAIL',
+             r"the owner heard: \[[^\]]*came back at [^\]]*died at [^\]]*\], not "),
+        ],
+    },
+    # Each line of the Paper side that tells the log of an error, a job's end or a death before the end, left out; and
+    # no pause after an answer. Each is seen by a check of its own, and no fault reaches another's.
+    'a5': {
+        'run': 3,
+        'edits': [
+            (COMPANION, "            tellDeath(body());\n", ""),
+            (COMPANION, "                KnownError.ofLine(line).ifPresent(DemoCompanion.this::met);\n", ""),
+            (COMPANION, "        error().ifPresent(this::met);\n", ""),
+            (COMPANION, "                loop.happened(DemoCompanion.this, LifeEvent.jobEnded(how));\n", ""),
+            (LIVE_RECORD, "            join.takeTheError().ifPresent(companion::met);\n", ""),
+            (LOOP_GAME, "        loop.happened(ownerId.toString(), LifeEvent.error(why));\n", ""),
+            (BOOK_READS, "underWay.remove(ownerId), PAUSE_TICKS);", "underWay.remove(ownerId), 1L);"),
+        ],
+        'proofs': [
+            ("A death just before a quit is not told", "decision_log_death_just_before_a_quit", 'FAIL',
+             r"the lines: \[\], not \[companion_died\]"),
+            ("A death while it waits for a second login is not told",
+             "decision_log_death_during_a_second_logins_wait", 'FAIL', r"the lines: \[\], not \[companion_died\]"),
+            ("An error in the companion's own log is not told", "decision_log_body_refused_at_the_return", 'FAIL',
+             r"timed out; wrong \[\]; log \[\{[^\]]*companion_died"),
+            ("An error from before the loop knew them is not told", "decision_log_body_refused_at_the_join", 'FAIL',
+             r"timed out; wrong \[\]; log \[\]"),
+            ("A job's end is not told", "decision_log_job_that_ends_by_itself", 'FAIL',
+             r"the lines: \[\], not \[job_ended\]"),
+            ("A pack that cannot be read is not told", "decision_log_pack_that_cannot_be_read", 'FAIL',
+             r"timed out; wrong \[\]; log \[\]"),
+            ("That nobody came is not told", "decision_log_join_that_throws_and_the_book", 'FAIL',
+             r"timed out; wrong \[\]; log \[\]"),
+            ("The book is told again within the pause", BOOK, 'FAIL',
+             r"the owner heard: \[Ranger's book, the newest last:[^\]]*Ranger's book, the newest last:[^\]]*\], not "),
         ],
     },
 }

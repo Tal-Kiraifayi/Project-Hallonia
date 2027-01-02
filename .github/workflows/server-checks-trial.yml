@@ -13,10 +13,10 @@ permissions:
   contents: read
 
 env:
-  # Known errors after the review: stack traces on NeoForge, warnings, an earlier body named as the cause (#573), at 2f4ab26c25385a40e546f9ffe0db5d184f12e96c. Five passes of Paper, five of NeoForge and five of the normal start.
-  BASELINE: 2f4ab26c25385a40e546f9ffe0db5d184f12e96c
+  # Book of Life, step 2: the log that is always on, at 582a3334fa1c28c87f7ca7739b94024b0079f07b. Five passes of Paper, five of NeoForge and five of the normal start.
+  BASELINE: 582a3334fa1c28c87f7ca7739b94024b0079f07b
   # The data reload check runs alone, four times, on the same commit.
-  RELOAD_COMMIT: 2f4ab26c25385a40e546f9ffe0db5d184f12e96c
+  RELOAD_COMMIT: 582a3334fa1c28c87f7ca7739b94024b0079f07b
   PAPER_JAR: paper-26.3-273.jar
   PAPER_SHA256: 2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364
 
