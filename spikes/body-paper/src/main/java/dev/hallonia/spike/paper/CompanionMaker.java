@@ -103,7 +103,7 @@ final class CompanionMaker implements StoredPackMaker {
             return Optional.empty();
         }
         return CompanionReplacement.make(old,
-                DemoCompanion.replacing(held, beds, name, new SeatedOwner(seat), events, old));
+                DemoCompanion.replacing(held, beds, name, new SeatedOwner(seat), events, old), write, look);
     }
 
     /**

@@ -9,7 +9,8 @@ import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
 
 /**
- * The first half of what {@code /companion fresh} does with a pack: a new pack that nobody can see or reach is filled
+ * The first half of what {@code /companion fresh}, and the replacement of a companion whose tick kept throwing, do with
+ * a pack: a new pack that nobody can see or reach is filled
  * with copies of what the old pack holds, and the old pack is not touched. Which pack has the word at each moment:
  * <ol>
  *   <li>While this runs, and after it says no, the OLD pack has the word on every item; what is in the new pack is
@@ -21,8 +22,8 @@ import java.util.function.UnaryOperator;
  * is uncertain, a read that throws, a write that threw whether or not it landed and cannot be seen to have, a look that
  * throws, or a slot that holds something else after the write, says no at once.
  *
- * <p>Not {@link SlotHandOver}, which cannot say no: it drops what it cannot see in the new pack, and a write that
- * landed and threw, with a look that threw, is then held and dropped both.
+ * <p>It says no rather than drop what it cannot see in the new pack: a write that landed and threw, with a look that
+ * threw, would then be held and dropped both (TD-40, as the replacement once did).
  *
  * @param <T> one item, as the caller's game has it
  */

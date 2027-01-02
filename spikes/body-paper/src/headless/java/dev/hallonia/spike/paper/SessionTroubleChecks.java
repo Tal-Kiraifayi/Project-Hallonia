@@ -135,6 +135,8 @@ final class SessionTroubleChecks {
          * of an owner reaches a replacement too: its event lines go through the same {@link Fault} as the old one's.
          */
         PackHandOver.PackWrite packWrite = PackHandOver.PLAIN;
+        /** How each such slot is looked at after it was written: plain, unless a check says it throws. */
+        PackHandOver.PackLook packLook = PackHandOver.PLAIN_LOOK;
 
         private StoredPackMaker makers() {
             return new MakerLikePlays(new CompanionMaker(arena.held, arena.beds, DemoMode.COMPANION_NAME, event -> { },
@@ -158,7 +160,8 @@ final class SessionTroubleChecks {
                                                                           DemoCompanion old) {
                     DemoCompanion next = DemoCompanion.replacing(arena.held, arena.beds, name(), ownerIn(seat),
                             eventsOf(seat), old);
-                    Optional<Replacement<DemoCompanion>> made = CompanionReplacement.make(old, next, packWrite);
+                    Optional<Replacement<DemoCompanion>> made = CompanionReplacement.make(old, next, packWrite,
+                            packLook);
                     made.map(Replacement::member).map(DemoCompanion::body).ifPresent(arena::track);
                     return made;
                 }
@@ -282,7 +285,12 @@ final class SessionTroubleChecks {
             end();
         }
 
+        /** What a check of its own takes back, however it ends. */
+        void whenItEnds() {
+        }
+
         private void end() {
+            whenItEnds();
             JavaPlugin.getPlugin(SpikePlugin.class).getLogger().removeHandler(capture);
             demo.removeAll();
         }

@@ -271,10 +271,12 @@ the rule of section 6. 1c is the replacement's hand-over (`CompanionReplacement`
   untouched), the new one is put in the session and has the word, and only then is the old pack retired and the meal's
   leftovers moved (`MemberMaker.Staged.handOver`, the answer of `stage`: nothing is retired that was not staged, and a maker that forgot `stage` stops fresh, the old one stays with its pack; a maker that keeps nothing says `nothingToKeep`). What a stopped or refused fresh has already done is what ends before the
   pack is tried: the meal in hand is settled, the jobs are forgotten and the screens are closed.
-- **The same hole in the replacement.** `SlotHandOver`, which hands over the pack of a companion replaced after its
-  tick kept throwing (`CompanionReplacement`), cannot say no: a write that landed and threw, with a look that threw,
-  is held and dropped both (doubled); a write that never landed with both drops refused leaves the item in the
-  retired pack (lost). Not changed here; the staging could serve it too (known issue TD-40).
+- **The same hole in the replacement, closed** (known issue TD-40). The hand-over of the pack of a companion replaced
+  after its tick kept throwing (`CompanionReplacement`) could not say no: a write that landed and threw, with a look that
+  threw, was held and dropped both (doubled); a write that never landed with both drops refused left the item in the
+  retired pack (lost). It now uses the same staging. On a no it can't stop as `fresh` does, since the old body is gone
+  by then, so the staged copies are thrown away and the new companion has the old one's pack itself, as with items in
+  doubt. Nothing is dropped. Two checks stage the double faults (Hypothesis: not run yet).
 - **With slice 1b.** `fresh` while put away ends that putting away: a return an AI app's contact asked for just
   before names its number, which the session no longer has, so nobody is brought back and no second body is made.
   The loop is told the old one ended and a new one made, so the new one is here and no `returned` event is told for

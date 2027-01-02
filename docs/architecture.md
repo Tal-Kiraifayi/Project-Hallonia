@@ -208,11 +208,13 @@ clicks, the copies, their renewal and its owner's edits. Tested on Paper in serv
 A companion whose tick still throws after its new body is replaced (`CompanionReplacement`, made by `CompanionMaker` for
 the session). The new `DemoCompanion` takes the old one's place through the core's `BodyPresence.takeThePlaceOf`, goes
 on with its `BodyTrouble`, and gets no starting kit. What the old one has is handed over in `DemoCompanion.takeOver`,
-after the new body stands and before it is dressed: the pack slot by slot (`PackHandOver`, over the core's
-`SlotHandOver`, which has no game types and drops what the new pack will not take beside the owner), the hunger
-(`Hunger.takeOver`), follow or hold, and the skin. `DemoMode` closes every open screen of the old pack and the owner's
-request screen for it before anything moves, and the old pack is marked handed over so that no screen or tidying writes
-to it again.
+after the new body stands and before it is dressed: the hunger (`Hunger.takeOver`), follow or hold, and the pack. The pack
+goes as in `/companion fresh`: the new one is filled with copies (`PackHandOver.stage`, over the core's `PackStage`, which
+has no game types and says no at the first slot that is not surely there), and only after a yes the old one is cleared and
+marked handed over, so that no screen or tidying writes to it again (`PackHandOver.retire`). After a no, or with items in
+doubt, the new companion has the old one's pack itself (`DemoCompanion.adoptsThePackOf`). Nothing is dropped. The skin is
+the new one's from the start. `DemoMode` closes every open screen of the old pack and the owner's request screen for it
+before anything moves.
 
 How a demo uses the owners' stored records is a release toggle, `RecordUse`, asked in one place, `DemoMode.wayOf`, which
 answers with an `OwnerRecords` and the companions' maker that goes with it. `SHADOW`, asked for by name in the checks
@@ -530,8 +532,8 @@ classDiagram
         +make(OwnerSeat) SessionMember
         +makeInPlaceOf(OwnerSeat, SessionMember) Optional
     }
-    class SlotHandOver {
-        +carry(List, Ports) Result
+    class PackStage {
+        +fill(List, Ports) boolean
     }
     class BodyTrouble {
         +threw() Answer

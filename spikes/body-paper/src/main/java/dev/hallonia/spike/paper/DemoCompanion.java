@@ -26,7 +26,6 @@ import dev.hallonia.spike.core.PutAwayLines;
 import dev.hallonia.spike.core.Restored;
 import dev.hallonia.spike.core.SessionLog;
 import dev.hallonia.spike.core.SessionMember;
-import dev.hallonia.spike.core.SlotHandOver;
 import dev.hallonia.spike.core.Standing;
 import dev.hallonia.spike.core.TickParts;
 import dev.hallonia.spike.core.Triage;
@@ -121,9 +120,9 @@ import org.bukkit.potion.PotionEffectType;
  *     worn and held ones too; the food level, saturation, exhaustion and the hunger's timers; place, facing and health;
  *     follow or hold; the skin. It is not handed the errand or the backlog (either may be the fault), an asked pose,
  *     absorption, effects or fire. It gets no starting kit and no rations. Every open screen of the old pack and the
- *     owner's request screen for it are closed first, and no screen or tidying writes to the old pack again. What the
- *     new pack does not take is dropped on the ground beside the owner, and the owner is told. Staged in headless
- *     checks (TickPartsChecks); the played case is SES-20.
+ *     owner's request screen for it are closed first. The new pack is filled with copies and the old one is retired;
+ *     if any slot is not surely in the new pack, or items are in doubt, the new companion has the old pack itself
+ *     (#takeOver). Nothing is dropped. Staged in headless checks (TickPartsChecks); the played case is SES-20.
  */
 final class DemoCompanion implements CompanionVoice, SessionMember {
     /** The server's loaded worlds, where every place for a body is looked for. */
@@ -133,7 +132,7 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
     /** Every part of the companion tells its owner through this, so an order can give the lines it caused. */
     private final RecordingOwner owner;
     private final SessionLog events;
-    /** Its own, but for a replacement of one with items in doubt, which has that one's ({@link #takeOver}). */
+    /** Its own, but for a replacement that has the pack of the one it replaces ({@link #adoptsThePackOf}). */
     private CompanionPack pack;
     private final Hunger hunger = new Hunger();
     private final HungerUpkeep hungerUpkeep;
@@ -166,8 +165,6 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
     /** The trouble of its tick: a replacement goes on with its old companion's, so that nothing loops. */
     private final BodyTrouble trouble;
     private boolean asksToBeReplaced;
-    /** What the hand-over of the old companion's pack came to, once a replacement has had it. */
-    private SlotHandOver.Result handedOver;
     /** True if the meal's leftovers of the old companion did not come over in {@link #keepsThePackOf}. */
     private boolean mealNotTaken;
     /** The owner's request screens, closed as it leaves by itself; null until it is told of them. */
@@ -269,7 +266,7 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
 
     /**
      * True once, from the moment its tick finds that it cannot recover ({@link BodyReset}) until it is asked. While it
-     * stands still that waits: the hand-over to another pack may drop a piece at its owner's feet.
+     * stands still that waits: no item of its moves then, from one pack to another neither.
      */
     @Override
     public boolean asksToBeReplaced() {
@@ -290,9 +287,12 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
      * Takes the place of {@code old}: this companion has no body yet, and gets the old one's place, facing and health
      * ({@link BodyPresence#takeThePlaceOf}), then what the old one has ({@link #takeOver}), then is dressed from its
      * own pack. True if it has the body now.
+     *
+     * @param write how the new pack's slots are written; the checks give one that refuses
+     * @param look how a slot is looked at after it was written; the checks give one that throws
      */
-    boolean takeThePlaceOf(DemoCompanion old, PackHandOver.PackWrite write) {
-        return presence.takeThePlaceOf(old.presence, () -> takeOver(old, write));
+    boolean takeThePlaceOf(DemoCompanion old, PackHandOver.PackWrite write, PackHandOver.PackLook look) {
+        return presence.takeThePlaceOf(old.presence, () -> takeOver(old, write, look));
     }
 
     /**
@@ -303,25 +303,19 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         return !mealNotTaken;
     }
 
-    /** What the pack's hand-over came to; empty if it did not run to its end. */
-    Optional<SlotHandOver.Result> handedOver() {
-        return Optional.ofNullable(handedOver);
-    }
-
     /**
      * Everything of the old companion's that goes to this one, each part on its own: a throw in one is logged and the
-     * rest still go over, the pack first. Its errand and backlog do not. With items in doubt no slot is moved: this one
-     * then has the old one's pack itself, and with it the doubt, which may have come only as the old one's meal ended.
+     * rest still go over. Its errand and backlog do not. The pack by the rule of {@code /companion fresh}: this pack is
+     * staged with copies while the old one has the word ({@link #stagesThePackOf}), and only if every slot is surely
+     * here is the old one retired, last of all. If one is not, the staged pack is thrown away and this one has the old
+     * one's pack itself, so each item has one place whatever threw (TD-40). So too with items in doubt: no slot is
+     * moved then, and the doubt, which may have come only as the old one's meal ended, comes with the pack.
      */
-    private void takeOver(DemoCompanion old, PackHandOver.PackWrite write) {
+    private void takeOver(DemoCompanion old, PackHandOver.PackWrite write, PackHandOver.PackLook look) {
         TickParts parts = new TickParts();
-        if (old.pack.moves().inDoubt()) {
-            pack = old.pack;
-            meal = new Meal(pack, hunger, this::say, name, owner::tell);
-            handedOver = new SlotHandOver.Result(0, 0);
-        } else {
-            parts.run(() -> handedOver = PackHandOver.carry(old.pack, pack, owner::location,
-                    () -> body().getLocation(), this::say, write));
+        boolean staged = !old.pack.moves().inDoubt() && stagesThePackOf(old, write, look);
+        if (!staged) {
+            adoptsThePackOf(old);
         }
         parts.run(() -> {
             hunger.takeOver(old.hunger);
@@ -329,11 +323,25 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         });
         parts.run(() -> meal.takeOver(old.meal));
         parts.run(() -> stance.obeyed(old.stance.order()));
+        if (staged) {
+            parts.run(() -> PackHandOver.retire(old.pack, this::say, write));
+        }
         try {
             parts.finish();
         } catch (RuntimeException failed) {
             say("handing over from the old companion threw; the rest was still handed over: " + failed);
         }
+    }
+
+    /**
+     * From now on the old companion's pack is this one's, and nobody else's: the old one is taken out of the session.
+     * Its slots are not touched, and it goes on taking clicks. What a screen put off for the old one's sake is over.
+     */
+    private void adoptsThePackOf(DemoCompanion old) {
+        pack = old.pack;
+        pack.supersedeQueued();
+        pack.moves().whenInDoubt(this::itemsAreInDoubt);
+        meal = new Meal(pack, hunger, this::say, name, owner::tell);
     }
 
     /**
@@ -848,10 +856,11 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
     }
 
     /**
-     * {@code /companion fresh}, before the old companion is touched: this new companion, which has no body yet and no
-     * kit, is staged with copies of what the old one holds that is the owner's: its pack, worn and held items each at
-     * the same slot ({@link PackHandOver#stage}). The old pack has the word until this says yes, and nothing is
-     * dropped. False if any slot is not surely in this pack, or if staging threw: this one is then thrown away.
+     * {@code /companion fresh}, before the old companion is touched, and a replacement ({@link #takeOver}): this new
+     * companion, whose pack nobody can see yet and which got no kit, is staged with copies of what the old one holds
+     * that is the owner's: its pack, worn and held items each at the same slot ({@link PackHandOver#stage}). The old
+     * pack has the word until this says yes, and nothing is dropped. False if any slot is not surely in this pack, or
+     * if staging threw: this pack is then thrown away.
      *
      * @param write how the new pack's slots are written; the checks give one that refuses
      * @param look how a slot is looked at after it was written; the checks give one that throws
@@ -860,7 +869,7 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         try {
             return PackHandOver.stage(old.pack, pack, this::say, write, look);
         } catch (RuntimeException unsure) {
-            say("staging the old companion's pack threw, so nothing is handed over: " + unsure);
+            say("staging the old companion's pack threw, so it is not handed over: " + unsure);
             return false;
         }
     }
