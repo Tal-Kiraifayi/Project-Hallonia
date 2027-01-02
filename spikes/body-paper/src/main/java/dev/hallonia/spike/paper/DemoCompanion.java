@@ -651,6 +651,7 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
      * contract, section 3; the owner, 2026-12-27, issue 450).
      */
     Optional<WorkOutcome> schedule(Errand newErrand) {
+        tellDeathBeforeItsWorkChanges();
         return refusesToMoveItems() ? Optional.of(WorkOutcome.of(Outcome.REFUSED_ITEMS_IN_DOUBT))
                 : work.schedule(newErrand);
     }
@@ -663,9 +664,11 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
 
     /**
      * With items in doubt the work is over: dropped on every tick, and by what comes before the next one, so that no
-     * order is weighed against the old work and no line speaks of it. A throw is logged and stops nothing.
+     * order is weighed against the old work and no line speaks of it. A throw is logged and stops nothing. A death
+     * that no tick has seen is told first, with or without doubt: every word its owner types comes through here.
      */
     void endWorkInDoubt() {
+        tellDeathBeforeItsWorkChanges();
         if (pack.moves().inDoubt()) {
             try {
                 work.forgetAll();
@@ -1053,6 +1056,18 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
     public void beforeItsEndIsTold() {
         if (presence.isDeadOrReturning()) {
             tellDeath(body());
+        }
+    }
+
+    /**
+     * Killed since its last tick, and an order comes before the next one: its death is told first, or its line would
+     * name no job, or the new one. A throw is logged and does not stop the order.
+     */
+    private void tellDeathBeforeItsWorkChanges() {
+        try {
+            beforeItsEndIsTold();
+        } catch (RuntimeException untold) {
+            new TickParts().run(() -> say("telling its death before an order threw: " + untold));
         }
     }
 

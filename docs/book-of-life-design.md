@@ -77,7 +77,8 @@ it has enough. Hypothesis: about a second for each 100 MB when someone was away 
 - A job that goes on after a death has no `job_ended` line then, as the death's line names it; nor has one dropped with
   all the companion's work, as a leave's or a fresh start's own line says why.
 - A death is written at the companion's first dead tick, or before that if a quit, the server's stop,
-  `/companion fresh` or its leaving by itself comes first. Once for each death.
+  `/companion fresh`, its leaving by itself or an order comes first, so that the line has the job it died at. Once for
+  each death.
 - An error is written for the companion's owner when nobody came, when a body was refused or its making threw, and when
   the saved pack could not be read. What only throws in a tick has no row in the table of errors and no line here.
 - The mod keeps no log: not built there.
