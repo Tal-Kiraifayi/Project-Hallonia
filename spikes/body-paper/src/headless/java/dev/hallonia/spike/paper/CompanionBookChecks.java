@@ -47,7 +47,9 @@ final class CompanionBookChecks {
                 new DeathNoTickHasSeen("decision_log_death_during_a_second_logins_wait",
                         "while it waits for its owner's second login, before the server stops,"),
                 new DeathNoTickHasSeen("decision_log_death_just_before_fresh", "in the tick of /companion fresh"),
-                new DeathNoTickHasSeen("decision_log_death_just_before_it_leaves", "in the tick it leaves by itself"));
+                new DeathNoTickHasSeen("decision_log_death_just_before_it_leaves", "in the tick it leaves by itself"),
+                new DeathNoTickHasSeen("decision_log_death_just_before_a_hold", "just before its owner types hold"),
+                new DeathNoTickHasSeen("decision_log_death_just_before_a_new_job", "just before it is given another"));
     }
 
     /** An owner who joins a demo of the check's own, ticked as the plugin does, and the log of a normal start. */
@@ -368,8 +370,8 @@ final class CompanionBookChecks {
 
     /**
      * Killed with a job in hand, and what ends its job comes before its next tick: its owner quits; it waits for their
-     * second login, unticked, as the server stops; it is made fresh; or it leaves by itself. The death is in the log
-     * once, with its job.
+     * second login, unticked, as the server stops; it is made fresh; it leaves by itself; or an order sets the job
+     * aside. The death is in the log once, with its job.
      */
     private static final class DeathNoTickHasSeen extends Scene {
         private final String id;
@@ -415,6 +417,16 @@ final class CompanionBookChecks {
                     owner.player.asPlayer().setOp(true);
                     kill(body);
                     owner.type("fresh");
+                }
+                case "decision_log_death_just_before_a_hold" -> {
+                    kill(body);
+                    owner.type("hold");
+                    owner.demo.tick();
+                }
+                case "decision_log_death_just_before_a_new_job" -> {
+                    kill(body);
+                    owner.companion().start(new LoopChecks.Chores("other chores"));
+                    owner.demo.tick();
                 }
                 default -> {
                     kill(body);

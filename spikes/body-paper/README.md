@@ -458,6 +458,8 @@ The checks of story S0.2.5, the decision log (`DecisionLogChecks`, and through t
 | `decision_log_death_during_a_second_logins_wait` | The same while it waits, unticked, for its owner's second login, and the server side stops. Not run yet |
 | `decision_log_death_just_before_fresh` | The same in the tick of `/companion fresh`, which ends the work. Not run yet |
 | `decision_log_death_just_before_it_leaves` | The same in the tick it leaves by itself. Not run yet |
+| `decision_log_death_just_before_a_hold` | Killed, then `/companion hold` before its first tick dead, which sets the job aside: the line names the job all the same. Not run yet |
+| `decision_log_death_just_before_a_new_job` | The same with another job given: the line names the one it died at. Not run yet |
 | `decision_log_death_told_at_its_tick_is_not_told_at_the_quit` | Killed, ticked once dead, then its owner quits: one `companion_died` line, not two. Not run yet |
 | `decision_log_job_that_ends_by_itself` | One `job_ended` line with the job's name, reason and tally. Not run yet |
 | `decision_log_join_that_throws_and_the_book` | The welcome line throws, so nobody came: one `error` line with the code `unknown`, and `/companion book` tells the owner, who has no companion, "Day 1: Ranger met an error: unknown." Not run yet |
@@ -741,9 +743,9 @@ table of the loop's checks), and one replaced by another
 (`decision_log_is_on_without_the_endpoint` for `decision_log_loop_off_makes_no_folder`): 855 in all, 851 expected to
 pass, the same 4 known gaps. Not run yet.
 
-Eleven checks more, the job after a death (the eight `job_after_death_` rows) and a death told once and with its job
-(the three `decision_log_death_` rows before fresh, before it leaves, and told at its tick): 866 in all, 862 expected to
-pass, the same 4 known gaps. Not compiled and not run yet.
+Thirteen checks more, the job after a death (the eight `job_after_death_` rows) and a death told once and with its job
+(the five `decision_log_death_` rows before fresh, before it leaves, before a hold, before a new job, and told at its
+tick): 868 in all, 864 expected to pass, the same 4 known gaps. Not compiled and not run yet.
 
 | Check | What it shows |
 |---|---|
