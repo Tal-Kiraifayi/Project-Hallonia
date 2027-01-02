@@ -34,8 +34,9 @@ import org.bukkit.plugin.Plugin;
  * it as a copy, renewed while they hold one, and written in. The book in the pack is only shown, so nothing leaves it.
  *
  * @platform.paper book-edit: PlayerEditBookEvent's new data, put on an item, hold the new pages, though
- *     BookMeta#getPages is empty. The game itself changes only a writable book, so Player#updateInventory puts the
- *     writer's client right. Not run yet (life_book_edit_event_hands_over_the_pages).
+ *     BookMeta#getPages is empty. The game itself changes only a writable book, and after the event it puts the item it
+ *     had before back into the slot, so a copy is renewed a tick later, and Player#updateInventory puts the writer's
+ *     client right (life_book_edit_event_hands_over_the_pages).
  * @platform.neoforge book-edit: Not built.
  * @platform.paper book-read-in-place: The window is closed and Player#openBook shows the pages, a tick after the click.
  *     Not yet seen in a client.
@@ -184,7 +185,8 @@ final class LifeBooks implements Listener {
     /**
      * "Done" or "Sign" in any copy. Only the owner's own six pages are taken, and nothing of another player's. The new
      * data of a signed copy have no writable pages, so they are no copy any more and nothing is taken. The event's
-     * isSigning says nothing here: it is true for every written book.
+     * isSigning says nothing here: it is true for every written book. The copy is renewed a tick later: the game puts
+     * the item from before the event back into the hand once all handlers have run.
      */
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onCopyWritten(PlayerEditBookEvent event) {
@@ -201,7 +203,10 @@ final class LifeBooks implements Listener {
                 writer.sendMessage(Component.text(LifeBook.NOT_SIGNED));
             }
         }
-        Bukkit.getScheduler().runTask(plugin, writer::updateInventory);
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            renewHeld(writer);
+            writer.updateInventory();
+        });
     }
 
     private void keep(Player writer, ItemStack before, List<String> written) {
@@ -217,7 +222,6 @@ final class LifeBooks implements Listener {
         companions.recordNow(writer.getUniqueId());
         edit.cut().forEach(page -> writer.sendMessage(Component.text(LifeBook.cutLine(page))));
         edit.unread().forEach(page -> writer.sendMessage(Component.text(LifeBook.unreadLine(page))));
-        renewHeld(writer);
     }
 
     /** Their companion ended: nothing of them is kept here. */
