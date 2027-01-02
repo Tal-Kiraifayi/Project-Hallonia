@@ -23,6 +23,8 @@ public final class LifeBook {
     public static final int LOGINS_SHOWN = 13;
     public static final String NOT_KEPT = "What you wrote in the Book of Life could not be kept: your companion isn't"
             + " here, or can't save anything now.";
+    public static final String NOT_SIGNED = "The Book of Life can't be signed, so nothing of this was kept. Write"
+            + " again, and press \"Done\".";
     public static final String NOT_READ_YET = "The Book of Life is still being read. Try again in a moment.";
     /** Under its name in the pack's window. */
     public static final List<String> HOW_TO_USE = List.of("Left click: take a copy", "Right click: read it here");
@@ -55,6 +57,11 @@ public final class LifeBook {
     /** What its owner is told of a page whose end was left out. */
     public static String cutLine(int page) {
         return "Page " + page + " of the Book of Life was too long, so its end was left out.";
+    }
+
+    /** What its owner is told of a page of which nothing could be kept. */
+    public static String unreadLine(int page) {
+        return "Page " + page + " of the Book of Life could not be read, so it stays as it was.";
     }
 
     /** @param most the book ends at this page; older days are then in the log only */

@@ -324,7 +324,7 @@ final class LifeBookChecks {
         }
     }
 
-    /** The same, but the server renews the copy before it hears that it was opened: the client still shows the old one. */
+    /** The same, but the server renews the copy before it hears that it was opened: the client shows the old one. */
     private static final class OpenedAsItIsRenewed extends BookCheck {
         private List<String> asOpened;
 
@@ -339,8 +339,8 @@ final class LifeBookChecks {
 
         @Override
         public String claim() {
-            return "An owner opens an old copy whose renewal is on its way to their client, and writes on page 5: page 5"
-                    + " is kept, and page 4 stays as it was written since";
+            return "An owner opens an old copy whose renewal is on its way to their client, and writes on page 5:"
+                    + " page 5 is kept, and page 4 stays as it was written since";
         }
 
         @Override
@@ -372,8 +372,8 @@ final class LifeBookChecks {
 
         @Override
         public String claim() {
-            return "An owner who signs a copy is told that it can't be signed; their pages stay as they were, the copy in"
-                    + " hand is no signed book, and what it would have become is not taken for the Book of Life";
+            return "An owner who signs a copy is told that it can't be signed; their pages stay as they were, the copy"
+                    + " in hand is no signed book, and what it would have become is not taken for the Book of Life";
         }
 
         @Override
@@ -413,8 +413,8 @@ final class LifeBookChecks {
 
         @Override
         public String claim() {
-            return "A page that is missing from what the client sends, or has nothing in it that can be kept, stays as it"
-                    + " was, and its owner is told; a page whose text its owner took away is blank";
+            return "A page that is missing from what the client sends, or has nothing in it that can be kept, stays as"
+                    + " it was, and its owner is told; a page whose text its owner took away is blank";
         }
 
         @Override
@@ -426,9 +426,9 @@ final class LifeBookChecks {
             }), until(() -> !edits.isEmpty()), ticks(2), doIt(() -> {
                 expectPages("sent in part", true, "first", "second", "third");
                 List<String> told = player.told().stream().filter(line -> line.startsWith("Page ")).toList();
-                expect(told.size() == 2 && told.getFirst().startsWith("Page 4 ") && told.getLast().startsWith("Page 6 "),
-                        "sent in part: the owner was told " + told);
-                hold(copyOf(login.id(), "old"));
+                expect(told.size() == 2 && told.getFirst().startsWith("Page 4 ")
+                        && told.getLast().startsWith("Page 6 "), "sent in part: the owner was told " + told);
+                hold(copyOf(login.id(), "", "second", "third"));
             }), until(() -> held().get(3).equals("first")), ticks(SEEN), doIt(this::opens)),
                     writes(4, ""), List.of(() -> {
                         expectPages("emptied", true, "", "second", "third");

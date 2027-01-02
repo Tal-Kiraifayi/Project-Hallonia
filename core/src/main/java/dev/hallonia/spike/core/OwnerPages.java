@@ -30,8 +30,9 @@ public record OwnerPages(List<String> pages) {
     /**
      * @param pages what is kept from now on
      * @param cut the numbers, in the book, of the pages whose end was left out
+     * @param unread the numbers of the pages that stay as they were, as nothing that was sent for them can be kept
      */
-    public record Edit(OwnerPages pages, List<Integer> cut) {
+    public record Edit(OwnerPages pages, List<Integer> cut, List<Integer> unread) {
     }
 
     public OwnerPages {
@@ -62,25 +63,38 @@ public record OwnerPages(List<String> pages) {
 
     /**
      * These pages after their owner pressed "Done" in a copy, which sends the whole book. Only a page they changed is
-     * taken: a copy from a chest may have older pages than these, and would else put them back.
+     * taken: a copy from a chest may have older pages than these, and would else put them back. A page becomes blank
+     * only if it was sent, and sent blank: one that is missing or has nothing to keep stays as it is.
      *
-     * @param opened the pages the copy had as it was opened
-     * @param book all pages as they were sent
+     * @param opened the pages the copy had as it was opened; several if it is not known which of them the client showed
+     * @param book all pages as they were sent; the client leaves out the blank ones at its end
      */
-    public Edit edited(OwnerPages opened, List<String> book) {
-        List<String> typed = sixFrom(FIRST - 1, book);
+    public Edit edited(List<OwnerPages> opened, List<String> book) {
         List<String> kept = new ArrayList<>(pages);
         List<Integer> cut = new ArrayList<>();
+        List<Integer> unread = new ArrayList<>();
         for (int at = 0; at < COUNT; at++) {
-            String fits = fitting(typed.get(at));
-            if (!fits.equals(opened.pages.get(at))) {
+            int number = FIRST + at;
+            boolean sent = number <= book.size();
+            String typed = sent ? book.get(number - 1) : "";
+            String fits = fitting(typed);
+            boolean changed = !isAt(at, fits, opened);
+            if (changed && !sent || fits.isEmpty() && !typed.isBlank()) {
+                unread.add(number);
+                continue;
+            }
+            if (changed) {
                 kept.set(at, fits);
             }
-            if (!fits.equals(plain(typed.get(at)))) {
-                cut.add(FIRST + at);
+            if (!fits.equals(plain(typed))) {
+                cut.add(number);
             }
         }
-        return new Edit(new OwnerPages(kept), List.copyOf(cut));
+        return new Edit(new OwnerPages(kept), List.copyOf(cut), List.copyOf(unread));
+    }
+
+    private static boolean isAt(int at, String page, List<OwnerPages> anyOf) {
+        return anyOf.stream().anyMatch(opened -> opened.pages.get(at).equals(page));
     }
 
     /** Text with no formatting code, no control character but the new line, and no half of a character. */

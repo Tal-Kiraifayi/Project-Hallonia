@@ -63,9 +63,10 @@ class OwnerPagesTest {
 
     @Test
     void anEditNamesThePagesWhoseEndWasLeftOut() {
-        OwnerPages.Edit edit = OwnerPages.BLANK.edited(OwnerPages.BLANK,
-                book("fits", "a".repeat(1025), "ends blank \n\n", "\n".repeat(20) + "low"));
-        assertEquals(List.of(5, 7), edit.cut());
+        OwnerPages.Edit edit = OwnerPages.BLANK.edited(List.of(OwnerPages.BLANK),
+                book("fits", "a".repeat(1025), "ends blank \n\n"));
+        assertEquals(List.of(5), edit.cut());
+        assertEquals(List.of(), edit.unread());
         assertEquals(List.of("fits", "a".repeat(1024), "ends blank"), edit.pages().pages().subList(0, 3));
     }
 
@@ -74,17 +75,37 @@ class OwnerPagesTest {
     void anOldCopyPutsNoOldPageBack() {
         OwnerPages now = OwnerPages.in(book("new", ""));
         OwnerPages old = OwnerPages.in(book("old", ""));
-        assertEquals(OwnerPages.in(book("new", "mine")), now.edited(old, book("old", "mine")).pages());
-        assertEquals(OwnerPages.in(book("", "")), now.edited(old, book("", "")).pages());
+        assertEquals(OwnerPages.in(book("new", "mine")), now.edited(List.of(old), book("old", "mine")).pages());
+        assertEquals(OwnerPages.in(book("", "")), now.edited(List.of(old), book("", "")).pages());
+    }
+
+    /** The copy was renewed as it was opened, so the client may show the pages from before or after. */
+    @Test
+    void aPageIsChangedOnlyIfItIsNoneOfThoseThatMayHaveBeenOpened() {
+        OwnerPages now = OwnerPages.in(book("new", "five"));
+        OwnerPages old = OwnerPages.in(book("old", "five"));
+        assertEquals(OwnerPages.in(book("new", "mine")), now.edited(List.of(now, old), book("old", "mine")).pages());
+        assertEquals(OwnerPages.in(book("mine", "five")), now.edited(List.of(now, old), book("mine", "five")).pages());
+    }
+
+    /** Only codes, or text that begins below the last line: nothing of it can be kept, and it is not blank either. */
+    @Test
+    void aPageWithNothingToKeepStaysAsItWasAndIsNamed() {
+        OwnerPages now = OwnerPages.in(book("four", "five", "six"));
+        OwnerPages.Edit edit = now.edited(List.of(now), book("\u00a7\u0007", "\n".repeat(20) + "low", " \n"));
+        assertEquals(OwnerPages.in(book("four", "five")), edit.pages());
+        assertEquals(List.of(4, 5), edit.unread());
+        assertEquals(List.of(), edit.cut());
     }
 
     /** What a signed copy leaves, and a client that cuts the blank pages off at the end. */
     @Test
     void aBookThatEndsBeforeAPageEmptiesNothing() {
         OwnerPages now = OwnerPages.in(book("four", "five", "six"));
-        assertEquals(now, now.edited(now, List.of()).pages());
-        assertEquals(OwnerPages.in(book("four", "mine", "six")),
-                now.edited(now, List.of("1", "2", "3", "four", "mine")).pages());
+        assertEquals(now, now.edited(List.of(now), List.of()).pages());
+        OwnerPages.Edit edit = now.edited(List.of(now), List.of("1", "2", "3", "four", "mine"));
+        assertEquals(OwnerPages.in(book("four", "mine", "six")), edit.pages());
+        assertEquals(List.of(6), edit.unread());
     }
 
     @Test

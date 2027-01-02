@@ -6,6 +6,7 @@ import dev.hallonia.spike.core.loop.LifeBook;
 import dev.hallonia.spike.paper.items.Items;
 import dev.hallonia.spike.paper.pack.CompanionPack;
 import dev.hallonia.spike.paper.pack.LifeBookItem;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -24,8 +25,8 @@ import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryOpenEvent;
 import org.bukkit.event.player.PlayerEditBookEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.plugin.Plugin;
 
 /**
@@ -43,15 +44,22 @@ import org.bukkit.plugin.Plugin;
 final class LifeBooks implements Listener {
     /** Between two renewals of a held copy, and two copies taken by one player: a second. */
     static final int PAUSE_TICKS = 20;
-    private static final int OFF_HAND = 40;
     private final Plugin plugin;
     private final CompanionRoster companions;
     private final LoopCompanions loop;
     private final CompanionSettings settings;
     private final Map<UUID, Integer> lastCopyAt = new HashMap<>();
-    /** What the owner's pages were in the copy they opened last, until they have written in it. */
-    private final Map<UUID, OwnerPages> opened = new HashMap<>();
+    /** What the owner's pages may have been in the copy they opened last, until they have written in it. */
+    private final Map<UUID, List<OwnerPages>> opened = new HashMap<>();
+    private final Map<Hand, Renewed> renewed = new HashMap<>();
     private int ticks;
+
+    private record Hand(UUID ownerId, EquipmentSlot slot) {
+    }
+
+    /** The last renewal of what is in a hand: its tick, and the owner's pages the copy had before it. */
+    private record Renewed(int tick, OwnerPages before) {
+    }
 
     LifeBooks(Plugin plugin, CompanionRoster companions, LoopCompanions loop, CompanionSettings settings) {
         this.plugin = plugin;
@@ -133,19 +141,21 @@ final class LifeBooks implements Listener {
     }
 
     private void renewHeld(Player owner) {
-        PlayerInventory has = owner.getInventory();
-        renew(owner, has.getItemInMainHand(), true);
-        renew(owner, has.getItemInOffHand(), false);
+        renew(owner, EquipmentSlot.HAND);
+        renew(owner, EquipmentSlot.OFF_HAND);
     }
 
     /** Only the pages are set, and only if they differ: each change is sent to all who see the hand. */
-    private void renew(Player owner, ItemStack held, boolean mainHand) {
+    private void renew(Player owner, EquipmentSlot hand) {
+        ItemStack held = owner.getInventory().getItem(hand);
         if (isCopyOf(owner, held)) {
-            pages(owner.getUniqueId(), LifeBook.PAGES_IN_A_COPY)
-                    .filter(pages -> !pages.equals(LifeBookItem.pagesOf(held)))
-                    .ifPresent(pages -> owner.getInventory().setItem(
-                            mainHand ? owner.getInventory().getHeldItemSlot() : OFF_HAND,
-                            LifeBookItem.with(pages, held)));
+            List<String> before = LifeBookItem.pagesOf(held);
+            pages(owner.getUniqueId(), LifeBook.PAGES_IN_A_COPY).filter(pages -> !pages.equals(before))
+                    .ifPresent(pages -> {
+                        owner.getInventory().setItem(hand, LifeBookItem.with(pages, held));
+                        renewed.put(new Hand(owner.getUniqueId(), hand),
+                                new Renewed(Bukkit.getCurrentTick(), OwnerPages.in(before)));
+                    });
         }
     }
 
@@ -153,15 +163,29 @@ final class LifeBooks implements Listener {
         return LifeBookItem.ownerOf(item).filter(owner.getUniqueId()::equals).isPresent();
     }
 
-    /** Their client opens the copy as it is now; it may be renewed in the hand while they write. */
+    /**
+     * Their client opens the copy as it shows it, and it may be renewed in the hand while they write. A renewal of the
+     * last second may not have reached the client, so the pages before it count too. Not those of an older one: an
+     * owner who takes their last text away would else get it back.
+     */
     @EventHandler(priority = EventPriority.MONITOR)
     public void onCopyOpened(PlayerInteractEvent event) {
         if (event.getAction().isRightClick() && isCopyOf(event.getPlayer(), event.getItem())) {
-            opened.put(event.getPlayer().getUniqueId(), OwnerPages.in(LifeBookItem.pagesOf(event.getItem())));
+            UUID ownerId = event.getPlayer().getUniqueId();
+            List<OwnerPages> mayShow = new ArrayList<>(List.of(OwnerPages.in(LifeBookItem.pagesOf(event.getItem()))));
+            Renewed last = renewed.get(new Hand(ownerId, event.getHand()));
+            if (last != null && Bukkit.getCurrentTick() - last.tick() <= PAUSE_TICKS) {
+                mayShow.add(last.before());
+            }
+            opened.put(ownerId, mayShow);
         }
     }
 
-    /** "Done" in any copy. Only the owner's own six pages are taken, and nothing of another player's. */
+    /**
+     * "Done" or "Sign" in any copy. Only the owner's own six pages are taken, and nothing of another player's. The new
+     * data of a signed copy have no writable pages, so they are no copy any more and nothing is taken. The event's
+     * isSigning says nothing here: it is true for every written book.
+     */
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onCopyWritten(PlayerEditBookEvent event) {
         Player writer = event.getPlayer();
@@ -170,15 +194,20 @@ final class LifeBooks implements Listener {
             return;
         }
         if (isCopyOf(writer, before) && companions.isThePresentLogin(writer)) {
-            keep(writer, before, LifeBookItem.pagesOf(LifeBookItem.of(event.getNewBookMeta())));
+            ItemStack after = LifeBookItem.of(event.getNewBookMeta());
+            if (isCopyOf(writer, after)) {
+                keep(writer, before, LifeBookItem.pagesOf(after));
+            } else {
+                writer.sendMessage(Component.text(LifeBook.NOT_SIGNED));
+            }
         }
         Bukkit.getScheduler().runTask(plugin, writer::updateInventory);
     }
 
     private void keep(Player writer, ItemStack before, List<String> written) {
         DemoCompanion companion = companions.of(writer.getUniqueId());
-        OwnerPages asOpened = Optional.ofNullable(opened.remove(writer.getUniqueId()))
-                .orElseGet(() -> OwnerPages.in(LifeBookItem.pagesOf(before)));
+        List<OwnerPages> asOpened = Optional.ofNullable(opened.remove(writer.getUniqueId()))
+                .orElseGet(() -> List.of(OwnerPages.in(LifeBookItem.pagesOf(before))));
         if (companion == null || companion.pack().standstill().isPresent()) {
             writer.sendMessage(Component.text(LifeBook.NOT_KEPT));
             return;
@@ -187,6 +216,7 @@ final class LifeBooks implements Listener {
         companion.pack().ownerPagesAre(edit.pages());
         companions.recordNow(writer.getUniqueId());
         edit.cut().forEach(page -> writer.sendMessage(Component.text(LifeBook.cutLine(page))));
+        edit.unread().forEach(page -> writer.sendMessage(Component.text(LifeBook.unreadLine(page))));
         renewHeld(writer);
     }
 
@@ -194,5 +224,6 @@ final class LifeBooks implements Listener {
     void ended(UUID ownerId) {
         lastCopyAt.remove(ownerId);
         opened.remove(ownerId);
+        renewed.keySet().removeIf(hand -> hand.ownerId().equals(ownerId));
     }
 }
