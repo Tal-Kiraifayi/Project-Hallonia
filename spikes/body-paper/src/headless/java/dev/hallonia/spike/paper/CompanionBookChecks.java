@@ -41,8 +41,8 @@ final class CompanionBookChecks {
 
     static List<Check> all() {
         return List.of(new DeathAndReturnInTheLog(), new BookTellsADeathAndAReturn(true),
-                new BookTellsADeathAndAReturn(false), new JobThatEndsByItself(), new JoinThatThrowsAndTheBook(), new RefusedBody(true),
-                new RefusedBody(false), new PackThatCannotBeRead(), new DeathATickHasSeen(),
+                new BookTellsADeathAndAReturn(false), new JobThatEndsByItself(),
+                new JoinThatThrowsAndTheBook(), new RefusedBody(true), new RefusedBody(false), new PackThatCannotBeRead(), new DeathATickHasSeen(),
                 new DeathNoTickHasSeen("decision_log_death_just_before_a_quit", "in the tick of its owner's quit"),
                 new DeathNoTickHasSeen("decision_log_death_during_a_second_logins_wait",
                         "while it waits for its owner's second login, before the server stops,"),
