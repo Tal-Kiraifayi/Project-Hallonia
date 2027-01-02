@@ -422,6 +422,10 @@ final class ProtectedFurnaceChecks {
 
         @Override
         Outcome play(int tick) {
+            if (tick < START_AT) {
+                // The scene plays from one tick before: its owner is alive then, and no smelt is in hand yet.
+                return null;
+            }
             if (tick == START_AT) {
                 heard = heard();
                 player.die();
