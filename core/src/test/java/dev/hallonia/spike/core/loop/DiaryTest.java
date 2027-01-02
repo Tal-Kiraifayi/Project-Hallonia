@@ -175,8 +175,9 @@ class DiaryTest {
     /** As {@code /companion book} does it: the log's own reader, line by line, until the diary has enough. */
     private List<String> toldFromTheLog(List<Map<String, Object>> newestFirst) throws IOException {
         Files.writeString(folder.resolve("2027-01-01.jsonl"), IntStream.range(0, newestFirst.size())
-                .mapToObj(at -> "key " + (newestFirst.size() - 1 - at) + "\n").collect(Collectors.joining()));
-        DiaryReader reader = new DiaryReader(folder, text -> newestFirst.get(Integer.parseInt(text.substring(4))));
+                .mapToObj(at -> "\"companion\":\"key\" " + (newestFirst.size() - 1 - at) + "\n").collect(Collectors.joining()));
+        DiaryReader reader =
+                new DiaryReader(folder, text -> newestFirst.get(Integer.parseInt(text.substring(text.indexOf(' ') + 1))));
         return diary.sentences(reader.newest("key", line -> Diary.isEntry(line, true), diary::isEnough).lines());
     }
 

@@ -27,6 +27,7 @@ Each answer is quoted here only. Words in quotation marks after an option's name
 | A8 | A stop after two deaths at the same job, typed | "No. What you can do is it will keep going, and then the person will tell the companion to stop and go to something new if they actually want that. There may be cases where you just end up dying a lot, and that goes for the player as much as the companion. That's part of playing Minecraft on something other than peaceful or easy." |
 | A9 | May it be built, in three steps, with plain facts on page 3 (what the companion does, when it comes back, how long it waits for you) | "Yes, all three steps (Recommended)": "Each step merges after review and all tests, and is listed for you. You see the finished book in a recording." |
 | A10 | Whether the diary shows places and the owner's words | "Yes, as in the log (Recommended)": "Day 12: Ranger died at 120, 64, -310 by a creeper, while mining iron." And: "A settings switch turns places and words off." |
+| A11 | Page 2 when there are more logins than it has lines for | "Newest 13 and a count (Recommended)": "One page, always the same size. Nothing is deleted from the log." |
 
 Errors in the book, and when the owner hears of an order of the AI's that was refused: the answers on X-03, in the
 [requirements](hallonia-refined-requirements.md), section 5.11.
@@ -38,7 +39,7 @@ A page shows 14 lines of about 20 characters; a book holds 100 pages.
 | Page | Content | Who writes | Limit (Proposed) |
 |---|---|---|---|
 | 1 | Name; the day first made | Server | 2 lines |
-| 2 | "Logins: 8", then `2026-12-30,20:55`, newest first, UTC as in the log | Server | The newest 13 under a count (Confirmed, section 8, question 1) |
+| 2 | "Logins: 8", then `2026-12-30,20:55`, newest first, UTC as in the log | Server | The newest 13 under a count (Confirmed, A11) |
 | 3 | "About me": what they do, when they come back, how long they wait (A9) | Server | 14 lines |
 | 4 to 9 | Blank | **The owner** | 14 lines, 1,024 bytes a page |
 | 10 on | The diary, newest day first | Server | To page 100 in the companion's pack, to page 30 in a copy |
@@ -72,8 +73,8 @@ it has enough. Hypothesis: about a second for each 100 MB when someone was away 
 - `/companion book` tells the newest 10 entries in chat, the newest last: jobs that ended, deaths, returns, errors and
   what the owner asked the AI. It works while the companion is dead or away, and if nobody came. One read at a time
   for each owner, and a pause of 3 seconds after each answer: typed in it, the same answer is told again from memory.
-- Day 1 is the UTC day of the oldest file that names the companion, looked up by reading from the oldest file on, once
-  for each owner between two starts; nothing older is read for them. Each request reads back until the
+- Day 1 is the UTC day of the oldest file with a line of the companion's own, looked up by reading from the oldest file
+  on, once for all companions between two starts; nothing older is read for them. Each request reads back until the
   entries it tells have their whole count, or to that day, but 200 entries at most: a count cut off there says so,
   "(at least 100 times)". One read goes back 64 MB at most and one book is read at a time on the server, in chat or in
   the pack ([LIM-37](known-issues.md)).
@@ -218,8 +219,8 @@ under the limit.
 
 ## 8. Not decided
 
-1. **Page 2:** the owner asked for all logins (A4); one page holds 13. Answered by the owner on 2027-01-01, Confirmed:
-   the page shows the newest 13 and a count, and all logins stay in the log (`LifeBook.LOGINS_SHOWN`). Still Proposed,
+1. **Page 2:** the owner asked for all logins (A4); one page holds 13. Settled by A11, Confirmed: the page
+   shows the newest 13 and a count, and all logins stay in the log (`LifeBook.LOGINS_SHOWN`). Still Proposed,
    and also less than all: a second login within 120 seconds is not listed as a visit of its own.
 2. **Profiles:** A1 answers a question about profile files, and A4 says that the owner's pages do nothing yet. How a
    profile is written and loaded in V1 stays open ([requirements, open conflicts](hallonia-refined-requirements.md)).

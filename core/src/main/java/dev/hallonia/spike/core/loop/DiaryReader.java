@@ -10,11 +10,11 @@ import java.nio.file.StandardOpenOption;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
@@ -22,12 +22,18 @@ import java.util.stream.Stream;
 /**
  * Reads one companion's lines of the decision log from the newest back (the Book of Life's design, section 3), so that
  * the newest entries are found without reading whole files. It holds one block and one line of a file at a time. Slow
- * on a long log: never call it on the server's main thread. Each companion's first day is looked up once and
- * remembered, and nothing older is read for them: day files are deleted at the server's start only. That look reads a
- * past day's file once at most for each companion; every read of the newest lines ends at {@link #MOST_BYTES}.
+ * on a long log: never call it on the server's main thread. Each companion's first day is remembered, and nothing older
+ * is read for them: day files are deleted at the server's start only. One look from the oldest file on finds the first
+ * days of all companions, and reads a past day's file once at most; every read of the newest lines ends at
+ * {@link #MOST_BYTES}.
  */
 public final class DiaryReader {
     static final int BLOCK = 64 * 1024;
+    /**
+     * As the log's writer puts it, in every line before anything a person wrote ({@link LogLine#toMap}); within a text it
+     * can't come, as its quotes are escaped there. So no line is parsed for a first day.
+     */
+    private static final String COMPANION_IS = "\"companion\":\"";
     /** A longer line is passed over, so that a broken file can't fill the memory; the log's own are far shorter. */
     static final int LONGEST_LINE = 256 * 1024;
     /** So much is read back at most for the newest lines, over all files (Proposed, LIM-37): under a second's work. */
@@ -36,9 +42,10 @@ public final class DiaryReader {
     private final Path folder;
     private final Function<String, Object> json;
     private final long mostBytes;
-    private final Map<String, LocalDate> firstDays = new ConcurrentHashMap<>();
-    /** The newest past day up to which no file names this companion. */
-    private final Map<String, LocalDate> notNamedUpTo = new ConcurrentHashMap<>();
+    /** Of every companion met in the files looked through so far. */
+    private final Map<String, LocalDate> firstDays = new HashMap<>();
+    /** The newest past day whose file, with all older ones, was looked through for first days. */
+    private LocalDate lookedThroughUpTo = LocalDate.MIN;
 
     /**
      * @param lines the newest first
@@ -109,28 +116,42 @@ public final class DiaryReader {
         return new Found(found, allowance.refused);
     }
 
-    /** The day of the oldest file that names this companion; empty if none does. */
-    public Optional<LocalDate> firstDay(String companion) throws IOException {
-        LocalDate known = firstDays.get(companion);
-        if (known != null) {
-            return Optional.of(known);
+    /** The day of the oldest file with a line of this companion's; empty if there is none. */
+    public synchronized Optional<LocalDate> firstDay(String companion) throws IOException {
+        if (!firstDays.containsKey(companion)) {
+            lookForFirstDaysUntilMet(companion);
         }
+        return Optional.ofNullable(firstDays.get(companion));
+    }
+
+    /** Goes on where the last look ended. Each file is read whole, for the first days of all it names. */
+    private void lookForFirstDaysUntilMet(String companion) throws IOException {
         List<Path> files = dayFilesNewestFirst();
         for (Path file : files.reversed()) {
             LocalDate day = dayOf(file);
-            if (!day.isAfter(notNamedUpTo.getOrDefault(companion, LocalDate.MIN))) {
+            if (!day.isAfter(lookedThroughUpTo)) {
                 continue;
             }
-            if (!backwards(file, new Allowance(Long.MAX_VALUE), text -> !text.contains(companion))) {
-                firstDays.put(companion, day);
-                return Optional.of(day);
-            }
+            backwards(file, new Allowance(Long.MAX_VALUE), text -> {
+                companionOf(text).ifPresent(met -> firstDays.putIfAbsent(met, day));
+                return true;
+            });
             if (!file.equals(files.getFirst())) {
                 // The newest is still written to.
-                notNamedUpTo.put(companion, day);
+                lookedThroughUpTo = day;
+            }
+            if (firstDays.containsKey(companion)) {
+                return;
             }
         }
-        return Optional.empty();
+    }
+
+    /** Whose line this is, without reading the rest of it; empty for a line about nobody. */
+    private static Optional<String> companionOf(String text) {
+        int field = text.indexOf(COMPANION_IS);
+        int start = field + COMPANION_IS.length();
+        int end = field < 0 ? -1 : text.indexOf('"', start);
+        return end < 0 ? Optional.empty() : Optional.of(text.substring(start, end));
     }
 
     /** Of one of {@link #dayFilesNewestFirst}, which all have a day. */

@@ -20,13 +20,14 @@ import org.junit.jupiter.api.io.TempDir;
 /**
  * Expectations: the Book of Life's design, section 2 (the count of all logins, the newest first; the diary, newest
  * first) and section 3 (the log is read backwards, and no more of it than needed, 64 MB at most: LIM-37). A line in the
- * file is {@code <companion>|<number>}, which stands for the core's own line of that number.
+ * file names its companion as the log's own do, then has {@code |<number>}, which stands for the core's own line of that
+ * number.
  */
 class BookLogTest {
     private static final String WREN = "wren-key";
     private static final Instant START = Instant.parse("2026-12-30T20:55:10.000Z");
-    /** Bytes: each of the first ten lines has 11 with its end. */
-    private static final long OVER_TWO_LINES = 25;
+    /** Bytes: each of the first ten lines has 25 with its end. */
+    private static final long OVER_TWO_LINES = 55;
 
     @TempDir
     private Path folder;
@@ -50,8 +51,8 @@ class BookLogTest {
     /** Written to the log, then told of, as the game does it; each line a minute after the one before. */
     private void write(LogLine line) throws IOException {
         lines.add(line);
-        Files.writeString(folder.resolve("2026-12-30.jsonl"), WREN + "|" + (lines.size() - 1) + "\n",
-                StandardCharsets.UTF_8, StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+        Files.writeString(folder.resolve("2026-12-30.jsonl"),
+                "\"companion\":\"" + WREN + "\"|" + (lines.size() - 1) + "\n", StandardCharsets.UTF_8, StandardOpenOption.CREATE, StandardOpenOption.APPEND);
         if (book != null) {
             book.heard(line);
         }
@@ -107,6 +108,33 @@ class BookLogTest {
         LifeBook.FromLog read = book.read();
         assertEquals(2, read.logins());
         assertEquals(2, read.diary().size());
+    }
+
+    /** So the bound of a read is the bound of an opening of the book (LIM-37). */
+    @Test
+    void theLoginsAndTheDiaryAreReadInOneGo() throws IOException {
+        made(DecisionLines.Made.JOINED);
+        error(KnownError.UNKNOWN);
+        made(DecisionLines.Made.JOINED);
+        LifeBook.FromLog read = newBook().read();
+        assertEquals(2, read.logins());
+        assertEquals(List.of("Day 1: Ranger met an error: unknown."), read.diary());
+        assertEquals(3, parsed, "each line once");
+    }
+
+    /** The diary is back at what it knew before the bound ended the look for older logins: its count is exact. */
+    @Test
+    void aBoundThatCutsTheLoginsOnlyLeavesTheDiaryWhole() throws IOException {
+        made(DecisionLines.Made.JOINED);
+        error(KnownError.UNKNOWN);
+        newBook(OVER_TWO_LINES).read();
+        error(KnownError.UNKNOWN);
+        book.read();
+        made(DecisionLines.Made.JOINED);
+        LifeBook.FromLog read = book.read();
+        assertEquals(2, read.logins());
+        assertTrue(read.loginsCutOff());
+        assertEquals(List.of("Day 1: Ranger met an error: unknown. (2 times)"), read.diary());
     }
 
     @Test

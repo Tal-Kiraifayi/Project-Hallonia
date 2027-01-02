@@ -460,7 +460,7 @@ The checks of story S0.2.5, the decision log (`DecisionLogChecks`, and through t
 | `decision_log_death_just_before_it_leaves` | The same in the tick it leaves by itself. Tested in server run 199 |
 | `decision_log_death_just_before_a_hold` | Killed, then `/companion hold` before its first tick dead, which sets the job aside: the line names the job all the same. Tested in server run 199 |
 | `decision_log_death_just_before_a_new_job` | The same with another job given: the line names the one it died at. Tested in server run 199 |
-| `decision_log_follow_and_hold_typed_quickly_are_counted` | LIM-36: follow and hold typed 30 times at once, then the owner quits: 10 `order_typed` lines with their `table_row` lines, and one more with `times` 20 before `companion_ended`. Not run yet |
+| `decision_log_follow_and_hold_typed_quickly_are_counted` | LIM-36: follow and hold typed 30 times at once, then another owner's join fails and the owner quits: 10 `order_typed` lines with their `table_row` lines, and one more with `times` 20 before the other owner's `error` line. Not run yet |
 | `decision_log_death_told_at_its_tick_is_not_told_at_the_quit` | Killed, ticked once dead, then its owner quits: one `companion_died` line, not two. Tested in server run 199 |
 | `decision_log_job_that_ends_by_itself` | One `job_ended` line with the job's name, reason and tally. Tested in server run 199 |
 | `decision_log_join_that_throws_and_the_book` | The welcome line throws, so nobody came: one `error` line with the code `unknown`, and `/companion book` tells the owner, who has no companion, "Day 1: Ranger met an error: unknown." Tested in server run 199 |
@@ -769,7 +769,7 @@ server run 199 at a0906d39 (GitHub run 53251517767), 2027-01-01, 5 of 5 starts w
 failing as named. Of the 20 planted faults of the book 18 were shown. "The game's recipe copies the book" was not: a copy
 has no signed content any more, so what was planted was taken off again. "A librarian buys the book" got no verdict:
 `life_book_is_wanted_by_nobody` failed as it should in that start's server log, but its results file was cut off in the
-row of another check, whose detail held half a character.
+row of another check, whose detail held half a character. Since then the runner writes such a half as "?" (not run yet).
 
 Two checks more, `job_after_death_dropped_while_dead_leaves_it_on_hold` and
 `decision_log_follow_and_hold_typed_quickly_are_counted`: 884 in all, 880 expected to pass, the same 4 known gaps. Not
