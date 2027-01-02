@@ -58,7 +58,9 @@ public final class BookLog {
                 logins = withNewer(logins, BookLog::isLogin, Integer.MAX_VALUE);
                 counted = true;
             } finally {
-                newLogin |= !counted;
+                if (!counted) {
+                    newLogin = true;
+                }
             }
         }
         entries = withNewer(entries, line -> Diary.isEntry(line, placesAndWords), MOST_ENTRIES);
