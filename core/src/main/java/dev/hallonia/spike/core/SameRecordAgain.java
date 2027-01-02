@@ -21,9 +21,11 @@ public final class SameRecordAgain<R> {
      * @param besideChanged the same for the pieces beside the pack
      * @param failedSlots the slots whose piece could not be made into bytes
      * @param failedBeside the same beside the pack
+     * @param ownerPages what the owner has written in the companion's book
      */
     public record Signs(boolean slotsChanged, boolean besideChanged, List<Integer> failedSlots,
-                        List<Integer> failedBeside, int food, double saturation, OptionalDouble health) {
+                        List<Integer> failedBeside, int food, double saturation, OptionalDouble health,
+                        OwnerPages ownerPages) {
         public Signs {
             failedSlots = List.copyOf(failedSlots);
             failedBeside = List.copyOf(failedBeside);
@@ -32,7 +34,8 @@ public final class SameRecordAgain<R> {
         boolean sameAs(Signs before) {
             return !slotsChanged && !besideChanged && failedSlots.equals(before.failedSlots)
                     && failedBeside.equals(before.failedBeside) && food == before.food
-                    && Double.compare(saturation, before.saturation) == 0 && health.equals(before.health);
+                    && Double.compare(saturation, before.saturation) == 0 && health.equals(before.health)
+                    && ownerPages.equals(before.ownerPages);
         }
     }
 

@@ -1,0 +1,146 @@
+package dev.hallonia.spike.core.loop;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.hallonia.spike.core.KnownError;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+/**
+ * Expectations: the Book of Life's design, section 2 (the count of all logins, the newest first; the diary, newest
+ * first) and section 3 (the log is read backwards, and no more of it than needed). A line in the file is
+ * {@code <companion>|<number>}, which stands for the core's own line of that number.
+ */
+class BookLogTest {
+    private static final String WREN = "wren-key";
+    private static final Instant START = Instant.parse("2026-12-30T20:55:10.000Z");
+
+    @TempDir
+    private Path folder;
+
+    private final List<LogLine> lines = new ArrayList<>();
+    private int parsed;
+    private BookLog book;
+
+    private BookLog newBook() {
+        book = new BookLog(new DiaryReader(folder, text -> {
+            parsed++;
+            return lines.get(Integer.parseInt(text.split("\\|")[1])).toMap();
+        }), WREN, "Ranger", true);
+        return book;
+    }
+
+    /** Written to the log, then told of, as the game does it; each line a minute after the one before. */
+    private void write(LogLine line) throws IOException {
+        lines.add(line);
+        Files.writeString(folder.resolve("2026-12-30.jsonl"), WREN + "|" + (lines.size() - 1) + "\n",
+                StandardCharsets.UTF_8, StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+        if (book != null) {
+            book.heard(line);
+        }
+    }
+
+    private Instant next() {
+        return START.plusSeconds(60L * lines.size());
+    }
+
+    private void made(DecisionLines.Made why) throws IOException {
+        write(DecisionLines.companionMade(next(), WREN, why));
+    }
+
+    private void error(KnownError which) throws IOException {
+        write(DecisionLines.lifeEvent(next(), WREN, LifeEvent.error(which)));
+    }
+
+    @Test
+    void loginsAreTheVisitsAndTheirTimesAsTheOwnerAskedForThem() throws IOException {
+        made(DecisionLines.Made.JOINED);
+        made(DecisionLines.Made.FRESH);
+        made(DecisionLines.Made.REPLACED);
+        made(DecisionLines.Made.JOINED);
+        LifeBook.FromLog read = newBook().read();
+        assertEquals(2, read.logins());
+        assertEquals(List.of("2026-12-30,20:58", "2026-12-30,20:55"), read.newestLogins());
+        assertEquals("2026-12-30", read.firstDay().orElseThrow().toString());
+    }
+
+    @Test
+    void allLoginsAreCountedAndOnlyTheShownAreHandedOut() throws IOException {
+        for (int visit = 0; visit < 20; visit++) {
+            made(DecisionLines.Made.JOINED);
+        }
+        LifeBook.FromLog read = newBook().read();
+        assertEquals(20, read.logins());
+        assertEquals(LifeBook.LOGINS_SHOWN, read.newestLogins().size());
+    }
+
+    @Test
+    void whatIsNewComesFirstAndNothingOlderIsReadAgain() throws IOException {
+        made(DecisionLines.Made.JOINED);
+        error(KnownError.BODY_REFUSED);
+        newBook().read();
+        error(KnownError.UNKNOWN);
+        assertTrue(book.hasNews());
+        parsed = 0;
+        assertEquals(List.of("Day 1: Ranger met an error: unknown.", "Day 1: Ranger met an error: body-refused."),
+                book.read().diary());
+        assertEquals(2, parsed, "the new line and the newest known one");
+        made(DecisionLines.Made.JOINED);
+        LifeBook.FromLog read = book.read();
+        assertEquals(2, read.logins());
+        assertEquals(2, read.diary().size());
+    }
+
+    @Test
+    void onlyALoginOrAnEntryIsNews() throws IOException {
+        made(DecisionLines.Made.JOINED);
+        newBook().read();
+        made(DecisionLines.Made.FRESH);
+        assertFalse(book.hasNews());
+        made(DecisionLines.Made.JOINED);
+        assertTrue(book.hasNews());
+        book.read();
+        assertFalse(book.hasNews());
+    }
+
+    /** No login is lost by a read that failed once. */
+    @Test
+    void aReadThatThrewCountsItsLoginsAtTheNext() throws IOException {
+        made(DecisionLines.Made.JOINED);
+        newBook();
+        Path noFile = Files.createDirectory(folder.resolve("2026-12-29.jsonl"));
+        assertThrows(IOException.class, book::read);
+        Files.delete(noFile);
+        error(KnownError.UNKNOWN);
+        assertTrue(book.hasNews());
+        assertEquals(1, book.read().logins());
+    }
+
+    @Test
+    void noMoreThanTheMostEntriesAreKept() throws IOException {
+        for (int entry = 0; entry < BookLog.MOST_ENTRIES + 5; entry++) {
+            error(entry % 2 == 0 ? KnownError.UNKNOWN : KnownError.BODY_REFUSED);
+        }
+        assertEquals(BookLog.MOST_ENTRIES, newBook().read().diary().size());
+        error(KnownError.BODY_REFUSED);
+        List<String> diary = book.read().diary();
+        assertEquals(BookLog.MOST_ENTRIES, diary.size());
+        assertEquals("Day 2: Ranger met an error: body-refused.", diary.getFirst());
+    }
+
+    @Test
+    void aCompanionTheLogDoesNotKnowHasNothing() throws IOException {
+        assertEquals(LifeBook.FromLog.nothingBut(List.of()), newBook().read());
+    }
+}

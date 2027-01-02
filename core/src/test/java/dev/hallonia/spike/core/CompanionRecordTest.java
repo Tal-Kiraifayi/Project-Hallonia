@@ -101,6 +101,51 @@ class CompanionRecordTest {
         assertEquals(Reading.Kind.FOUND, CompanionRecord.read(store).kind());
     }
 
+    private static final OwnerPages WRITTEN = OwnerPages.in(List.of("", "", "", "Hello", "", "\u00e9"));
+
+    private static CompanionRecord written(OwnerPages pages) {
+        return new CompanionRecord(Map.of(0, SWORD), List.of(), List.of(), 17, 3.5, OptionalDouble.empty(), pages);
+    }
+
+    /** The Book of Life's design, section 5: what its owner wrote is kept in the record, beside the pack. */
+    @Test
+    void theOwnersPagesComeBackAndStayWithEveryCopyOfTheRecord() {
+        MapRecordStore store = new MapRecordStore();
+        written(WRITTEN).write(store);
+        CompanionRecord read = CompanionRecord.read(store).record();
+        assertEquals(WRITTEN, read.ownerPages());
+        assertEquals(WRITTEN, read.copy().ownerPages());
+        assertEquals(WRITTEN, read.withUnread(List.of()).ownerPages());
+        assertEquals(WRITTEN, read.without(List.of(new CompanionRecord.LeftOut(0, -1, SWORD))).ownerPages());
+        assertFalse(read.equals(written(OwnerPages.BLANK)));
+    }
+
+    @Test
+    void blankPagesHaveNoKeyAndARecordWithoutItHasBlankOnes() {
+        MapRecordStore store = new MapRecordStore();
+        written(WRITTEN).write(store);
+        assertTrue(store.has("pages"));
+        written(OwnerPages.BLANK).write(store);
+        assertFalse(store.has("pages"));
+        assertEquals(OwnerPages.BLANK, CompanionRecord.read(store).record().ownerPages());
+    }
+
+    @Test
+    void theOwnersPagesCountForTheBoundAndAreNotANewerVersionsKey() {
+        MapRecordStore store = new MapRecordStore();
+        written(WRITTEN).write(store);
+        assertEquals(0, CompanionRecord.outsideOf(store));
+        assertEquals(written(OwnerPages.BLANK).counted(0) + WRITTEN.bytes().length, written(WRITTEN).counted(0));
+    }
+
+    @Test
+    void pagesThatAreNoBytesMakeTheRecordUnreadable() {
+        MapRecordStore store = new MapRecordStore();
+        written(WRITTEN).write(store);
+        store.putInteger("pages", 6);
+        assertEquals(Reading.Kind.UNREADABLE, CompanionRecord.read(store).kind());
+    }
+
     @Test
     void missingEmptyAndUnreadableAreThreeAnswers() {
         MapRecordStore empty = new MapRecordStore();

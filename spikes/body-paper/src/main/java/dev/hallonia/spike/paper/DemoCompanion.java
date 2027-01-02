@@ -929,6 +929,7 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
     void isAsItWent(Restored<ItemStack> items, CompanionRecord record, PackHandOver.PackWrite write,
                     PackHandOver.PackLook look) {
         PackHandOver.restore(items.slots(), pack, write, look);
+        pack.ownerPagesAre(record.ownerPages());
         items.beside().forEach(meal::keepUntilThereIsRoom);
         isFedAs(record.food(), record.saturation());
         record.health().ifPresent(presence::firstBodyStartsAt);
@@ -973,6 +974,7 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
                  PackHandOver.PackLook look) {
         CompanionPack staged = new CompanionPack(name);
         PackHandOver.restore(items.slots(), staged, write, look);
+        staged.ownerPagesAre(record.ownerPages());
         hasOnly(staged, items.beside(), write, look);
         isFedAs(record.food(), record.saturation());
     }

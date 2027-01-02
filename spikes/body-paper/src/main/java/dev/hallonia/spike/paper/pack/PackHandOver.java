@@ -48,6 +48,7 @@ public final class PackHandOver {
     public static SlotHandOver.Result carry(CompanionPack from, CompanionPack to, Supplier<Location> besideOwner,
                                      Supplier<Location> whereItStands, Consumer<String> log, PackWrite write) {
         from.handedOver();
+        to.ownerPagesAre(from.ownerPages());
         return SlotHandOver.carry(CompanionPack.CARRIED_SLOTS, new SlotHandOver.Ports<>(
                 slot -> from.getInventory().getItem(slot),
                 ItemStack::isEmpty,
@@ -70,6 +71,7 @@ public final class PackHandOver {
      */
     public static boolean stage(CompanionPack from, CompanionPack to, Consumer<String> log, PackWrite write,
             PackLook look) {
+        to.ownerPagesAre(from.ownerPages());
         return PackStage.fill(CompanionPack.CARRIED_SLOTS, new PackStage.Ports<>(
                 slot -> from.getInventory().getItem(slot),
                 ItemStack::isEmpty,
@@ -111,6 +113,7 @@ public final class PackHandOver {
      * @throws IllegalStateException if a slot is not surely so; the pack may then be half filled, and is of no use
      */
     public static void replace(CompanionPack staged, CompanionPack to, PackWrite write, PackLook look) {
+        to.ownerPagesAre(staged.ownerPages());
         for (int slot : CompanionPack.CARRIED_SLOTS) {
             ItemStack item = staged.getInventory().getItem(slot);
             if (item == null) {

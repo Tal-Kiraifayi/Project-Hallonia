@@ -84,10 +84,19 @@ public record Diary(String name, LocalDate firstDay, boolean placesAndWords) {
      * so is the same death and return again, so that one that dies again and again does not fill the book (Proposed).
      */
     public List<String> sentences(List<Map<String, Object>> newestFirst) {
+        return told(newestFirst, MOST_READ).stream().limit(NEWEST_TOLD).toList().reversed();
+    }
+
+    /**
+     * All entries of these lines, the newest first, counted as in {@link #sentences}.
+     *
+     * @param mostRead so many lines are read at most: if there are as many, the log may have older ones
+     */
+    List<String> told(List<Map<String, Object>> newestFirst, int mostRead) {
         List<Entry> entries = entries(newestFirst);
-        int cutOff = newestFirst.size() >= MOST_READ ? notWholeYet(entries) : 0;
-        return IntStream.range(Math.max(0, entries.size() - NEWEST_TOLD), entries.size())
-                .mapToObj(at -> entries.get(at).told(at < cutOff)).toList();
+        int cutOff = newestFirst.size() >= mostRead ? notWholeYet(entries) : 0;
+        return IntStream.range(0, entries.size())
+                .mapToObj(at -> entries.get(at).told(at < cutOff)).toList().reversed();
     }
 
     /**

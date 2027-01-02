@@ -4,10 +4,12 @@ import dev.hallonia.spike.core.GiveBack;
 import dev.hallonia.spike.core.HungerGauge;
 import dev.hallonia.spike.core.HungerRules;
 import dev.hallonia.spike.core.ItemMoves;
+import dev.hallonia.spike.core.OwnerPages;
 import dev.hallonia.spike.core.PackRules;
 import dev.hallonia.spike.core.PutBack;
 import dev.hallonia.spike.core.Stock;
 import dev.hallonia.spike.core.TickParts;
+import dev.hallonia.spike.core.loop.LifeBook;
 import dev.hallonia.spike.core.loop.Standstill;
 import dev.hallonia.spike.paper.items.ItemPlaces;
 import dev.hallonia.spike.paper.items.Items;
@@ -121,6 +123,7 @@ public final class CompanionPack implements InventoryHolder {
     /** The carried slots, every row above the bottom one. Pickup and the crafting store ask here. */
     public static final int STORAGE_SLOTS = PackRules.STORAGE_SLOTS;
     public static final int HUNGER_GAUGE_SLOT = PackRules.HUNGER_GAUGE_SLOT;
+    public static final int BOOK_SLOT = PackRules.BOOK_SLOT;
     private static final NamespacedKey MARKER = new NamespacedKey("hallonia", "marker");
     /** The key of the earlier test builds: a filler item saved under it is still a filler item. */
     private static final NamespacedKey EARLIER_MARKER = new NamespacedKey("hallonia_spike", "marker");
@@ -134,6 +137,8 @@ public final class CompanionPack implements InventoryHolder {
 
     private final Inventory inventory;
     private final ItemMoves moves = new ItemMoves();
+    private final String bookTitle;
+    private OwnerPages ownerPages = OwnerPages.BLANK;
     private GaugeReading gaugeShown;
     private Door door = (incoming, displaced, move) -> null;
     private Supplier<Optional<Standstill>> standstill = Optional::empty;
@@ -153,6 +158,10 @@ public final class CompanionPack implements InventoryHolder {
         inventory = standIn.apply(Bukkit.createInventory(this, SIZE, Component.text(PackRules.title(companionName))));
         ItemStack filler = marker(Material.GRAY_STAINED_GLASS_PANE, PackRules.FILLER_LABEL);
         PackRules.FILLER_SLOTS.forEach(slot -> inventory.setItem(slot, filler));
+        bookTitle = LifeBook.title(companionName);
+        ItemStack book = marker(Material.WRITTEN_BOOK, bookTitle);
+        book.editMeta(meta -> meta.lore(LifeBook.HOW_TO_USE.stream().<Component>map(Component::text).toList()));
+        inventory.setItem(BOOK_SLOT, book);
         showHunger(HungerRules.MAX_FOOD, HungerRules.START_SATURATION, false);
         markEmptySlots();
     }
@@ -160,6 +169,19 @@ public final class CompanionPack implements InventoryHolder {
     @Override
     public Inventory getInventory() {
         return inventory;
+    }
+
+    public String bookTitle() {
+        return bookTitle;
+    }
+
+    /** What the owner wrote in the Book of Life: kept with the pack, as it goes where the pack goes. */
+    public OwnerPages ownerPages() {
+        return ownerPages;
+    }
+
+    public void ownerPagesAre(OwnerPages pages) {
+        ownerPages = pages;
     }
 
     /** What every move into, out of or within this pack goes through; it says whether items are in doubt. */
