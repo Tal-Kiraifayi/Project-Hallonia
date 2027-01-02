@@ -254,13 +254,14 @@ public final class Workload implements WorkView {
 
     /**
      * Whether the backlog has room for what a new errand would set aside: the job in hand, and one that waits for the
-     * unit in hand. With neither there is room, also when more wait than the backlog holds, as after a death. The one
-     * rule of that room, asked by {@link #takeOn} and by {@link #roomBeforeMovingFor}. It tells and logs nothing:
-     * whoever refuses tells.
+     * unit in hand. With neither there is room, but not while more wait than the backlog holds, as after a death: the
+     * next death would put the new errand on it too. So never more than one over the most wait, however often they die.
+     * The one rule of that room, asked by {@link #takeOn} and by {@link #roomBeforeMovingFor}. It tells and logs
+     * nothing: whoever refuses tells.
      */
     private boolean hasRoomForANewErrand() {
         int toSetAside = (hasErrand() ? 1 : 0) + (next == null ? 0 : 1);
-        return toSetAside == 0 || backlog.hasRoomFor(toSetAside);
+        return backlog.hasRoomFor(toSetAside);
     }
 
     /**
@@ -284,15 +285,20 @@ public final class Workload implements WorkView {
         if (!takesOn(triage(orderWord))) {
             return true;
         }
-        tellOwner(lines.backlogFull());
+        tellOwner(lines.backlogFull(allThatWait()));
         return false;
+    }
+
+    /** The jobs on the backlog, and the errand that waits for the unit in hand, if there is one. */
+    private int allThatWait() {
+        return backlog.size() + (next == null ? 0 : 1);
     }
 
     /** Carries out the triage table's answer for a new errand, one of the three that take it on, if there is room. */
     private WorkOutcome takeOn(Errand errand, Decision decision) {
         Worker worker = currentWorker.get();
         if (!hasRoomForANewErrand()) {
-            tellOwner(lines.backlogFull());
+            tellOwner(lines.backlogFull(allThatWait()));
             return WorkOutcome.of(Outcome.REFUSED_BACKLOG_FULL);
         }
         List<Effect> effects = new ArrayList<>();
@@ -579,7 +585,12 @@ public final class Workload implements WorkView {
             return Decision.ASK_OWNER;
         }
         Decision weighed = Triage.decide(orderWord, current.jobInHand());
-        answers.triaged(weighed);
+        if (takesOn(weighed) && !waitsForSeed() && !hasRoomForANewErrand()) {
+            // Whoever asked refuses it now, by the same rule of the room.
+            answers.triagedAndRefused(weighed);
+        } else {
+            answers.triaged(weighed);
+        }
         return weighed;
     }
 
@@ -735,7 +746,7 @@ public final class Workload implements WorkView {
             return Optional.of(Effect.WAITING_ERRAND_SET_ASIDE);
         }
         say.accept("errand dropped: " + waiting.name());
-        tellOwner(lines.backlogFull());
+        tellOwner(lines.backlogFull(allThatWait()));
         return Optional.of(Effect.WAITING_ERRAND_DROPPED);
     }
 }

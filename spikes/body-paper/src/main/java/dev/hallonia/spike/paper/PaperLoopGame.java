@@ -33,6 +33,7 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Future;
 import java.util.function.BiPredicate;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import org.bukkit.Bukkit;
@@ -182,13 +183,19 @@ final class PaperLoopGame implements LoopGame, LoopCompanions {
     }
 
     @Override
+    public void triagedAndRefused(DemoCompanion companion, Triage.Decision answer) {
+        keyOf(companion).ifPresent(key -> loop.triagedAndRefused(key, answer));
+    }
+
+    @Override
     public void happened(DemoCompanion companion, LifeEvent event) {
         keyOf(companion).ifPresent(key -> loop.happened(key, event));
     }
 
     @Override
-    public void tellBook(UUID ownerId, String name, boolean placesAndWords, Consumer<String> owner) {
-        books.tell(ownerId, name, placesAndWords, owner);
+    public void tellBook(UUID ownerId, String name, boolean placesAndWords, BooleanSupplier isHere,
+                         Consumer<String> owner) {
+        books.tell(ownerId, name, placesAndWords, isHere, owner);
     }
 
     @Override

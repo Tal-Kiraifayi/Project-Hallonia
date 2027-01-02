@@ -99,8 +99,9 @@ public final class TriageLines {
         return name + " has stopped " + what + " for good: it kept going wrong" + left + ".";
     }
 
-    String backlogFull() {
-        return name + " already has " + Backlog.MOST_WAITING + " jobs waiting, so they will not take on"
+    /** {@code waiting} is how many wait: one more than the backlog holds after a death with a full one. */
+    String backlogFull(int waiting) {
+        return name + " already has " + Plural.of(waiting, "job") + " waiting, so they will not take on"
                 + " another. /companion backlog lists them, /companion drop forgets them.";
     }
 

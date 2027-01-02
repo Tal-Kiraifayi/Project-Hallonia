@@ -18,6 +18,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import org.bukkit.Bukkit;
 import org.bukkit.plugin.Plugin;
@@ -65,28 +66,42 @@ final class BookReads {
 
     /**
      * Asked again by the same owner in the pause after an answer, that answer is told again from memory; while their book
-     * is still being read, or waits for another owner's to be, the one answer is on its way. Main thread only.
+     * is still being read, or waits for another owner's to be, the one answer is on its way. With the line of reads
+     * full it can't be read now. For one who has left ({@code isHere}) when their turn comes nothing is read. Main
+     * thread only.
      */
-    void tell(UUID ownerId, String name, boolean placesAndWords, Consumer<String> owner) {
+    void tell(UUID ownerId, String name, boolean placesAndWords, BooleanSupplier isHere, Consumer<String> owner) {
         if (!underWay.add(ownerId)) {
             lastTold.getOrDefault(ownerId, List.of()).forEach(owner);
             return;
         }
-        reads.run(() -> {
+        boolean inLine = reads.run(isHere, () -> {
             try {
                 List<String> lines = lines(ownerId.toString(), name, placesAndWords);
-                Bukkit.getScheduler().runTask(plugin, () -> {
-                    lastTold.put(ownerId, lines);
-                    lines.forEach(owner);
-                });
+                Bukkit.getScheduler().runTask(plugin, () -> answer(ownerId, lines, owner));
             } finally {
                 // Also after an Error, which the scheduler logs: the owner can ask again.
-                Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                    lastTold.remove(ownerId);
-                    underWay.remove(ownerId);
-                }, PAUSE_TICKS);
+                endThePauseLater(ownerId);
             }
-        });
+        }, () -> underWay.remove(ownerId));
+        if (!inLine) {
+            plugin.getLogger().warning("HALLONIA|book|not read: " + OneAtATime.MOST_IN_LINE + " reads wait already");
+            answer(ownerId, List.of(Diary.cannotBeRead(name)), owner);
+            endThePauseLater(ownerId);
+        }
+    }
+
+    private void answer(UUID ownerId, List<String> lines, Consumer<String> owner) {
+        lastTold.put(ownerId, lines);
+        lines.forEach(owner);
+    }
+
+    /** Any thread. */
+    private void endThePauseLater(UUID ownerId) {
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            lastTold.remove(ownerId);
+            underWay.remove(ownerId);
+        }, PAUSE_TICKS);
     }
 
     private List<String> lines(String companion, String name, boolean placesAndWords) {
@@ -115,14 +130,19 @@ final class BookReads {
     }
 
     /**
-     * What is known now, empty before the first read is done; news are read in their turn, for the next question. Main
-     * thread only.
+     * What is known now, empty before the first read is done; news are read in their turn, for the next question,
+     * unless the companion has ended by then, as when its owner left. With the line of reads full the next question asks
+     * for them again. Main thread only.
      */
     Optional<LifeBook.FromLog> forTheItem(UUID ownerId, String name, boolean placesAndWords) {
-        Book book = books.computeIfAbsent(ownerId.toString(),
+        String companion = ownerId.toString();
+        Book book = books.computeIfAbsent(companion,
                 id -> new Book(new BookLog(reader, id, name, placesAndWords)));
         if (book.log.hasNews() && book.underWay.compareAndSet(false, true)) {
-            reads.run(() -> read(book, name));
+            Runnable notRead = () -> book.underWay.set(false);
+            if (!reads.run(() -> books.get(companion) == book, () -> read(book, name), notRead)) {
+                notRead.run();
+            }
         }
         return Optional.ofNullable(book.last);
     }

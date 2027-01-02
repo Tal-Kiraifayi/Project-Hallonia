@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.BiPredicate;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 
@@ -141,10 +142,11 @@ interface LoopCompanions {
     }
 
     /**
-     * The newest entries of this owner's companion's Book of Life, each told to {@code owner} on a tick to come. By
-     * default nothing is done: there is no log to read.
+     * The newest entries of this owner's companion's Book of Life, each told to {@code owner} on a tick to come,
+     * if they are here still when its turn to be read comes. By default nothing is done: there is no log to read.
      */
-    default void tellBook(UUID ownerId, String name, boolean placesAndWords, Consumer<String> owner) {
+    default void tellBook(UUID ownerId, String name, boolean placesAndWords, BooleanSupplier isHere,
+                          Consumer<String> owner) {
     }
 
     /** What the log says for this owner's companion's Book of Life; empty until it was read. By default: nothing. */
@@ -158,6 +160,10 @@ interface LoopCompanions {
 
     /** What the triage table answered for a new order to the companion (E-06 row 1). */
     void triaged(DemoCompanion companion, Triage.Decision answer);
+
+    /** As {@link #triaged}, of an order refused as the backlog has no room. By default nothing is done: no log. */
+    default void triagedAndRefused(DemoCompanion companion, Triage.Decision answer) {
+    }
 
     /**
      * The one rule for an order the owner gave in the game, typed after {@code /companion} or chosen on the request screen

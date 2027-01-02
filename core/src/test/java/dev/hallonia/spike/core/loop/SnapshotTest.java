@@ -151,9 +151,9 @@ class SnapshotTest {
     }
 
     @Test
-    void atMostEightWaitingJobsAreGiven() {
+    void atMostNineWaitingJobsAreGiven_aFullBacklogAndTheOneKeptOverADeath() {
         List<Snapshot.WaitingJob> ten = Collections.nCopies(10, new Snapshot.WaitingJob("chores", 2.0));
-        assertEquals(8, ((List<?>) companionMap(new Snapshot(companion(Presence.HERE, null, ten), owner()))
+        assertEquals(9, ((List<?>) companionMap(new Snapshot(companion(Presence.HERE, null, ten), owner()))
                 .get("waiting_jobs")).size());
     }
 
