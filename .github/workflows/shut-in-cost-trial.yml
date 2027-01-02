@@ -17,7 +17,7 @@ permissions:
 
 env:
   # The head of the pull request whose code is measured, by its full sha; this branch adds only the kit to it.
-  MEASURED: 409d75e4ad1e1e45a4a9140404c635b3eeef39de
+  MEASURED: 9a046f892e886e78db30ed8030984694cff1550f
   PAPER_JAR: paper-26.3-273.jar
   PAPER_SHA256: 2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364
 

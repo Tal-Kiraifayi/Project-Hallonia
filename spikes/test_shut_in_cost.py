@@ -18,13 +18,13 @@ FULL_NS = 4_000_000
 # Every scene just holds its point, or well within it: what a KEEP looks like.
 GOOD = {'closed_box': 0.25, 'walled_cell': 0.1, 'goal_in_air': 0.1, 'fence_pen': 0.1, 'large_shut_in': 1.25,
         'long_way': 1.25, 'uneven': 1.0, 'open_way': 1.05}
-CAME_OUT = {'closed_box': ['NO_ROUTE', 0, 1496, 'NO_ROUTE', 0, 286],
-            'walled_cell': ['OUT_OF_BUDGET', 0, 2000, 'NO_ROUTE', 0, 73],
-            'goal_in_air': ['OUT_OF_BUDGET', 0, 2000, 'NO_ROUTE', 0, 64],
-            'fence_pen': ['OUT_OF_BUDGET', 0, 2000, 'NO_ROUTE', 0, 113],
-            'large_shut_in': ['OUT_OF_BUDGET', 0, 2000, 'OUT_OF_BUDGET', 0, 2200],
-            'long_way': ['FOUND', 46, 565, 'FOUND', 46, 765],
-            'uneven': ['FOUND', 26, 204, 'FOUND', 26, 330],
+CAME_OUT = {'closed_box': ['NO_ROUTE', 0, 1496, 'NO_ROUTE', 0, 527],
+            'walled_cell': ['OUT_OF_BUDGET', 0, 2000, 'NO_ROUTE', 0, 393],
+            'goal_in_air': ['OUT_OF_BUDGET', 0, 2000, 'NO_ROUTE', 0, 384],
+            'fence_pen': ['OUT_OF_BUDGET', 0, 2000, 'NO_ROUTE', 0, 409],
+            'large_shut_in': ['OUT_OF_BUDGET', 0, 2000, 'OUT_OF_BUDGET', 0, 2105],
+            'long_way': ['FOUND', 46, 565, 'FOUND', 46, 692],
+            'uneven': ['FOUND', 26, 204, 'FOUND', 26, 204],
             'open_way': ['FOUND', 18, 46, 'FOUND', 18, 46]}
 SCENE, SAMPLE, ORDER, EARLY_NS, NS, SAME, OUTCOME, STEPS, CELLS, EARLY_OUTCOME, EARLY_STEPS, EARLY_CELLS = range(12)
 
@@ -172,7 +172,7 @@ class ValidTests(unittest.TestCase):
         self.assertEqual(judged(files).verdict, sc.INVALID)
 
     def test_other_cells_than_expected_decide_nothing(self):
-        self.assertEqual(judged(texts(change=rows_of('fence_pen', {EARLY_CELLS: 89}))).verdict, sc.KEEP)
+        self.assertEqual(judged(texts(change=rows_of('fence_pen', {EARLY_CELLS: 433}))).verdict, sc.KEEP)
 
 
 class ReportTests(unittest.TestCase):
@@ -193,10 +193,10 @@ class ReportTests(unittest.TestCase):
         for part in ('Verdict: KEEP (12 valid jobs)', 'point 4: holds',
                      'long_way (a long way round a wall), point 2: holds; same route',
                      'ratio early/full 1.250 to 1.250, one search 1.000 to 1.000 ms more; limit: at most 1.25 and 1.0',
-                     'one search 4.000 to 4.000 ms before, 5.000 to 5.000 ms now; cells 565 before, 765 now'):
+                     'one search 4.000 to 4.000 ms before, 5.000 to 5.000 ms now; cells 565 before, 692 now'):
             self.assertIn(part, text)
 
-    def test_the_outcome_expected_of_the_run(self):
+    def test_a_scene_over_its_limit_is_named(self):
         status, text = self.run_main(texts(ratios={'uneven': 1.5}))
         self.assertEqual(status, 0)
         self.assertIn('Verdict: NOT KEPT', text)

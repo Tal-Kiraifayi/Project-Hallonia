@@ -1,20 +1,25 @@
 """TRIAL (branch trial/shut-in-cost, never merged): is giving up early on a goal that is shut in kept? Judges the files
 of the twelve time jobs that SearchCostRun wrote, by the rule in pull request #582 (2027-01-02), fixed before any time
-was taken. Nothing here is a measurement of its own.
+was taken and changed once after the first measurement (below). Nothing here is a measurement of its own.
 
 Usage: python spikes/shut_in_cost.py <file> ...      (the time files, any order)
 Exit status: 0 for KEEP and NOT KEPT; 1 for INVALID; 2 for a wrong call. Python 3.11 or later.
 
 The rule. Keep it only if, on paired runs over at least ten valid jobs:
-1. each scene with a shut-in goal of up to 200 cells takes at most half the time it took;
-2. a long way that exists, and a shut-in goal of more than 200 cells, take at most 1.25 times as long, and at most 1 ms
+1. each scene with a shut-in goal of up to 150 cells takes at most half the time it took;
+2. a long way that exists, and a shut-in goal of more than 150 cells, take at most 1.25 times as long, and at most 1 ms
    more for one search;
 3. an open way of up to 64 cells takes at most 1.05 times as long;
 4. every scene gives the same route as before.
 Otherwise it is not merged, or the look starts later and is measured again.
 
-Amended before any time was taken (the PO, 2027-01-02): point 1 first spoke of every shut-in goal. The look back ends at
-200 cells, so a larger goal can't be seen to be shut in, and no time could have met that point. Its cost is bounded as a
+CHANGED AFTER THE FIRST MEASUREMENT (run 53272287988, NOT KEPT; the PO, 2027-01-02): point 1 said "up to 200 cells" and
+point 2 "more than 200"; both now say 150. This narrows what is promised and loosens no limit on time: every ratio and the
+1 ms stay. A room of 150 to 200 cells is no longer seen early. The look now starts at 384 cells, where it was 64, and ends
+once it has found more than 150, where it was 200 looked beyond.
+
+Amended before any time was taken (the PO, 2027-01-02): point 1 first spoke of every shut-in goal. The look back ended at
+200 cells then, so a larger goal couldn't be seen to be shut in, and no time could have met that point. Its cost is bounded as a
 long way's is.
 
 How it is read here, fixed before any time was taken too:
@@ -35,9 +40,10 @@ How it is read here, fixed before any time was taken too:
 - The cells expected come from a copy of the search outside the build, and from the run of slice 1. Others are shown and
   decide nothing.
 
-Expected (Hypothesis), said before the run: "uneven" probably fails point 2, and the verdict is then NOT KEPT: it looks
-at only 204 cells, so up to 200 more weigh much. "long_way" is near both limits of point 2, and "large_shut_in" near its
-second one (2,200 cells in place of 2,000).
+Expected (Hypothesis), said before the second run: KEEP, every point holds. Ratios: closed_box about 0.36, walled_cell and
+fence_pen about 0.20, goal_in_air about 0.19, long_way about 1.10 (0.32 to 0.51 ms more), uneven and open_way about 1.0 (no
+look takes place), large_shut_in about 1.04. large_shut_in has the thinnest margin: 0.47 to 0.78 ms more, and in the slowest
+job 0.92 of the 1.0 ms allowed.
 """
 import pathlib
 import sys
@@ -56,13 +62,13 @@ NO_WAY = ('NO_ROUTE', 'OUT_OF_BUDGET')
 # point: of the rule. cells: looked at by full and early, as expected; None where nothing says it.
 Scene = namedtuple('Scene', 'point what cells')
 SCENES = {
-    'closed_box': Scene(1, 'a closed box, the leader inside', (1496, 286)),
-    'walled_cell': Scene(1, 'one walled-in cell', (2000, 73)),
-    'goal_in_air': Scene(1, 'a goal in the air', (2000, 64)),
-    'fence_pen': Scene(1, 'a shut pen of fences', (2000, 113)),
-    'large_shut_in': Scene(2, 'a shut-in goal of 441 cells', (2000, 2200)),
-    'long_way': Scene(2, 'a long way round a wall', (565, 765)),
-    'uneven': Scene(2, 'a way over uneven ground', (204, None)),
+    'closed_box': Scene(1, 'a closed box, the leader inside', (1496, 527)),
+    'walled_cell': Scene(1, 'one walled-in cell', (2000, 393)),
+    'goal_in_air': Scene(1, 'a goal in the air', (2000, 384)),
+    'fence_pen': Scene(1, 'a shut pen of fences', (2000, 409)),
+    'large_shut_in': Scene(2, 'a shut-in goal of 441 cells', (2000, 2105)),
+    'long_way': Scene(2, 'a long way round a wall', (565, 692)),
+    'uneven': Scene(2, 'a way over uneven ground', (204, 204)),
     'open_way': Scene(3, 'an open way', (46, 46)),
 }
 SHUT_IN = {'closed_box', 'walled_cell', 'goal_in_air', 'fence_pen', 'large_shut_in'}
