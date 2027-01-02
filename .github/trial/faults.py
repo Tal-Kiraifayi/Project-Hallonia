@@ -1,7 +1,6 @@
-# Not counted: planted faults of the job that goes on after a death and of the death's line (Book of Life, step 2b, branch
-# feat/job-after-death, which holds feat/book-log too). One start each in runs 1 and 3, two each in runs 2 and 4. Seventeen
-# results expected, all SHOWN: 4 (r1), 1 (r2), 2 (r3), 7 (r4), 1 (r5) and 2 (r6). What an order that waits at the death does,
-# the order of the backlog and its room, and the counts in the book are the unit tests' (WorkloadTest, BacklogTest, DiaryTest).
+# Not counted: planted faults of the Book of Life as an item (step 3, branch feat/book-item, over feat/job-after-death).
+# One start in run 1, two in run 2, one in run 3. Twenty results expected, all SHOWN: 11 (b1), 4 (b2), 1 (b4), 4 (b3).
+# What a unit test of the core shows alone has no fault here: the logins on page 2, the facts of page 3, the record's key.
 # Usage: as faults-main3.py, whose form, helpers and red proofs of the normal start (#510) this keeps.
 import os, re, shutil, subprocess, sys
 from pathlib import Path
@@ -11,108 +10,113 @@ OUTSIDE_ROW = "stand_in_untaught_calls_outside_a_check"
 
 PAPER = "src/main/java/dev/hallonia/spike/paper/"
 CORE = "../../core/src/main/java/dev/hallonia/spike/core/"
-BOOK_READS = PAPER + "BookReads.java"
-COMPANION = PAPER + "DemoCompanion.java"
-WORKLOAD = PAPER + "workload/Workload.java"
-DEATH_NOTE = PAPER + "DeathNote.java"
-MAKER = PAPER + "CompanionMaker.java"
-DEMO = PAPER + "DemoMode.java"
-ONCE = "job_after_death_goes_on_once_near_its_owner"
-TWICE = "job_after_death_goes_on_after_two_deaths_in_a_row"
-TREE = "job_after_death_ends_by_itself_if_its_tree_is_gone"
-HOLD = "job_after_death_waits_if_its_owner_says_hold_while_it_is_dead"
-ON_HOLD = "job_after_death_goes_on_also_if_it_was_on_hold_before"
-BOOK = "companion_book_tells_a_death_and_a_return"
+DRAFT = PAPER + "PackDraft.java"
+HAND_OVER = PAPER + "pack/PackHandOver.java"
+ITEM = PAPER + "pack/LifeBookItem.java"
+LIFE_BOOK = CORE + "loop/LifeBook.java"
+LIFE_BOOKS = PAPER + "LifeBooks.java"
+LOOP_GAME = PAPER + "PaperLoopGame.java"
+PAGES = CORE + "OwnerPages.java"
+OWNERS = "life_book_keeps_its_owners_pages_and_no_other"
+KEPT = "life_book_pages_after_a_death_a_login_and_a_restart"
+FOREIGN = "life_book_takes_nothing_from_another_players_or_a_forged_copy"
+SIGNED = "life_book_signed_copy_empties_no_page"
+SLOT = "life_book_slot_gives_copies_and_never_empties"
+NOBODY = "life_book_is_wanted_by_nobody"
 
 # 'run' is the Paper job that makes the start. No proof is decided by another fault of its start.
 STARTS = {
-    # As before this step: a death forgets the work. Every check in which the job goes on waits for it in vain.
-    'r1': {
+    # Eleven guards left out, each seen by a check of its own.
+    'b1': {
         'run': 1,
-        'edits': [(COMPANION, "parts.run(work::died);", "parts.run(work::forgetAll);")],
+        'edits': [
+            (PAGES, "if (bytes > MOST_BYTES) {", "if (bytes > 4 * MOST_BYTES) {"),
+            (PAGES, "boolean changed = !isAt(at, fits, opened);", "boolean changed = true;"),
+            (LIFE_BOOKS, "if (isCopyOf(writer, after)) {", "if (after != null) {"),
+            (HAND_OVER, "            PackLook look) {\n        to.ownerPagesAre(from.ownerPages());\n",
+             "            PackLook look) {\n"),
+            (LIFE_BOOKS, "if (isCopyOf(writer, before) && companions", "if (companions"),
+            (LIFE_BOOKS, "now - last >= PAUSE_TICKS", "now - last >= 0"),
+            (LIFE_BOOKS, "if (ticks % PAUSE_TICKS == 0) {", "if (ticks % 5 == 0) {"),
+            (LIFE_BOOKS, "if (companion == null || companion.pack().standstill().isPresent()) {",
+             "if (companion == null) {"),
+            (ITEM, "        copy.setData(DataComponentTypes.MAX_STACK_SIZE, 1);\n",
+             "        copy.setData(DataComponentTypes.MAX_STACK_SIZE, 1);\n"
+             "        copy.setData(DataComponentTypes.WRITTEN_BOOK_CONTENT, io.papermc.paper.datacomponent.item"
+             ".WrittenBookContent.writtenBookContent(\"book\", \"us\"));\n"),
+            (LIFE_BOOK, "PAGES_IN_A_COPY = 30;", "PAGES_IN_A_COPY = 100;"),
+            (LOOP_GAME, "        books.heard(line);\n", ""),
+        ],
         'proofs': [
-            ("A death forgets the job", ONCE, 'FAIL', r"timed out; .*companion_returned.*; steps 5 of 20"),
-            ("Two deaths forget the job", TWICE, 'FAIL', r"timed out; .*companion_returned.*; steps 5 of 20"),
-            ("A death forgets the tree", TREE, 'FAIL', r"timed out; "),
-            ("A death forgets the job that was told to wait", HOLD, 'FAIL', r"timed out; wrong \[the jobs waiting: 0, not 1\]"),
+            ("A page is as long as its writer likes", OWNERS, 'FAIL', r"written: the pack has "),
+            ("An old copy puts its old page back", "life_book_stale_copy_puts_no_old_page_back", 'FAIL',
+             r"written in an old copy: the pack has "),
+            ("A signed copy is read like any other", SIGNED, 'FAIL', r"signed: the owner was told "),
+            ("/companion fresh loses the pages", KEPT, 'FAIL', r"^fresh: the pack has "),
+            ("What is written in somebody else's copy is kept", FOREIGN, 'FAIL', r"somebody else's: the pack has "),
+            ("Copies come as fast as the clicks", SLOT, 'FAIL', r"a second copy in the same second"),
+            ("A held copy is renewed four times a second", "life_book_in_hand_is_renewed_once_a_second", 'FAIL',
+             r"two renewals within a second: "),
+            ("A page is taken while the companion stands still",
+             "life_book_keeps_nothing_while_the_companion_stands_still", 'FAIL', r"stands still: the pack has "),
+            ("The game's recipe copies the book", NOBODY, 'FAIL', r"ours true"),
+            ("A copy has all 100 pages", "life_book_fullest_chest_fits_in_a_packet", 'FAIL',
+             r"bytes of at most 8388608, deflated "),
+            ("The book doesn't hear of a new line in the log", "life_book_draws_its_pages_from_the_log", 'FAIL',
+             r"timed out; wrong \[\]"),
         ],
     },
-    # It works as soon as it is back, far from its owner: row 2 then sets the job aside, and nothing takes it up again.
-    'r2': {
+    # Formatting codes come through; copies stack; any player's copy in hand is renewed as one's own; what a copy had
+    # before its renewal doesn't count as opened.
+    'b2': {
         'run': 2,
-        'edits': [(WORKLOAD, "        onTheWayBack = true;\n", "")],
+        'edits': [
+            (PAGES, "point != FORMATTING && ", ""),
+            (ITEM, "        copy.setData(DataComponentTypes.MAX_STACK_SIZE, 1);\n", ""),
+            (LIFE_BOOKS, "                mayShow.add(last.before());\n", ""),
+            (LIFE_BOOKS, "        if (isCopyOf(owner, held)) {", "        if (LifeBookItem.ownerOf(held).isPresent()) {"),
+        ],
         'proofs': [
-            ("It does not wait until it is near its owner", ONCE, 'FAIL', r"(timed out; |a step was done far from its owner)"),
+            ("Formatting codes come through", OWNERS, 'FAIL', r"written: the pack has [^;]*hello \u00a7cred"),
+            ("Copies stack", SLOT, 'FAIL', r"copies stack"),
+            ("A copy opened as it is renewed puts its old page back",
+             "life_book_opened_as_it_is_renewed_puts_no_old_page_back", 'FAIL',
+             r"opened as it was renewed: the pack has "),
+            ("Somebody else's copy is renewed as one's own", FOREIGN, 'FAIL', r"somebody else's is now "),
         ],
     },
-    # The death is told again as its owner quits or the server stops.
-    'r3': {
+    # A copy is a writable book, which a librarian buys. Alone, as no copy is known for ours then.
+    'b4': {
+        'run': 2,
+        'edits': [
+            (ITEM, "ItemStack copy = new ItemStack(Material.WRITTEN_BOOK);\n        copy.editMeta(",
+             "ItemStack copy = new ItemStack(Material.WRITABLE_BOOK);\n        copy.editMeta("),
+        ],
+        'proofs': [
+            ("A librarian buys the book", NOBODY, 'FAIL', r"a book of our kind wanted true"),
+        ],
+    },
+    # The record is written without the pages; a page has as many lines as its writer likes; a signed copy is read, and
+    # what is missing in it is taken for blank, which is the loss the review of 5a279292 found; and what a copy had
+    # before any renewal, however old, counts as opened.
+    'b3': {
         'run': 3,
         'edits': [
-            (COMPANION, "        if (dead != toldDead) {\n", "        if (dead != null) {\n"),
+            (DRAFT, "companion.healthToStore(), companion.pack().ownerPages());",
+             "companion.healthToStore(), dev.hallonia.spike.core.OwnerPages.BLANK);"),
+            (PAGES, "for (int line = 0; line < LINES; line++) {", "for (int line = 0; line < 99; line++) {"),
+            (PAGES, "if (changed && !sent || fits.isEmpty() && !typed.isBlank()) {",
+             "if (fits.isEmpty() && !typed.isBlank()) {"),
+            (LIFE_BOOKS, "if (isCopyOf(writer, after)) {", "if (after != null) {"),
+            (LIFE_BOOKS, "if (last != null && Bukkit.getCurrentTick() - last.tick() <= PAUSE_TICKS) {",
+             "if (last != null) {"),
         ],
         'proofs': [
-            ("A death is told twice", "decision_log_death_told_at_its_tick_is_not_told_at_the_quit", 'FAIL',
-             r"the lines: \[companion_died, companion_died\], not \[companion_died\]"),
-            ("A death is told again as the server stops", "job_after_death_is_over_once_the_server_stops", 'FAIL',
-             r"the lines: \[companion_died, companion_died\], not \[companion_died\]"),
-        ],
-    },
-    # The work is forgotten before a death in the same tick is told; the pause of the book is silent; on hold it does not
-    # walk back to its owner; a second death before it goes on names no job; and an order before its first tick dead
-    # changes its work before the death is told.
-    'r4': {
-        'run': 4,
-        'edits': [
-            (COMPANION, "        parts.run(this::beforeItsEndIsTold);\n", ""),
-            (BOOK_READS, "            lastTold.getOrDefault(ownerId, List.of()).forEach(owner);\n", ""),
-            (COMPANION, "        if (work.walksBackToItsOwner()) {\n", "        if (false) {\n"),
-            (DEATH_NOTE, "companion.workload().inHandOrKeptOverADeath()", "companion.workload().inHand()"),
-            (COMPANION, "        tellDeathBeforeItsWorkChanges();\n        return refuses", "        return refuses"),
-            (COMPANION, "        tellDeathBeforeItsWorkChanges();\n        if (pack", "        if (pack"),
-        ],
-        'proofs': [
-            ("A death in the tick of fresh names no job", "decision_log_death_just_before_fresh", 'FAIL',
-             r"the job: null, not "),
-            ("A death in the tick it leaves is not told then", "decision_log_death_just_before_it_leaves", 'FAIL',
-             r"the lines: \[\], not \[companion_died\]"),
-            ("The book asked for again in the pause tells nothing", BOOK, 'FAIL',
-             r"the owner heard: \[Ranger's book, the newest last:(?![^\]]*Ranger's book)[^\]]*\], not "),
-            ("On hold before the job, it stays at its bed", ON_HOLD, 'FAIL', r"timed out; .*companion_returned"),
-            ("A second death before it goes on names no job", TWICE, 'FAIL', r"the job in a death's line: null, not "),
-            ("A hold just after its death takes the job out of the line", "decision_log_death_just_before_a_hold", 'FAIL',
-             r"the job: null, not "),
-            ("A new job just after its death is the one in the line", "decision_log_death_just_before_a_new_job", 'FAIL',
-             r"the job: \{[^}]*other chores"),
-        ],
-    },
-    # A hold typed while it is dead does not hold the work back.
-    'r5': {
-        'run': 4,
-        'edits': [
-            (WORKLOAD, "    private List<Effect> obeyNow(Worker worker, Runnable standing) {\n        workingOffBacklog = false;\n",
-             "    private List<Effect> obeyNow(Worker worker, Runnable standing) {\n"),
-        ],
-        'proofs': [
-            ("A hold while it is dead does not hold the job", HOLD, 'FAIL', r"the job was done after the resume only: false, not true"),
-        ],
-    },
-    # A dead companion is kept over its owner's leave as over a second login's, and the one made fresh is given its job.
-    'r6': {
-        'run': 2,
-        'edits': [
-            (DEMO, "            if (kicked.takeAtQuit(ownerId)) {\n",
-             "            if (kicked.takeAtQuit(ownerId)\n"
-             "                    || session.companionOf(ownerId).filter(DemoCompanion::isDeadOrReturning).isPresent()) {\n"),
-            (MAKER, "            old.settlesForFresh();\n",
-             "            old.workload().waiting().forEach(job -> next.start(job.errand()));\n"
-             "            old.settlesForFresh();\n"),
-        ],
-        'proofs': [
-            ("The job goes on although its owner left", "job_after_death_is_over_once_its_owner_leaves", 'FAIL',
-             r"the steps done: 20, not "),
-            ("The job goes on in the companion made fresh", "job_after_death_is_over_with_fresh", 'FAIL',
-             r"the steps done: 20, not "),
+            ("The pages are not in the record", KEPT, 'FAIL', r"^written: the record has "),
+            ("A signed copy empties the owner's pages", SIGNED, 'FAIL', r"signed: the pack has "),
+            ("A text its owner took away comes back", "life_book_page_is_emptied_by_its_owner_alone", 'FAIL',
+             r"emptied: the pack has "),
+            ("A page has more than 14 lines", OWNERS, 'FAIL', r"written: the pack has "),
         ],
     },
 }
