@@ -1,8 +1,10 @@
 package dev.hallonia.spike.core;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -30,7 +32,7 @@ import java.util.Set;
  * body walks such a leg and searches again from its end.
  */
 public final class WayFinder {
-    /** Hallonia's own budget: the most cells one search looks beyond. */
+    /** Hallonia's own budget: the most cells one search looks beyond from the start. */
     public static final int MOST_EXPANDED = 2_000;
     /** Hallonia's own reach: no cell further than this from the start, in blocks, is looked at. */
     public static final int FURTHEST = 32;
@@ -39,6 +41,16 @@ public final class WayFinder {
      * from it than the nearest a cell within reach could be.
      */
     public static final double NEAR_ENOUGH = 1.0;
+    /**
+     * Hallonia's own: {@link #findUnlessShutIn} looks from the goal's side only once it has looked beyond this many
+     * cells from the start, so a short way, and a start that is shut in, cost nothing more.
+     */
+    static final int BEFORE_THE_GOAL_SIDE = 64;
+    /**
+     * Hallonia's own: the most cells looked beyond from the goal's side. A closed box of up to 200 cells with its walls
+     * is seen to be shut; from a larger one the search goes on as without the look.
+     */
+    static final int MOST_FROM_THE_GOAL = 200;
 
     private WayFinder() {
     }
@@ -56,7 +68,20 @@ public final class WayFinder {
      * {@link Terrain} or a mod's block could break it.
      */
     public static Route find(Terrain terrain, Cell start, Destination destination, Set<Step> leftOut) {
-        return new Search(new RememberedTerrain(terrain), start, destination, leftOut).run();
+        return new Search(new RememberedTerrain(terrain), start, destination, leftOut, false).run();
+    }
+
+    /**
+     * As {@link #find(Terrain, Cell, Destination, Set)}, and it gives up early when the goal is shut in: no way leads
+     * out to it from anywhere but a small place round it (a closed room, a shut pen, inside a block, in the air). It
+     * then looks from the goal's side too, backwards ({@code GoalSide}), a cell for each cell looked beyond from the
+     * start. The search itself isn't changed by that, so a way it finds is the one {@code find} finds.
+     *
+     * <p>Two things differ, both only when there is no way: {@link Route#lookedAt} isn't all the start can get to, so
+     * who needs that asks {@code find}; and a search that would run out of its budget can say there is no route.
+     */
+    public static Route findUnlessShutIn(Terrain terrain, Cell start, Destination destination, Set<Step> leftOut) {
+        return new Search(new RememberedTerrain(terrain), start, destination, leftOut, true).run();
     }
 
     /**
@@ -64,7 +89,7 @@ public final class WayFinder {
      * measurement, which compare the two; the product calls {@code find}.
      */
     public static Route findWithoutMemory(Terrain terrain, Cell start, Destination destination, Set<Step> leftOut) {
-        return new Search(terrain, start, destination, leftOut).run();
+        return new Search(terrain, start, destination, leftOut, false).run();
     }
 
     private record Open(Cell cell, double walked, double estimate, long order) {
@@ -82,17 +107,21 @@ public final class WayFinder {
         private final Cell start;
         private final Destination destination;
         private final Set<Step> leftOut;
+        private final boolean looksFromTheGoalToo;
         private final PriorityQueue<Open> open = new PriorityQueue<>(SHORTEST_FIRST);
         private final Map<Cell, Double> shortest = new HashMap<>();
         private final Map<Cell, Cell> cameFrom = new HashMap<>();
         private final Set<Cell> done = new HashSet<>();
         private long order;
+        /** Made when it is first looked from: most searches end before. */
+        private GoalSide goalSide;
 
-        Search(Terrain terrain, Cell start, Destination destination, Set<Step> leftOut) {
+        Search(Terrain terrain, Cell start, Destination destination, Set<Step> leftOut, boolean looksFromTheGoalToo) {
             this.terrain = terrain;
             this.start = start;
             this.destination = destination;
             this.leftOut = leftOut;
+            this.looksFromTheGoalToo = looksFromTheGoalToo;
         }
 
         Route run() {
@@ -102,12 +131,16 @@ public final class WayFinder {
             Open nearest = new Open(start, 0.0, fromStart, -1);
             offer(start, 0.0);
             while (!open.isEmpty()) {
+                // A goal beyond reach is walked towards, shut in or not.
+                if (!beyondReach && isGoalShutIn()) {
+                    return none(Route.Outcome.NO_ROUTE);
+                }
                 Open next = open.poll();
                 if (done.contains(next.cell())) {
                     continue;
                 }
                 if (destination.isReachedAt(next.cell())) {
-                    return Route.found(stepsTo(next.cell()), done.size());
+                    return Route.found(stepsTo(next.cell()), cellsLookedBeyond());
                 }
                 if (beyondReach && next.estimate() < nearest.estimate()) {
                     nearest = next;
@@ -117,13 +150,31 @@ public final class WayFinder {
                 }
                 if (done.size() == MOST_EXPANDED) {
                     return beyondReach ? Route.towards(stepsTo(nearest.cell()), done)
-                            : Route.none(Route.Outcome.OUT_OF_BUDGET, done);
+                            : none(Route.Outcome.OUT_OF_BUDGET);
                 }
                 done.add(next.cell());
                 expand(next);
             }
             return beyondReach ? Route.towards(stepsTo(nearest.cell()), done)
-                    : Route.none(Route.Outcome.NO_ROUTE, done);
+                    : none(Route.Outcome.NO_ROUTE);
+        }
+
+        private Route none(Route.Outcome outcome) {
+            return Route.none(outcome, cellsLookedBeyond(), done);
+        }
+
+        private int cellsLookedBeyond() {
+            return done.size() + (goalSide == null ? 0 : goalSide.lookedBeyond);
+        }
+
+        private boolean isGoalShutIn() {
+            if (!looksFromTheGoalToo || done.size() < BEFORE_THE_GOAL_SIDE) {
+                return false;
+            }
+            if (goalSide == null) {
+                goalSide = new GoalSide();
+            }
+            return goalSide.isShutIn();
         }
 
         private void expand(Open from) {
@@ -157,6 +208,69 @@ public final class WayFinder {
             }
             Collections.reverse(steps);
             return steps;
+        }
+
+        /**
+         * The cells from which a body can get to the goal, looked for backwards from it, breadth first. A step back is
+         * no rule of its own: a cell leads here when {@link Steps#next}, asked from that cell, lands here, and the step
+         * is one this search may take. So each way the search could find lies, seen from its end, on this side too, up
+         * to its first cell after the start, and the search has reached that cell since its first look.
+         *
+         * <p>The goal is shut in when every cell of this side was looked beyond and the search has reached none of
+         * them. In any doubt it isn't: with cells left at the limit, or a destination that doesn't say its cells.
+         */
+        private final class GoalSide {
+            private final Set<Cell> found = new HashSet<>();
+            private final Deque<Cell> waiting = new ArrayDeque<>();
+            private boolean mayBeOpen;
+            private int lookedBeyond;
+
+            GoalSide() {
+                Optional<List<Cell>> ends = destination.cells();
+                mayBeOpen = ends.isEmpty();
+                for (Cell end : ends.orElse(List.of())) {
+                    if (canBeWalkedTo(end)) {
+                        add(end);
+                    }
+                }
+            }
+
+            /** Goes on until it has looked beyond as many cells as the search has, or as it may. */
+            boolean isShutIn() {
+                int allowed = Math.min(done.size(), MOST_FROM_THE_GOAL);
+                while (!mayBeOpen && !waiting.isEmpty() && lookedBeyond < allowed) {
+                    lookedBeyond++;
+                    lookBackFrom(waiting.remove());
+                }
+                return !mayBeOpen && waiting.isEmpty();
+            }
+
+            private void lookBackFrom(Cell to) {
+                for (int[] direction : Steps.DIRECTIONS) {
+                    for (int up = -Steps.HIGHEST_CLIMB; up <= Steps.SAFE_DROP; up++) {
+                        Cell from = to.offset(-direction[0], up, -direction[1]);
+                        if (!found.contains(from) && canBeWalkedTo(from) && isStep(from, to, direction)) {
+                            add(from);
+                        }
+                    }
+                }
+            }
+
+            private boolean isStep(Cell from, Cell to, int[] direction) {
+                return Steps.next(terrain, from, direction[0], direction[1]).filter(to::equals).isPresent()
+                        && !leftOut.contains(new Step(from, to));
+            }
+
+            /** Every step ends where a body can stand, and the search takes none out of its reach. */
+            private boolean canBeWalkedTo(Cell cell) {
+                return isWithinReach(cell) && terrain.standingHeight(cell).isPresent();
+            }
+
+            private void add(Cell cell) {
+                found.add(cell);
+                waiting.add(cell);
+                mayBeOpen |= shortest.containsKey(cell);
+            }
         }
     }
 }
