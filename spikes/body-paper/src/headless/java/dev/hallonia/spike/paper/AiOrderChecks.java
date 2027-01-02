@@ -359,7 +359,7 @@ final class AiOrderChecks {
                     recordFolder, CheckDemoRecord.DEFAULT);
             ending.onEnd(() -> {
                 demo.removeAll();
-                started.running().ifPresent(AiLoop::stop);
+                started.stop();
             });
             return new OwnLoop(started, demo);
         }

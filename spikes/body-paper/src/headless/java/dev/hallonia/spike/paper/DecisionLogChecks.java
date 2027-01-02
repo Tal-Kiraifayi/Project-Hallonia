@@ -8,6 +8,8 @@ import dev.hallonia.spike.core.loop.Snapshot;
 import dev.hallonia.spike.paper.transport.GsonJson;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.net.InetAddress;
+import java.net.ServerSocket;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -27,17 +29,17 @@ import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /**
- * Story S0.2.5 of the Epic 0 design, the decision log, in a real server: with the loop off no file or folder of the log
- * is made (criterion 7); one request answered by an order, played over HTTP on the loopback address, leaves the lines
- * the loop contract's section 5 gives, in order, in the day's file, read back and parsed (criterion 1); and what one
- * line costs on the main server thread, measured (the design's "Cost on the server's thread").
+ * Story S0.2.5 of the Epic 0 design, the decision log, in a real server: it is on in every start, with no endpoint too
+ * (the Book of Life's design, section 3); one request answered by an order, played over HTTP on the loopback address,
+ * leaves the lines the loop contract's section 5 gives, in order, in the day's file, read back and parsed (criterion 1);
+ * and what one line costs on the main server thread, measured (the design's "Cost on the server's thread").
  */
 final class DecisionLogChecks {
     private DecisionLogChecks() {
     }
 
     static List<Check> all() {
-        return List.of(new LoopOffMakesNoFolder(), new RequestAnsweredByAnOrder(), new LineCostOnTheMainThread());
+        return List.of(new OnWithoutTheEndpoint(), new RequestAnsweredByAnOrder(), new LineCostOnTheMainThread());
     }
 
     /**
@@ -87,7 +89,7 @@ final class DecisionLogChecks {
     }
 
     static void deleteAll(Path folder) {
-        if (!Files.exists(folder)) {
+        if (folder == null || !Files.exists(folder)) {
             return;
         }
         try (Stream<Path> files = Files.walk(folder)) {
@@ -109,19 +111,19 @@ final class DecisionLogChecks {
         return file;
     }
 
-    // ---- criterion 7 ----
+    // ---- on in every start ----
 
     /**
-     * Criterion 7, on the one method the plugin's start-up calls to start the loop ({@link AiLoop#start}), each time
-     * with a data folder of the check's own in the system's temporary folder, outside the server and the repository.
-     * With the loop off: in an empty data folder nothing at all is made, while a stand-in owner joins (put there by the
-     * check), types two orders and a request; in one that already holds a day file 26 years old, nothing is deleted and
-     * nothing is added. The other side, so the check can see a folder when one is made: with the loop on, the old file
-     * is deleted as the loop starts (30 days by default, contract section 5), and a stand-in joining makes the folder
-     * and today's file, with its {@code companion_made} line.
+     * The Book of Life's design, section 3, point 1 ("Always on"), and decision record 16 (every file kept by default),
+     * on the one method the plugin's start-up calls to start the loop ({@link AiLoop#start}), each time with a data
+     * folder of the check's own in the system's temporary folder, outside the server and the repository, which holds a
+     * day file 26 years old. With the endpoint off, and with its port taken by the check: no endpoint runs, the old file
+     * is kept, and a stand-in owner who joins (put there by the check) and types an order leaves their lines in today's
+     * file. With the endpoint off and {@code log-days} 30, the other side, the old file is deleted at the start.
      */
-    private static final class LoopOffMakesNoFolder implements Check {
+    private static final class OnWithoutTheEndpoint implements Check {
         private static final String OLD_FILE = "2000-01-01.jsonl";
+        private static final List<String> LINES = List.of("companion_made", "table_row", "order_typed");
         private final List<String> wrong = new ArrayList<>();
         private final LoopChecks.CheckEnd ending = new LoopChecks.CheckEnd(this);
         private Path temporary;
@@ -129,14 +131,14 @@ final class DecisionLogChecks {
 
         @Override
         public String id() {
-            return "decision_log_loop_off_makes_no_folder";
+            return "decision_log_is_on_without_the_endpoint";
         }
 
         @Override
         public String claim() {
-            return "With the AI loop off, its start makes no decision-log file or folder and deletes none, while "
-                    + "an owner joins and types orders and a request; with it on, the start deletes a day file older "
-                    + "than 30 days and the first line makes the folder and today's file";
+            return "With the AI endpoint off, and with its port taken, an owner's join and typed order are in the "
+                    + "decision log's file of today, and a day file of the year 2000 is kept; with log-days 30 the "
+                    + "start deletes that file, the endpoint off too";
         }
 
         @Override
@@ -147,72 +149,53 @@ final class DecisionLogChecks {
         @Override
         public void start(Arena arena) {
             ending.guardedStart(() -> {
-                try {
+                try (ServerSocket taken = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
                     temporary = Files.createTempDirectory("hallonia-decision-log-check");
+                    found = "off: " + playedWithoutTheEndpoint(arena, "off", "  enabled: false\n", 0)
+                            + "; port taken: " + playedWithoutTheEndpoint(arena, "taken",
+                                    "  enabled: true\n  port: " + taken.getLocalPort() + "\n", 4);
                 } catch (IOException cannot) {
                     throw new UncheckedIOException(cannot);
+                } finally {
+                    // Cleanups run in the order given: this one after the demos' last lines are written.
+                    ending.onEnd(() -> deleteAll(temporary));
                 }
-                ending.onEnd(() -> deleteAll(temporary));
-                JavaPlugin plugin = JavaPlugin.getPlugin(SpikePlugin.class);
-                Path offEmpty = folder("off-empty");
-                Path offKept = folder("off-kept");
-                Path on = folder("on");
-                oldFileIn(offKept);
-                oldFileIn(on);
-                int port = LoopChecks.freeLoopbackPort();
-                String offSettings = "ai-loop:\n  enabled: false\n  port: " + port + "\n";
-                AiLoop.Started off = AiLoop.start(plugin, settings(offSettings), offEmpty);
-                AiLoop.Started offAgain = AiLoop.start(plugin, settings(offSettings), offKept);
-                expect(off.running().isEmpty() && offAgain.running().isEmpty(), "a loop started with enabled false");
-                DemoMode offDemo = new DemoMode(plugin, arena.held, arena.beds, off.companions(),
-                        CheckRecordFolders.fresh(), CheckDemoRecord.DEFAULT);
-                ending.onEnd(offDemo::removeAll);
-                AiOrderChecks.TypedScene typed = AiOrderChecks.TypedScene.joined(arena, offDemo, StandInPlayer.NAME, 0);
-                typed.type("hold");
-                typed.type("follow");
-                typed.type("ask", "come", "here");
-                String onSettings = "ai-loop:\n  port: " + LoopChecks.freeLoopbackPort() + "\n  wait-seconds: 5\n";
-                AiLoop.Started started = AiLoop.start(plugin, settings(onSettings), on);
-                expect(started.running().isPresent(), "the loop did not start with enabled true");
-                DemoMode onDemo = new DemoMode(plugin, arena.held, arena.beds, started.companions(),
-                        CheckRecordFolders.fresh(), CheckDemoRecord.DEFAULT);
-                ending.onEnd(() -> {
-                    onDemo.removeAll();
-                    started.running().ifPresent(AiLoop::stop);
-                });
-                List<String> onBeforeJoin = everythingIn(on);
-                AiOrderChecks.TypedScene joined = AiOrderChecks.TypedScene.joined(arena, onDemo, StandInPlayer.NAME, 4);
-                List<String> offEmptyHolds = everythingIn(offEmpty);
-                List<String> offKeptHolds = everythingIn(offKept);
-                List<String> onHolds = everythingIn(on);
-                expectEqual(List.of(), offEmptyHolds, "the empty data folder after a start with the loop off and play");
-                expectEqual(List.of(LogKeeping.FOLDER, LogKeeping.FOLDER + "/" + OLD_FILE), offKeptHolds,
-                        "the folder with an old day file after a start with the loop off");
-                expectEqual(List.of(LogKeeping.FOLDER), onBeforeJoin, "with the loop on, before anyone joined");
-                String today =
-                        LogKeeping.FOLDER + "/" + LogKeeping.fileName(Instant.now().truncatedTo(ChronoUnit.MILLIS));
-                expectEqual(List.of(LogKeeping.FOLDER, today), onHolds, "with the loop on, after a join");
-                List<Map<String, Object>> lines = linesIn(on.resolve(LogKeeping.FOLDER));
-                expect(lines.size() == 1 && "companion_made".equals(lines.getFirst().get("line"))
-                        && joined.key().equals(lines.getFirst().get("companion")), "the line the join made: " + lines);
-                found = "off, empty: " + offEmptyHolds + "; off, with an old file: " + offKeptHolds
-                        + "; on, before a join: " + onBeforeJoin + ", after: " + onHolds + "; the line: "
-                        + (lines.isEmpty() ? "none" : lines.getFirst().get("line"));
+                Path limited = folderWithAnOldFile("limited");
+                AiLoop.start(JavaPlugin.getPlugin(SpikePlugin.class),
+                        settings("ai-loop:\n  enabled: false\n  log-days: 30\n"), limited).stop();
+                expectEqual(List.of(LogKeeping.FOLDER), everythingIn(limited), "after a start with log-days 30");
             });
         }
 
-        private Path folder(String name) {
-            try {
-                return Files.createDirectory(temporary.resolve(name));
-            } catch (IOException cannot) {
-                throw new UncheckedIOException(cannot);
-            }
+        private List<Object> playedWithoutTheEndpoint(Arena arena, String name, String loopSettings, int dz) {
+            Path data = folderWithAnOldFile(name);
+            AiLoop.Started started = AiLoop.start(JavaPlugin.getPlugin(SpikePlugin.class),
+                    settings("ai-loop:\n" + loopSettings), data);
+            expect(started.running().isEmpty(), name + ": an endpoint runs");
+            DemoMode demo = new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class), arena.held, arena.beds,
+                    started.companions(), CheckRecordFolders.fresh(), CheckDemoRecord.DEFAULT);
+            ending.onEnd(() -> {
+                demo.removeAll();
+                started.stop();
+            });
+            AiOrderChecks.TypedScene owner = AiOrderChecks.TypedScene.joined(arena, demo, StandInPlayer.NAME, dz);
+            owner.type("hold");
+            String today = LogKeeping.fileName(Instant.now().truncatedTo(ChronoUnit.MILLIS));
+            expectEqual(List.of(LogKeeping.FOLDER, LogKeeping.FOLDER + "/" + OLD_FILE, LogKeeping.FOLDER + "/" + today),
+                    everythingIn(data), name + ": the data folder");
+            List<Object> kinds = linesIn(data.resolve(LogKeeping.FOLDER)).stream()
+                    .filter(line -> owner.key().equals(line.get("companion")))
+                    .map(line -> line.get("line")).toList();
+            expectEqual(LINES, kinds, name + ": this companion's lines");
+            return kinds;
         }
 
-        private static void oldFileIn(Path dataFolder) {
+        private Path folderWithAnOldFile(String name) {
             try {
-                Path folder = Files.createDirectory(dataFolder.resolve(LogKeeping.FOLDER));
+                Path data = Files.createDirectory(temporary.resolve(name));
+                Path folder = Files.createDirectory(data.resolve(LogKeeping.FOLDER));
                 Files.writeString(folder.resolve(OLD_FILE), "{}\n", StandardCharsets.UTF_8);
+                return data;
             } catch (IOException cannot) {
                 throw new UncheckedIOException(cannot);
             }

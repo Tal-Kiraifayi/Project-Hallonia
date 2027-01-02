@@ -25,9 +25,10 @@ import java.util.function.Predicate;
  */
 interface LoopCompanions {
     /**
-     * With the loop off, nothing is told, no line of the decision log is made, and the game behaves as with no AI
-     * attached (Epic 0 design, S0.2.1, criterion 10; S0.2.5, criterion 7): a request gets the checks before it, and
-     * then the line of open point a2.
+     * For a check's own demo that no loop is told of: nothing is told, no line of the decision log is made, and the
+     * game behaves as with no AI attached (Epic 0 design, S0.2.1, criterion 10): a request gets the checks before it,
+     * and then the line of open point a2. The plugin's own start always has a loop's core and its log
+     * ({@link AiLoop.Started#companions}).
      */
     LoopCompanions NONE = new LoopCompanions() {
         @Override
