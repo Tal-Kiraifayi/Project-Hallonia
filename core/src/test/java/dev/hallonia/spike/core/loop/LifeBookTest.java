@@ -17,7 +17,11 @@ class LifeBookTest {
     private static final OwnerPages OWNERS = OwnerPages.in(List.of("", "", "", "four", "", "", "", "", "nine"));
 
     private static LifeBook.FromLog log(int logins, int sentences) {
-        return new LifeBook.FromLog(Optional.of(FIRST_DAY), logins,
+        return log(logins, false, sentences);
+    }
+
+    private static LifeBook.FromLog log(int logins, boolean loginsCutOff, int sentences) {
+        return new LifeBook.FromLog(Optional.of(FIRST_DAY), logins, loginsCutOff,
                 IntStream.range(0, logins).mapToObj(at -> "2026-12-30,20:%02d".formatted(at)).toList(),
                 IntStream.range(0, sentences).mapToObj(at -> "Day %d: nothing much".formatted(at)).toList());
     }
@@ -44,6 +48,16 @@ class LifeBookTest {
         assertEquals("2026-12-30,20:12", lines.getLast());
     }
 
+    /** The bound of a read (LIM-37): the count is not told as a full one, and the thirteen still have their lines. */
+    @Test
+    void pageTwoSaysAtLeastIfTheLogWasNotReadToItsStart() {
+        List<String> lines = book(log(12345, true, 0), 100).get(1).lines().toList();
+        assertEquals(14, lines.size());
+        assertEquals("Logins: at least 12345", lines.getFirst());
+        assertEquals("2026-12-30,20:12", lines.getLast());
+        assertEquals("Logins: ?", book(log(0, true, 0), 100).get(1));
+    }
+
     /** The owner, 2027-01-01: "what the companion does, when it comes back, how long it waits for you". */
     @Test
     void pageThreeHasTheSettingsInUseAndFitsWithTheLongest() {
@@ -67,7 +81,7 @@ class LifeBookTest {
 
     @Test
     void noServersPageHasMoreThanFourteenLinesOfNineteenLetters() {
-        LifeBook.FromLog log = new LifeBook.FromLog(Optional.of(FIRST_DAY), 1, List.of(), List.of(
+        LifeBook.FromLog log = new LifeBook.FromLog(Optional.of(FIRST_DAY), 1, false, List.of(), List.of(
                 "Day 3: you asked: \"" + "\ud83d\ude00".repeat(50) + " \u00a7k" + "word ".repeat(99) + "\""));
         List<String> book = book(log, 100);
         IntStream.range(0, book.size()).filter(at -> at < 3 || at > 8).forEach(at -> {

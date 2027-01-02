@@ -8,6 +8,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
@@ -19,7 +20,7 @@ public final class LifeBook {
     public static final int PAGES_IN_THE_PACK = 100;
     /** Proposed (section 8, question 5), for the size guard: a copy ends here. */
     public static final int PAGES_IN_A_COPY = 30;
-    /** Proposed (section 8, question 1): the newest logins on page 2, under the count of all. */
+    /** The owner's answer of 2027-01-01 (Confirmed): page 2 shows the newest 13 under a count; the log keeps all. */
     public static final int LOGINS_SHOWN = 13;
     public static final String NOT_KEPT = "What you wrote in the Book of Life could not be kept: your companion isn't"
             + " here, or can't save anything now.";
@@ -36,14 +37,16 @@ public final class LifeBook {
      * What the decision log says for the book.
      *
      * @param firstDay the day the companion was first made; empty if the log says nothing or can't be read
-     * @param logins how many visits of its owner it came to
+     * @param logins how many visits of its owner it came to, as far back as the log was read
+     * @param loginsCutOff the log was not read to its start, so there may be more: no full count is claimed
      * @param newestLogins the newest of them, each as date and time (UTC), the newest first
      * @param diary its sentences, the newest first
      */
-    public record FromLog(Optional<LocalDate> firstDay, int logins, List<String> newestLogins, List<String> diary) {
+    public record FromLog(Optional<LocalDate> firstDay, int logins, boolean loginsCutOff, List<String> newestLogins,
+                          List<String> diary) {
         /** Nothing but this one line in the place of the diary, if there is one. */
         public static FromLog nothingBut(List<String> line) {
-            return new FromLog(Optional.empty(), 0, List.of(), line);
+            return new FromLog(Optional.empty(), 0, false, List.of(), line);
         }
     }
 
@@ -69,13 +72,28 @@ public final class LifeBook {
                                      int most) {
         List<String> pages = new ArrayList<>();
         pages.add(page(Stream.concat(Stream.of(name), log.firstDay().map(day -> "Since " + day).stream())));
-        pages.add(page(Stream.concat(Stream.of("Logins: " + (log.firstDay().isEmpty() ? "?" : log.logins())),
-                log.newestLogins().stream().limit(LOGINS_SHOWN))));
+        pages.add(logins(log));
         pages.add(page(aboutMe(settings)));
         pages.addAll(owners.pages());
         pages.addAll(diary(log.diary().isEmpty() ? List.of(Diary.nothingYet(name)) : log.diary(),
                 most - pages.size()));
         return List.copyOf(pages);
+    }
+
+    /**
+     * Page 2. Its first line is not broken by the count of {@link #LETTERS}, or the oldest login shown would fall off the
+     * page: {@code Logins: at least 99999} takes 111 pixels of 114 by the game's own letters (computed, not seen).
+     */
+    private static String logins(FromLog log) {
+        return Stream.concat(Stream.of("Logins: " + count(log)), log.newestLogins().stream().limit(LOGINS_SHOWN))
+                .collect(Collectors.joining("\n"));
+    }
+
+    private static String count(FromLog log) {
+        if (log.firstDay().isEmpty() || log.loginsCutOff() && log.logins() == 0) {
+            return "?";
+        }
+        return (log.loginsCutOff() ? "at least " : "") + log.logins();
     }
 
     /** The owner, 2027-01-01: "what the companion does, when it comes back, how long it waits for you". */

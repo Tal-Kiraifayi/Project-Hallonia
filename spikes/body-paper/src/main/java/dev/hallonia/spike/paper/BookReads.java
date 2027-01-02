@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.OneAtATime;
 import dev.hallonia.spike.core.loop.BookLog;
 import dev.hallonia.spike.core.loop.Diary;
 import dev.hallonia.spike.core.loop.DiaryReader;
@@ -18,7 +19,6 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
-import java.util.stream.Stream;
 import org.bukkit.Bukkit;
 import org.bukkit.plugin.Plugin;
 
@@ -26,8 +26,9 @@ import org.bukkit.plugin.Plugin;
  * What the Book of Life draws from the decision log: the newest entries for {@code /companion book}, and all the book as
  * an item shows. Read off the main thread, as a long log takes time; the entries are told on it.
  *
- * @platform.paper book-read: BukkitScheduler#runTaskAsynchronously for the read, then runTask for the telling. Not run
- *     yet (companion_book_tells_a_death_and_a_return, life_book_draws_its_pages_from_the_log). runTaskLater ends the pause.
+ * @platform.paper book-read: BukkitScheduler#runTaskAsynchronously for the read, then runTask for the telling and for the
+ *     next read. runTaskLater ends the pause. Tested on Paper in server run 199 at a0906d39, before the reads went one
+ *     at a time (companion_book_tells_a_death_and_a_return, life_book_draws_its_pages_from_the_log); not run since.
  * @platform.neoforge book-read: Not built: the mod keeps no decision log. Util.ioPool and the server's own execute
  *     would do the same.
  */
@@ -36,6 +37,8 @@ final class BookReads {
     static final long PAUSE_TICKS = 60L;
     private final Plugin plugin;
     private final DiaryReader reader;
+    /** All owners' reads, told in chat or for the item: one at a time on the server, however many ask. */
+    private final OneAtATime reads;
     /** Whose book is being read, or was within the pause. */
     private final Set<UUID> underWay = ConcurrentHashMap.newKeySet();
     /** What each of them was told last, until the pause is over; the main thread's only. */
@@ -56,18 +59,20 @@ final class BookReads {
     BookReads(Plugin plugin, Path logFolder) {
         this.plugin = plugin;
         this.reader = new DiaryReader(logFolder, new GsonJson()::parse);
+        this.reads = new OneAtATime(read -> Bukkit.getScheduler().runTaskAsynchronously(plugin, read),
+                next -> Bukkit.getScheduler().runTask(plugin, next));
     }
 
     /**
      * Asked again by the same owner in the pause after an answer, that answer is told again from memory; while their book
-     * is still being read, the one answer is on its way. Main thread only.
+     * is still being read, or waits for another owner's to be, the one answer is on its way. Main thread only.
      */
     void tell(UUID ownerId, String name, boolean placesAndWords, Consumer<String> owner) {
         if (!underWay.add(ownerId)) {
             lastTold.getOrDefault(ownerId, List.of()).forEach(owner);
             return;
         }
-        Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+        reads.run(() -> {
             try {
                 List<String> lines = lines(ownerId.toString(), name, placesAndWords);
                 Bukkit.getScheduler().runTask(plugin, () -> {
@@ -91,22 +96,33 @@ final class BookReads {
                 return List.of(Diary.nothingYet(name));
             }
             Diary diary = new Diary(name, firstDay.get(), placesAndWords);
-            List<Map<String, Object>> newest =
+            DiaryReader.Found newest =
                     reader.newest(companion, line -> Diary.isEntry(line, placesAndWords), diary::isEnough);
-            return newest.isEmpty() ? List.of(Diary.nothingYet(name))
-                    : Stream.concat(Stream.of(Diary.heading(name)), diary.sentences(newest).stream()).toList();
+            if (newest.cutOff() && newest.lines().isEmpty()) {
+                warnOfNoEntryInReach();
+            }
+            return diary.answer(newest);
         } catch (IOException | RuntimeException unreadable) {
             plugin.getLogger().warning("HALLONIA|book|not read: " + unreadable);
             return List.of(Diary.cannotBeRead(name));
         }
     }
 
-    /** What is known now, empty before the first read is done; news are read meanwhile, for the next question. */
+    /** Why the owner is told that the book can't be read ({@link Diary#cannotBeRead}) though nothing threw. */
+    private void warnOfNoEntryInReach() {
+        plugin.getLogger().warning("HALLONIA|book|not read: no entry of this companion in the newest "
+                + (DiaryReader.MOST_BYTES >> 20) + " MB of the decision log");
+    }
+
+    /**
+     * What is known now, empty before the first read is done; news are read in their turn, for the next question. Main
+     * thread only.
+     */
     Optional<LifeBook.FromLog> forTheItem(UUID ownerId, String name, boolean placesAndWords) {
         Book book = books.computeIfAbsent(ownerId.toString(),
                 id -> new Book(new BookLog(reader, id, name, placesAndWords)));
         if (book.log.hasNews() && book.underWay.compareAndSet(false, true)) {
-            Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> read(book, name));
+            reads.run(() -> read(book, name));
         }
         return Optional.ofNullable(book.last);
     }
@@ -114,6 +130,9 @@ final class BookReads {
     private void read(Book book, String name) {
         try {
             book.last = book.log.read();
+            if (book.log.hasNoEntryInReach()) {
+                warnOfNoEntryInReach();
+            }
         } catch (IOException | RuntimeException unreadable) {
             plugin.getLogger().warning("HALLONIA|book|not read: " + unreadable);
             if (book.last == null) {

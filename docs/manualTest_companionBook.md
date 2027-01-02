@@ -10,17 +10,18 @@ for places and words does what it says; and of the book itself, that it opens, r
   the same Minecraft version, and the server's console. The companion is called "Ranger". Sleep once in a bed of your
   own, so that Ranger comes back there.
 - **Does not cover:** NeoForge (it keeps no log and has no book), or how the job goes on after a death:
-  that is [GTH-55 and GTH-56](manualTest_companionGathering.md#wood-a-second-order), also not run.
+  that is [GTH-55 to GTH-57](manualTest_companionGathering.md#wood-a-second-order), also not run.
 - **Naming:** `docs/manualTest_<testname>.md`; this one is `companionBook`.
 
 ## Where it stands
 
-New on 2027-01-01. Nobody has played it, and the server checks that back it have not run either.
+New on 2027-01-01. Nobody has played it. The server checks that back it passed on Paper in 5 of 5 starts of
+server run 199 at a0906d39 (GitHub run 53251517767), 2027-01-01; what was merged after that head needs a new run.
 
 | Result | Cases |
 |---|---|
-| Not run | 17 |
-| **Total** | **17** |
+| Not run | 18 |
+| **Total** | **18** |
 
 ## Cases
 
@@ -46,3 +47,4 @@ Ranger. Times are real seconds. `<place>` is three numbers, as in "120, 64, -310
 | BOK-15 | Nobody buys it | With copies in your inventory, open the window of a librarian of the highest level and of a wandering trader. Put a copy and an empty book and quill in a crafting grid | No trade takes the copy, and the grid makes nothing | P-08 | Not run | | Backed by `life_book_is_wanted_by_nobody`. |
 | BOK-16 | The book with places and words off | As BOK-07, then read the book in the pack and hold an old copy | No place and nothing that you asked the AI in the book, nor in the old copy a second or two after you hold it | P-08 | Not run | | |
 | BOK-17 | Signing a copy | With text on pages 4 and 5, hold a copy and right-click. Write on page 6, press "Sign", give a title and sign. Look at the copy in your hand, open it, then read the book in the pack | You are told: "The Book of Life can't be signed, so nothing of this was kept. Write again, and press \"Done\"." Pages 4 and 5 are as they were, page 6 is blank, and the copy can still be written in | P-08 | Not run | | Backed by `life_book_signed_copy_empties_no_page`. |
+| BOK-18 | Two players at once | Two players on the server, each with entries of their own. Both type `/companion book` at the same moment | Each hears their own companion's entries, once, with no wait to speak of | P-08 | Not run | | One book is read at a time. Backed by unit tests (`OneAtATimeTest`). |

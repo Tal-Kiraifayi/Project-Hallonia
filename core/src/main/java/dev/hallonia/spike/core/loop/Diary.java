@@ -80,21 +80,37 @@ public record Diary(String name, LocalDate firstDay, boolean placesAndWords) {
     }
 
     /**
-     * The newest {@link #NEWEST_TOLD} entries, the oldest first. The same one again in a row is one with a count, and
-     * so is the same death and return again, so that one that dies again and again does not fill the book (Proposed).
+     * What {@code /companion book} answers. That nothing is written is said only of a log read whole: with nothing found
+     * before the read's bound, the book can't be read now.
      */
-    public List<String> sentences(List<Map<String, Object>> newestFirst) {
-        return told(newestFirst, MOST_READ).stream().limit(NEWEST_TOLD).toList().reversed();
+    public List<String> answer(DiaryReader.Found found) {
+        if (found.lines().isEmpty()) {
+            return List.of(found.cutOff() ? cannotBeRead(name) : nothingYet(name));
+        }
+        return Stream.concat(Stream.of(heading(name)), sentences(found.lines(), found.cutOff()).stream()).toList();
     }
 
     /**
-     * All entries of these lines, the newest first, counted as in {@link #sentences}.
-     *
-     * @param mostRead so many lines are read at most: if there are as many, the log may have older ones
+     * The newest {@link #NEWEST_TOLD} entries, the oldest first. The same one again in a row is one with a count, and
+     * so is the same death and return again, so that one that dies again and again does not fill the book (Proposed).
      */
-    List<String> told(List<Map<String, Object>> newestFirst, int mostRead) {
+    List<String> sentences(List<Map<String, Object>> newestFirst) {
+        return sentences(newestFirst, false);
+    }
+
+    private List<String> sentences(List<Map<String, Object>> newestFirst, boolean mayBeOlder) {
+        return told(newestFirst, mayBeOlder || newestFirst.size() >= MOST_READ).stream().limit(NEWEST_TOLD).toList()
+                .reversed();
+    }
+
+    /**
+     * All entries of these lines, the newest first, counted as in {@link #answer}.
+     *
+     * @param mayBeOlder the log may have older ones that were not read: a count they would add to says "at least"
+     */
+    List<String> told(List<Map<String, Object>> newestFirst, boolean mayBeOlder) {
         List<Entry> entries = entries(newestFirst);
-        int cutOff = newestFirst.size() >= mostRead ? notWholeYet(entries) : 0;
+        int cutOff = mayBeOlder ? notWholeYet(entries) : 0;
         return IntStream.range(0, entries.size())
                 .mapToObj(at -> entries.get(at).told(at < cutOff)).toList().reversed();
     }

@@ -446,48 +446,50 @@ The checks of story S0.2.5, the decision log (`DecisionLogChecks`, and through t
 
 | Check | What it shows |
 |---|---|
-| `decision_log_is_on_without_the_endpoint` | The Book of Life's design, section 3, on the one start method the plugin calls (`AiLoop.start`), with data folders of the check's own in the system's temporary folder, each holding a day file of 2000-01-01: with the loop off, and with its port taken, a stand-in owner's join and typed `hold` leave `companion_made`, `table_row` and `order_typed` in today's file, and the old file is kept; with the loop off and `log-days: 30`, the start deletes the old file. Not run yet |
+| `decision_log_is_on_without_the_endpoint` | The Book of Life's design, section 3, on the one start method the plugin calls (`AiLoop.start`), with data folders of the check's own in the system's temporary folder, each holding a day file of 2000-01-01: with the loop off, and with its port taken, a stand-in owner's join and typed `hold` leave `companion_made`, `table_row` and `order_typed` in today's file, and the old file is kept; with the loop off and `log-days: 30`, the start deletes the old file. Tested in server run 199 |
 | `decision_log_request_answered_by_an_order` | Criterion 1, played over HTTP on the loopback address: the app's `initialize`, a wait call, a typed `/companion ask stay here`, the AI's `hold`. This companion's lines in the day's file are, in order, `companion_made`, `client_connected`, `attached`, `event_made`, `event_sent`, `table_row` (row 1, `obey_now`) and `order_received`, each with its tier; the request's words, the snapshot the AI was given, the order's fields and the version after it are judged, and the times never go back. With the triage table's answer not told on, it failed: no `table_row` line |
 | `decision_log_typed_orders_stop_and_fresh` | Criterion 1 through the game: the owner types `gather wood`, `smelt charcoal` (all the pack holds) and `come`, a request queued before each, after one wait call has attached the AI; the AI goes by `stop` with a request queued; the owner makes the companion fresh. The day's file holds, in order, each order's `table_row` (row 1) and `order_typed` (gather with `count` 8, smelt with no `count`, come `done`) and the request each dropped (`typed_order`), the `gone` and the request it dropped (`ai_gone`), and `companion_ended` and `companion_made`, both `fresh`, with their tiers. With typed orders not told to the loop, it failed |
 | `decision_log_row_2_once_for_a_far_owner` | Criterion 9 through the workload: a stand-in errand in the middle of a unit and the owner moved 30 blocks off for a hundred ticks: one row-2 line (`set_job_aside`) and then none. With the workload not telling the table's answers, it failed |
 | `decision_log_row_4_when_the_next_errand_starts` | Criterion 9 through the workload: an errand ending mid-unit with the next one waiting for it: one row-4 line (`start_next`), the next errand in hand. With the workload not telling the table's answers, it failed |
-| `decision_log_death_and_return` | The Book of Life's design, section 3, with the loop off: a companion with a stand-in job in hand, killed by a creeper the check placed, leaves one `companion_died` line (place, `minecraft:mob_attack`, `minecraft:creeper`, the job) and, once back, one `companion_returned` line with its new place. Not run yet |
-| `companion_book_tells_a_death_and_a_return` | After such a death and return, `/companion book`, typed twice in one tick, tells the owner once: the heading, "Day 1: Ranger died at <place> by a creeper, while stand-in chores." and "Day 1: Ranger came back at <place>." Typed again within the pause of 3 seconds it tells the same again, without a job that ended meanwhile; after it, with that job. Not run yet |
-| `companion_book_with_places_off` | The same with `companion.book-shows-places-and-words: false`: the same sentences with no place. Not run yet |
-| `decision_log_death_just_before_a_quit` | Killed with a job in hand in the tick of its owner's quit: one `companion_died` line with the job, though no tick saw it dead. Not run yet |
-| `decision_log_death_during_a_second_logins_wait` | The same while it waits, unticked, for its owner's second login, and the server side stops. Not run yet |
-| `decision_log_death_just_before_fresh` | The same in the tick of `/companion fresh`, which ends the work. Not run yet |
-| `decision_log_death_just_before_it_leaves` | The same in the tick it leaves by itself. Not run yet |
-| `decision_log_death_just_before_a_hold` | Killed, then `/companion hold` before its first tick dead, which sets the job aside: the line names the job all the same. Not run yet |
-| `decision_log_death_just_before_a_new_job` | The same with another job given: the line names the one it died at. Not run yet |
-| `decision_log_death_told_at_its_tick_is_not_told_at_the_quit` | Killed, ticked once dead, then its owner quits: one `companion_died` line, not two. Not run yet |
-| `decision_log_job_that_ends_by_itself` | One `job_ended` line with the job's name, reason and tally. Not run yet |
-| `decision_log_join_that_throws_and_the_book` | The welcome line throws, so nobody came: one `error` line with the code `unknown`, and `/companion book` tells the owner, who has no companion, "Day 1: Ranger met an error: unknown." Not run yet |
-| `decision_log_body_refused_at_the_join` | A listener cancels the spawn of its first body: one `error` line with the code `body-refused`. Not run yet |
-| `decision_log_body_refused_at_the_return` | The same for the body it returns in after a death: `companion_died`, then that one `error`. Not run yet |
-| `decision_log_pack_that_cannot_be_read` | A stored pack in no known form: one `error` line with the code `not-our-shape`. Not run yet |
-| `job_after_death_goes_on_once_near_its_owner` | P-09: killed after 5 of 20 steps, its bed 20 blocks from its owner: back, it walks to its owner and does the 15 left by itself, none of them far from its owner, who hears "Ranger is back to ..." once. The log has the death with its job, the return and one `job_ended`. Not run yet |
-| `job_after_death_goes_on_after_two_deaths_in_a_row` | The same, killed again as it comes back; each death's line names the job. Not run yet |
-| `job_after_death_goes_on_also_if_it_was_on_hold_before` | Told to hold, then given the job and killed at it, its bed 20 blocks from its owner: back, it walks to its owner, does the steps that were left, and is on hold still. Not run yet |
-| `job_after_death_ends_by_itself_if_its_tree_is_gone` | Killed with a tree part cut, which is taken away while it is dead: back, it finds no tree and stops, told once, one `job_ended`. Not run yet |
-| `job_after_death_waits_if_its_owner_says_hold_while_it_is_dead` | It comes back, holds and does no step until `/companion resume`. Not run yet |
-| `job_after_death_is_over_once_its_owner_leaves` | The owner quits while it is dead and joins again: no job, no step, one `companion_died`. Not run yet |
-| `job_after_death_is_over_once_the_server_stops` | The same over a stop and start of the server side. Not run yet |
-| `job_after_death_is_over_with_fresh` | The same with `/companion fresh`. Not run yet |
-| `life_book_edit_event_hands_over_the_pages` | The Book of Life's design, section 6, asked of the server alone, with none of our handlers: "Done" in a written book that holds writable pages fires the event for an edited book; its new data, put on an item, have the new pages, and the game leaves the item as it was. Not run yet |
-| `life_book_keeps_its_owners_pages_and_no_other` | Section 5: the owner writes on every page of a copy. Pages 4 to 9 are in the record and the copy, with no formatting code or control character, cut at 14 lines and 1,024 bytes between two characters, with a line to them for each page cut; every other page is the server's. Fails on a limit or the cleaning left out. Not run yet |
-| `life_book_pages_after_a_death_a_login_and_a_restart` | The pages are there while the companion is dead, after the next login, after the plugin's stop and start, and after `/companion fresh`. Fails on pages not in the record, or not handed over. Not run yet |
-| `life_book_takes_nothing_from_another_players_or_a_forged_copy` | A player who writes in somebody else's copy, in a book of the same name and pages without our mark, or in one whose mark is no text, changes no stored page, and no such book is renewed. Fails if the writer is not compared with the mark. Not run yet |
-| `life_book_stale_copy_puts_no_old_page_back` | An old copy is opened, renewed in the hand, and page 5 is written: it is kept, and page 4 stays as written since. Fails if all six pages are taken. Not run yet |
-| `life_book_opened_as_it_is_renewed_puts_no_old_page_back` | The same copy opened just after its renewal, by a client that still shows the old pages. Fails if only the server's pages count as opened. Not run yet |
-| `life_book_signed_copy_empties_no_page` | "Sign" in a copy: the stored pages stay, the writer is told once, the item in hand is not signed, and what it would have become is not known for ours. Fails if the new data are read without asking whether they have writable pages. Not run yet |
-| `life_book_page_is_emptied_by_its_owner_alone` | A book sent without page 6 and with nothing but codes on page 4 changes neither, and both are named to the owner; after that, a page 4 sent blank is blank, though an older renewal had it blank too. Not run yet |
-| `life_book_slot_gives_copies_and_never_empties` | In the pack's window a left click gives a copy, one a second, that doesn't stack; a right click closes the window and shows the book; shift-click, number key and drop key take nothing; the book stays. Not run yet |
-| `life_book_in_hand_is_renewed_once_a_second` | With a page that changes each tick, the copies in both hands are renewed with at least a second between two renewals, and one elsewhere in the inventory stays as it was. Not run yet |
-| `life_book_keeps_nothing_while_the_companion_stands_still` | While the pack can't be saved, the writer is told that nothing could be kept, and no page is changed. Not run yet |
-| `life_book_is_wanted_by_nobody` | No price of any villager or wandering trader in this server's trades is an item of the copy's kind, and the recipe that copies a signed book, shown to take one, does not take a copy. Fails for a book and quill, which a librarian buys. Not run yet |
-| `life_book_fullest_chest_fits_in_a_packet` | A double chest, the player's 36 slots and the cursor full of copies of 30 pages of different four-byte characters are under 8,388,608 bytes, and under 2,097,151 deflated. Fails with 100 pages in a copy. Not run yet |
-| `life_book_draws_its_pages_from_the_log` | After a death and a return the book has the first day, one login and the two, the newest first; a job that ends is added in front; after a log-out and a login there are two logins and the same diary. Not run yet |
+| `decision_log_death_and_return` | The Book of Life's design, section 3, with the loop off: a companion with a stand-in job in hand, killed by a creeper the check placed, leaves one `companion_died` line (place, `minecraft:mob_attack`, `minecraft:creeper`, the job) and, once back, one `companion_returned` line with its new place. Tested in server run 199 |
+| `companion_book_tells_a_death_and_a_return` | After such a death and return, `/companion book`, typed twice in one tick, tells the owner once: the heading, "Day 1: Ranger died at <place> by a creeper, while stand-in chores." and "Day 1: Ranger came back at <place>." Typed again within the pause of 3 seconds it tells the same again, without a job that ended meanwhile; after it, with that job. Tested in server run 199 |
+| `companion_book_with_places_off` | The same with `companion.book-shows-places-and-words: false`: the same sentences with no place. Tested in server run 199 |
+| `decision_log_death_just_before_a_quit` | Killed with a job in hand in the tick of its owner's quit: one `companion_died` line with the job, though no tick saw it dead. Tested in server run 199 |
+| `decision_log_death_during_a_second_logins_wait` | The same while it waits, unticked, for its owner's second login, and the server side stops. Tested in server run 199 |
+| `decision_log_death_just_before_fresh` | The same in the tick of `/companion fresh`, which ends the work. Tested in server run 199 |
+| `decision_log_death_just_before_it_leaves` | The same in the tick it leaves by itself. Tested in server run 199 |
+| `decision_log_death_just_before_a_hold` | Killed, then `/companion hold` before its first tick dead, which sets the job aside: the line names the job all the same. Tested in server run 199 |
+| `decision_log_death_just_before_a_new_job` | The same with another job given: the line names the one it died at. Tested in server run 199 |
+| `decision_log_follow_and_hold_typed_quickly_are_counted` | LIM-36: follow and hold typed 30 times at once, then the owner quits: 10 `order_typed` lines with their `table_row` lines, and one more with `times` 20 before `companion_ended`. Not run yet |
+| `decision_log_death_told_at_its_tick_is_not_told_at_the_quit` | Killed, ticked once dead, then its owner quits: one `companion_died` line, not two. Tested in server run 199 |
+| `decision_log_job_that_ends_by_itself` | One `job_ended` line with the job's name, reason and tally. Tested in server run 199 |
+| `decision_log_join_that_throws_and_the_book` | The welcome line throws, so nobody came: one `error` line with the code `unknown`, and `/companion book` tells the owner, who has no companion, "Day 1: Ranger met an error: unknown." Tested in server run 199 |
+| `decision_log_body_refused_at_the_join` | A listener cancels the spawn of its first body: one `error` line with the code `body-refused`. Tested in server run 199 |
+| `decision_log_body_refused_at_the_return` | The same for the body it returns in after a death: `companion_died`, then that one `error`. Tested in server run 199 |
+| `decision_log_pack_that_cannot_be_read` | A stored pack in no known form: one `error` line with the code `not-our-shape`. Tested in server run 199 |
+| `job_after_death_goes_on_once_near_its_owner` | P-09: killed after 5 of 20 steps, its bed 20 blocks from its owner: back, it walks to its owner and does the 15 left by itself, none of them far from its owner, who hears "Ranger is back to ..." once. The log has the death with its job, the return and one `job_ended`. Tested in server run 199 |
+| `job_after_death_goes_on_after_two_deaths_in_a_row` | The same, killed again as it comes back; each death's line names the job. Tested in server run 199 |
+| `job_after_death_goes_on_also_if_it_was_on_hold_before` | Told to hold, then given the job and killed at it, its bed 20 blocks from its owner: back, it walks to its owner, does the steps that were left, and is on hold still. Tested in server run 199 |
+| `job_after_death_dropped_while_dead_leaves_it_on_hold` | The same, with `/companion drop` typed while it is dead: back, it holds where it came back and does not walk to its owner. Not run yet |
+| `job_after_death_ends_by_itself_if_its_tree_is_gone` | Killed with a tree part cut, which is taken away while it is dead: back, it finds no tree and stops, told once, one `job_ended`. Tested in server run 199 |
+| `job_after_death_waits_if_its_owner_says_hold_while_it_is_dead` | It comes back, holds and does no step until `/companion resume`. Tested in server run 199 |
+| `job_after_death_is_over_once_its_owner_leaves` | The owner quits while it is dead and joins again: no job, no step, one `companion_died`. Tested in server run 199 |
+| `job_after_death_is_over_once_the_server_stops` | The same over a stop and start of the server side. Tested in server run 199 |
+| `job_after_death_is_over_with_fresh` | The same with `/companion fresh`. Tested in server run 199 |
+| `life_book_edit_event_hands_over_the_pages` | The Book of Life's design, section 6, asked of the server alone, with none of our handlers: "Done" in a written book that holds writable pages fires the event for an edited book; its new data, put on an item, have the new pages, and the game leaves the item as it was. Tested in server run 199 |
+| `life_book_keeps_its_owners_pages_and_no_other` | Section 5: the owner writes on every page of a copy. Pages 4 to 9 are in the record and the copy, with no formatting code or control character, cut at 14 lines and 1,024 bytes between two characters, with a line to them for each page cut; every other page is the server's. Fails on a limit or the cleaning left out. Tested in server run 199 |
+| `life_book_pages_after_a_death_a_login_and_a_restart` | The pages are there while the companion is dead, after the next login, after the plugin's stop and start, and after `/companion fresh`. Fails on pages not in the record, or not handed over. Tested in server run 199 |
+| `life_book_takes_nothing_from_another_players_or_a_forged_copy` | A player who writes in somebody else's copy, in a book of the same name and pages without our mark, or in one whose mark is no text, changes no stored page, and no such book is renewed. Fails if the writer is not compared with the mark. Tested in server run 199 |
+| `life_book_stale_copy_puts_no_old_page_back` | An old copy is opened, renewed in the hand, and page 5 is written: it is kept, and page 4 stays as written since. Fails if all six pages are taken. Tested in server run 199 |
+| `life_book_opened_as_it_is_renewed_puts_no_old_page_back` | The same copy opened just after its renewal, by a client that still shows the old pages. Fails if only the server's pages count as opened. Tested in server run 199 |
+| `life_book_signed_copy_empties_no_page` | "Sign" in a copy: the stored pages stay, the writer is told once, the item in hand is not signed, and what it would have become is not known for ours. Fails if the new data are read without asking whether they have writable pages. Tested in server run 199 |
+| `life_book_page_is_emptied_by_its_owner_alone` | A book sent without page 6 and with nothing but codes on page 4 changes neither, and both are named to the owner; after that, a page 4 sent blank is blank, though an older renewal had it blank too. Tested in server run 199 |
+| `life_book_slot_gives_copies_and_never_empties` | In the pack's window a left click gives a copy, one a second, that doesn't stack; a right click closes the window and shows the book; shift-click, number key and drop key take nothing; the book stays. Tested in server run 199 |
+| `life_book_in_hand_is_renewed_once_a_second` | With a page that changes each tick, the copies in both hands are renewed with at least a second between two renewals, and one elsewhere in the inventory stays as it was. Tested in server run 199 |
+| `life_book_keeps_nothing_while_the_companion_stands_still` | While the pack can't be saved, the writer is told that nothing could be kept, and no page is changed. Tested in server run 199 |
+| `life_book_is_wanted_by_nobody` | No price of any villager or wandering trader in this server's trades is an item of the copy's kind, and the recipe that copies a signed book, shown to take one, does not take a copy. Fails for a book and quill, which a librarian buys. Tested in server run 199 |
+| `life_book_fullest_chest_fits_in_a_packet` | A double chest, the player's 36 slots and the cursor full of copies of 30 pages of different four-byte characters are under 8,388,608 bytes, and under 2,097,151 deflated. Fails with 100 pages in a copy. Tested in server run 199 |
+| `life_book_draws_its_pages_from_the_log` | After a death and a return the book has the first day, one login and the two, the newest first; a job that ends is added in front; after a log-out and a login there are two logins and the same diary. Tested in server run 199 |
 | `decision_log_line_cost_on_the_main_thread` | The design's "Cost on the server's thread": a hundred lines with a whole snapshot of a live companion, made and written on the main server thread to a log of the check's own; every line whole in the file, in order. It reports the median, the ninetieth percentile, the second worst and the worst cost of a line, and how many took over a millisecond; it judges only that the lines are whole. With lines written with no end of line, it threw on reading the file back, as the request check failed |
 
 The played case of the app closed mid-play, and the record of what it takes to get the loop back, are in the [manual test plan for the AI going away](../../docs/manualTest_aiLoopGone.md).
@@ -755,14 +757,24 @@ Ten checks more, the decision log as the Book of Life's source (`decision_log_de
 `companion_book_tells_a_death_and_a_return`, `companion_book_with_places_off` and the seven rows after them in the
 table of the loop's checks), and one replaced by another
 (`decision_log_is_on_without_the_endpoint` for `decision_log_loop_off_makes_no_folder`): 855 in all, 851 expected to
-pass, the same 4 known gaps. Not run yet.
+pass, the same 4 known gaps. Tested in server run 199, below.
 
 Thirteen checks more, the job after a death (the eight `job_after_death_` rows) and a death told once and with its job
 (the five `decision_log_death_` rows before fresh, before it leaves, before a hold, before a new job, and told at its
-tick): 868 in all, 864 expected to pass, the same 4 known gaps. Not compiled and not run yet.
+tick): 868 in all, 864 expected to pass, the same 4 known gaps. Tested in server run 199, below.
 
 Fourteen checks more, the Book of Life as an item (the `life_book_` rows in the table of the loop's checks): 882 in
-all, 878 expected to pass, the same 4 known gaps. Not run yet.
+all, 878 expected to pass, the same 4 known gaps. Tested on Paper, with the 23 checks of the two paragraphs before:
+server run 199 at a0906d39 (GitHub run 53251517767), 2027-01-01, 5 of 5 starts with 878 of 882 passing and the 4 known gaps
+failing as named. Of the 20 planted faults of the book 18 were shown. "The game's recipe copies the book" was not: a copy
+has no signed content any more, so what was planted was taken off again. "A librarian buys the book" got no verdict:
+`life_book_is_wanted_by_nobody` failed as it should in that start's server log, but its results file was cut off in the
+row of another check, whose detail held half a character.
+
+Two checks more, `job_after_death_dropped_while_dead_leaves_it_on_hold` and
+`decision_log_follow_and_hold_typed_quickly_are_counted`: 884 in all, 880 expected to pass, the same 4 known gaps. Not
+run yet, nor is the merge that brought them together with the book: it changed how the book reads the log, so the book's
+checks need a new run too.
 
 | Check | What it shows |
 |---|---|

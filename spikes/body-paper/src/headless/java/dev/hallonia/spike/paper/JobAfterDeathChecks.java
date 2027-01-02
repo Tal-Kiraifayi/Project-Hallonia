@@ -31,7 +31,7 @@ final class JobAfterDeathChecks {
 
     static List<Check> all() {
         List<Check> checks = new ArrayList<>(List.of(new GoesOn(1), new GoesOn(2), new OnHoldBefore(),
-                new ItsTreeIsGone(), new HoldWhileDead()));
+                new DroppedWhileDead(), new ItsTreeIsGone(), new HoldWhileDead()));
         for (Ends how : Ends.values()) {
             checks.add(new IsOver(how));
         }
@@ -228,6 +228,68 @@ final class JobAfterDeathChecks {
             expectEqual(false, job.farFromItsOwner, "a step was done far from its owner");
             expectHeard(1, BACK_TO_IT);
             expectLines("companion_died", "companion_returned", "job_ended");
+            return verdict();
+        }
+    }
+
+    /** On hold, then given a job and killed at it, and the job is dropped while it is dead: only the hold is left. */
+    private static final class DroppedWhileDead extends Scene {
+        /** On its way it would be over 5 blocks nearer to its owner by then. */
+        private static final int LOOKS_AFTER = 60;
+        private boolean dropped;
+        private Location cameBackAt;
+        private int backSince;
+
+        @Override
+        public String id() {
+            return "job_after_death_dropped_while_dead_leaves_it_on_hold";
+        }
+
+        @Override
+        public String claim() {
+            return "Told to hold, then given a job and killed at it, with its bed 20 blocks from its owner, and"
+                    + " /companion drop typed while it is dead: back, it holds where it came back";
+        }
+
+        @Override
+        void beforeTheJoin(Arena arena, StandInPlayer player) {
+            sleptFarOff(arena, player);
+        }
+
+        @Override
+        Outcome goOn(Arena arena, int tick) {
+            if (tick == FROM) {
+                owner.type("hold");
+                owner.companion().start(job);
+                return null;
+            }
+            if (!wasKilled()) {
+                kill();
+                return null;
+            }
+            if (!dropped) {
+                if (isDead()) {
+                    owner.type("drop");
+                    dropped = true;
+                }
+                return null;
+            }
+            if (!isBack()) {
+                return null;
+            }
+            Location now = owner.companion().body().getLocation();
+            if (cameBackAt == null) {
+                cameBackAt = now;
+                backSince = tick;
+            }
+            if (tick < backSince + LOOKS_AFTER) {
+                return null;
+            }
+            expectEqual(Stance.Order.HOLD, owner.companion().order(), "the order");
+            expectEqual(0, owner.companion().workload().waitingJobs(), "the jobs waiting");
+            expectEqual(true, now.distance(cameBackAt) < 1.0, "it is where it came back");
+            expectHeard(0, BACK_TO_IT);
+            expectLines("companion_died", "companion_returned");
             return verdict();
         }
     }

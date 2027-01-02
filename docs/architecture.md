@@ -193,14 +193,17 @@ On Paper the loop's core and its decision log are made in every start, and only 
 [LifeEvent](../core/src/main/java/dev/hallonia/spike/core/loop/LifeEvent.java) each: a job's end, a death, a return, a
 known error. `/companion book` reads them back:
 [DiaryReader](../core/src/main/java/dev/hallonia/spike/core/loop/DiaryReader.java) from the newest line on, off the main
-thread, and [Diary](../core/src/main/java/dev/hallonia/spike/core/loop/Diary.java) makes the sentences. Not run yet.
+thread, and [Diary](../core/src/main/java/dev/hallonia/spike/core/loop/Diary.java) makes the sentences. All reads, for
+the chat and for the book in the pack, go one at a time over the core's
+[OneAtATime](../core/src/main/java/dev/hallonia/spike/core/OneAtATime.java), and each ends at 64 MB. The log and the
+sentences are Tested on Paper in server run 199 at a0906d39; the order and the bound came after it and have not run.
 
 The book in the pack is drawn from the same log. [BookLog](../core/src/main/java/dev/hallonia/spike/core/loop/BookLog.java)
 keeps what one owner's book needs of it and reads only what is new;
 [LifeBook](../core/src/main/java/dev/hallonia/spike/core/loop/LifeBook.java) makes the pages, all of them plain text; and
 [OwnerPages](../core/src/main/java/dev/hallonia/spike/core/OwnerPages.java) holds the six the owner writes, with their
 limits, in the pack's stored record. On Paper `LifeBookItem` is the item and how it is known for ours, and `LifeBooks` its
-clicks, the copies, their renewal and its owner's edits. Not run yet.
+clicks, the copies, their renewal and its owner's edits. Tested on Paper in server run 199 at a0906d39.
 
 A companion whose tick still throws after its new body is replaced (`CompanionReplacement`, made by `CompanionMaker` for
 the session). The new `DemoCompanion` takes the old one's place through the core's `BodyPresence.takeThePlaceOf`, goes
@@ -841,7 +844,8 @@ A death ends no work (the owner, 2027-01-01: [Book of Life](book-of-life-design.
 the job in hand first on the backlog, also on a full one, and works the backlog off, so rows 5 and 5a take the job up
 after the return. The companion may return far from its owner, where row 2 would set a job aside for good, so
 `Workload.isOnTheWayBack` holds all work until it is near its owner for the first time; with a job to do it walks there
-also on hold (`Workload.walksBackToItsOwner`). Not run yet.
+also on hold (`Workload.walksBackToItsOwner`). Tested on Paper in server run 199 at a0906d39; that a job dropped while it
+is dead leaves it on hold came after that and has not run.
 
 Code: [Errand](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/work/Errand.java),
 [CurrentErrand](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/workload/CurrentErrand.java),

@@ -19,7 +19,7 @@ import org.bukkit.persistence.PersistentDataType;
  * that its owner can write in it. It is known by our mark with its owner's id, never by its name or its text.
  *
  * @platform.paper book-item: ItemStack#setData with DataComponentTypes.WRITABLE_BOOK_CONTENT on a WRITTEN_BOOK, the mark
- *     in the item's persistent data. Not run yet (life_book_is_wanted_by_nobody).
+ *     in the item's persistent data. Tested on Paper in server run 199 at a0906d39 (life_book_is_wanted_by_nobody).
  * @platform.neoforge book-item: Not built: the mod keeps no decision log, so it has no Book of Life.
  */
 public final class LifeBookItem {

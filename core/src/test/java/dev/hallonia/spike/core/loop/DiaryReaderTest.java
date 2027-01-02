@@ -1,6 +1,8 @@
 package dev.hallonia.spike.core.loop;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -21,6 +23,7 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class DiaryReaderTest {
     private static final String WREN = "wren-key";
+    private static final DiaryReader.Found NOTHING = new DiaryReader.Found(List.of(), false);
 
     @TempDir
     private Path folder;
@@ -39,7 +42,7 @@ class DiaryReaderTest {
 
     private List<Object> newest(int most) throws IOException {
         return new DiaryReader(folder, DiaryReaderTest::parse)
-                .newest(WREN, line -> !"unwanted".equals(line.get("what")), found -> found.size() == most).stream()
+                .newest(WREN, line -> !"unwanted".equals(line.get("what")), found -> found.size() == most).lines().stream()
                 .map(line -> line.get("what")).toList();
     }
 
@@ -98,24 +101,70 @@ class DiaryReaderTest {
         day("2026-12-20", "other|1");
         day("2026-12-21", WREN + "|1");
         DiaryReader reader = new DiaryReader(folder, DiaryReaderTest::parse);
-        assertEquals(1, reader.newest(WREN, line -> true, found -> found.size() == 10).size());
+        assertEquals(1, reader.newest(WREN, line -> true, found -> found.size() == 10).lines().size());
         day("2026-12-20", WREN + "|0");
-        assertEquals(1, reader.newest(WREN, line -> true, found -> found.size() == 10).size());
+        assertEquals(1, reader.newest(WREN, line -> true, found -> found.size() == 10).lines().size());
         assertEquals(Optional.of(LocalDate.of(2026, 12, 21)), reader.firstDay(WREN));
     }
 
     @Test
     void thatNothingNamesThemIsNotRemembered() throws IOException {
         DiaryReader reader = new DiaryReader(folder, DiaryReaderTest::parse);
-        assertEquals(List.of(), reader.newest(WREN, line -> true, found -> found.size() == 10));
+        assertEquals(NOTHING, reader.newest(WREN, line -> true, found -> found.size() == 10));
         day("2027-01-01", WREN + "|1");
-        assertEquals(1, reader.newest(WREN, line -> true, found -> found.size() == 10).size());
+        assertEquals(1, reader.newest(WREN, line -> true, found -> found.size() == 10).lines().size());
+    }
+
+    /** Seen by what is put in a past day's file afterwards, which the log itself never does. */
+    @Test
+    void aPastDayThatDoesNotNameThemIsNotReadForThemAgain() throws IOException {
+        day("2026-12-31", "other|1");
+        day("2027-01-01", "other|1");
+        DiaryReader reader = new DiaryReader(folder, DiaryReaderTest::parse);
+        assertEquals(Optional.empty(), reader.firstDay(WREN));
+        day("2026-12-31", WREN + "|0");
+        assertEquals(Optional.empty(), reader.firstDay(WREN));
+        day("2027-01-01", "other|1", WREN + "|1");
+        assertEquals(Optional.of(LocalDate.of(2027, 1, 1)), reader.firstDay(WREN));
+    }
+
+    /** A line of 100 bytes with its end: of this companion if it has words, of another if not. */
+    private static String of100Bytes(String words) {
+        return words.isEmpty() ? "other|" + "x".repeat(93) : WREN + "|" + words + "x".repeat(90 - words.length());
+    }
+
+    private DiaryReader.Found foundIn(long mostBytes, int enough) throws IOException {
+        return new DiaryReader(folder, DiaryReaderTest::parse, mostBytes)
+                .newest(WREN, line -> true, found -> found.size() == enough);
+    }
+
+    /** The bound is over all files of one read, and the newest are read first. */
+    @Test
+    void aReadEndsAtItsBound_andSaysSo() throws IOException {
+        day("2026-12-31", of100Bytes("1"), of100Bytes(""), of100Bytes(""));
+        day("2027-01-01", of100Bytes("2"), of100Bytes("3"));
+        assertEquals(500, Files.size(folder.resolve("2026-12-31.jsonl")) + Files.size(folder.resolve("2027-01-01.jsonl")));
+        DiaryReader.Found cut = foundIn(450, 10);
+        assertEquals(2, cut.lines().size());
+        assertTrue(cut.cutOff());
+        DiaryReader.Found whole = foundIn(500, 10);
+        assertEquals(3, whole.lines().size());
+        assertFalse(whole.cutOff());
+        assertFalse(foundIn(200, 2).cutOff(), "there were enough before the bound");
+    }
+
+    /** With nothing found the bound is told too: "nothing" would not be true. */
+    @Test
+    void aBoundBeforeTheFirstLineFoundIsToldToo() throws IOException {
+        day("2026-12-31", of100Bytes("1"));
+        day("2027-01-01", of100Bytes(""), of100Bytes(""));
+        assertEquals(new DiaryReader.Found(List.of(), true), foundIn(200, 10));
     }
 
     @Test
     void withNoFolderYetThereIsNothing() throws IOException {
         DiaryReader reader = new DiaryReader(folder.resolve("none"), DiaryReaderTest::parse);
-        assertEquals(List.of(), reader.newest(WREN, line -> true, found -> found.size() == 10));
+        assertEquals(NOTHING, reader.newest(WREN, line -> true, found -> found.size() == 10));
         assertEquals(Optional.empty(), reader.firstDay(WREN));
     }
 

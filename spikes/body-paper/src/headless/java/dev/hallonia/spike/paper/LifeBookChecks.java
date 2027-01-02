@@ -36,7 +36,8 @@ import org.bukkit.persistence.PersistentDataType;
  * The Book of Life as an item (its design, sections 5 and 6), over the game's own player ({@link RealPlayer}) and live
  * records: what "Done" in a copy keeps, and of whom; the copy taken from the pack's window; its renewal; and that
  * nobody buys it. What each check demands is the design's rule, not what a run gave. What makes each fail is named in
- * the README. None has run yet.
+ * the README. Tested on Paper in server run 199 at a0906d39, 2027-01-01, 5 of 5 starts;
+ * the log's reads were changed after that and need a new run.
  */
 final class LifeBookChecks {
     private static final String HELLO = "Hello from the owner";
@@ -668,7 +669,7 @@ final class LifeBookChecks {
         private static ItemStack fullest(Random random) {
             OwnerPages owners = new OwnerPages(IntStream.range(0, OwnerPages.COUNT)
                     .mapToObj(page -> wide(random, 400)).toList());
-            LifeBook.FromLog log = new LifeBook.FromLog(Optional.of(LocalDate.EPOCH), 1, List.of(),
+            LifeBook.FromLog log = new LifeBook.FromLog(Optional.of(LocalDate.EPOCH), 1, false, List.of(),
                     IntStream.range(0, 100).mapToObj(sentence -> wide(random, 190)).toList());
             List<String> pages = LifeBook.pages(DemoMode.COMPANION_NAME, log, owners, CompanionSettings.DEFAULTS,
                     LifeBook.PAGES_IN_A_COPY);

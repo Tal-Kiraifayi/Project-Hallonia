@@ -5,6 +5,7 @@ import dev.hallonia.spike.core.loop.EventDetail;
 import dev.hallonia.spike.core.loop.LifeBook;
 import dev.hallonia.spike.core.loop.LogKeeping;
 import dev.hallonia.spike.paper.body.Companions;
+import dev.hallonia.spike.paper.companion.Stance;
 import dev.hallonia.spike.paper.work.Errand;
 import dev.hallonia.spike.paper.work.ErrandEnding;
 import dev.hallonia.spike.paper.work.Worker;
@@ -51,7 +52,8 @@ final class CompanionBookChecks {
                 new DeathNoTickHasSeen("decision_log_death_just_before_fresh", "in the tick of /companion fresh"),
                 new DeathNoTickHasSeen("decision_log_death_just_before_it_leaves", "in the tick it leaves by itself"),
                 new DeathNoTickHasSeen("decision_log_death_just_before_a_hold", "just before its owner types hold"),
-                new DeathNoTickHasSeen("decision_log_death_just_before_a_new_job", "just before it is given another"));
+                new DeathNoTickHasSeen("decision_log_death_just_before_a_new_job", "just before it is given another"),
+                new FollowAndHoldTypedQuickly());
     }
 
     /** An owner who joins a demo of the check's own, ticked as the plugin does, and the log of a normal start. */
@@ -152,10 +154,13 @@ final class CompanionBookChecks {
 
         /** This companion's lines of the kinds the book adds, in the check's own day files. */
         List<Map<String, Object>> lines() {
+            return linesOf("job_ended", "companion_died", "companion_returned", "error");
+        }
+
+        final List<Map<String, Object>> linesOf(String... kinds) {
             return DecisionLogChecks.linesIn(data.resolve(LogKeeping.FOLDER)).stream()
                     .filter(line -> owner.key().equals(line.get("companion")))
-                    .filter(line -> List.of("job_ended", "companion_died", "companion_returned", "error")
-                            .contains(line.get("line")))
+                    .filter(line -> List.of(kinds).contains(line.get("line")))
                     .toList();
         }
 
@@ -514,6 +519,42 @@ final class CompanionBookChecks {
         private void kill(Mannequin body) {
             body.setHealth(0.0);
             expectLines();
+        }
+    }
+
+    /** Typed in turn, far more often than the log has lines a minute for (LIM-36); then its owner quits. */
+    private static final class FollowAndHoldTypedQuickly extends Scene {
+        private static final int TYPED = 30;
+        private static final int WRITTEN = 10;
+
+        @Override
+        public String id() {
+            return "decision_log_follow_and_hold_typed_quickly_are_counted";
+        }
+
+        @Override
+        public String claim() {
+            return "/companion follow and hold typed " + TYPED + " times at once leave " + WRITTEN
+                    + " order_typed lines with their table_row lines, and one more at the quit that counts the rest";
+        }
+
+        @Override
+        Outcome play(Arena arena, int tick) {
+            if (tick < FROM || owner.companion().body() == null) {
+                return null;
+            }
+            for (int typed = 1; typed <= TYPED; typed++) {
+                owner.type(typed % 2 == 0 ? "hold" : "follow");
+            }
+            expectEqual(Stance.Order.HOLD, owner.companion().order(), "the order");
+            owner.quit();
+            List<Map<String, Object>> orders = linesOf("order_typed");
+            expectEqual(WRITTEN + 1, orders.size(), "the orders' lines");
+            expectEqual(WRITTEN, linesOf("table_row").size(), "the table's lines");
+            expectEqual("hold", orders.getLast().get("word"), "the last order");
+            expectEqual((long) (TYPED - WRITTEN), orders.getLast().getOrDefault("times", 1L), "how many it stands for");
+            expectEqual("companion_ended", linesOf("order_typed", "companion_ended").getLast().get("line"), "the last line");
+            return verdict();
         }
     }
 

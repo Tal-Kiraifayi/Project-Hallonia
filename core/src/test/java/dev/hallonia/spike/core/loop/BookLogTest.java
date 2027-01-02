@@ -19,12 +19,14 @@ import org.junit.jupiter.api.io.TempDir;
 
 /**
  * Expectations: the Book of Life's design, section 2 (the count of all logins, the newest first; the diary, newest
- * first) and section 3 (the log is read backwards, and no more of it than needed). A line in the file is
- * {@code <companion>|<number>}, which stands for the core's own line of that number.
+ * first) and section 3 (the log is read backwards, and no more of it than needed, 64 MB at most: LIM-37). A line in the
+ * file is {@code <companion>|<number>}, which stands for the core's own line of that number.
  */
 class BookLogTest {
     private static final String WREN = "wren-key";
     private static final Instant START = Instant.parse("2026-12-30T20:55:10.000Z");
+    /** Bytes: each of the first ten lines has 11 with its end. */
+    private static final long OVER_TWO_LINES = 25;
 
     @TempDir
     private Path folder;
@@ -34,10 +36,14 @@ class BookLogTest {
     private BookLog book;
 
     private BookLog newBook() {
+        return newBook(DiaryReader.MOST_BYTES);
+    }
+
+    private BookLog newBook(long mostBytes) {
         book = new BookLog(new DiaryReader(folder, text -> {
             parsed++;
             return lines.get(Integer.parseInt(text.split("\\|")[1])).toMap();
-        }), WREN, "Ranger", true);
+        }, mostBytes), WREN, "Ranger", true);
         return book;
     }
 
@@ -82,6 +88,7 @@ class BookLogTest {
         }
         LifeBook.FromLog read = newBook().read();
         assertEquals(20, read.logins());
+        assertFalse(read.loginsCutOff());
         assertEquals(LifeBook.LOGINS_SHOWN, read.newestLogins().size());
     }
 
@@ -137,6 +144,38 @@ class BookLogTest {
         List<String> diary = book.read().diary();
         assertEquals(BookLog.MOST_ENTRIES, diary.size());
         assertEquals("Day 2: Ranger met an error: body-refused.", diary.getFirst());
+    }
+
+    /** With no entry found before the bound, that nothing is written would not be true. */
+    @Test
+    void aReadThatEndsAtItsBoundClaimsNoFullCountAndNoEmptyDiary() throws IOException {
+        for (int visit = 0; visit < 3; visit++) {
+            made(DecisionLines.Made.JOINED);
+        }
+        LifeBook.FromLog read = newBook(OVER_TWO_LINES).read();
+        assertEquals(2, read.logins());
+        assertTrue(read.loginsCutOff());
+        assertEquals(List.of(Diary.cannotBeRead("Ranger")), read.diary());
+        assertTrue(book.hasNoEntryInReach());
+    }
+
+    /** What was known stays though the next read does not get back to it, and there may be more between the two. */
+    @Test
+    void whatIsKnownStaysIfTheNextReadEndsBeforeIt() throws IOException {
+        made(DecisionLines.Made.JOINED);
+        error(KnownError.BODY_REFUSED);
+        LifeBook.FromLog whole = newBook(OVER_TWO_LINES).read();
+        assertEquals(1, whole.logins());
+        assertFalse(whole.loginsCutOff());
+        for (int fresh = 0; fresh < 3; fresh++) {
+            made(DecisionLines.Made.FRESH);
+        }
+        made(DecisionLines.Made.JOINED);
+        LifeBook.FromLog read = book.read();
+        assertEquals(2, read.logins());
+        assertTrue(read.loginsCutOff());
+        assertEquals(List.of("Day 1: Ranger met an error: body-refused."), read.diary());
+        assertFalse(book.hasNoEntryInReach());
     }
 
     @Test

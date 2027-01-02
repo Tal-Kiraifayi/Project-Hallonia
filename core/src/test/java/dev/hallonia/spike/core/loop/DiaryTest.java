@@ -177,7 +177,7 @@ class DiaryTest {
         Files.writeString(folder.resolve("2027-01-01.jsonl"), IntStream.range(0, newestFirst.size())
                 .mapToObj(at -> "key " + (newestFirst.size() - 1 - at) + "\n").collect(Collectors.joining()));
         DiaryReader reader = new DiaryReader(folder, text -> newestFirst.get(Integer.parseInt(text.substring(4))));
-        return diary.sentences(reader.newest("key", line -> Diary.isEntry(line, true), diary::isEnough));
+        return diary.sentences(reader.newest("key", line -> Diary.isEntry(line, true), diary::isEnough).lines());
     }
 
     private static List<Map<String, Object>> otherJobs(int count) {
@@ -240,6 +240,27 @@ class DiaryTest {
                         + " (at least 99 times, the last one there)",
                 "Day 12: Ranger came back at 120, 64, -310. (at least 99 times)",
                 "Day 12: Ranger died at 300, 64, 0 by a zombie, while mining iron."), toldFromTheLog(deadNow));
+    }
+
+    /** The reader's own bound cut it, at fewer lines than the diary's limit: the count is no more certain. */
+    @Test
+    void aCountThatTheBoundOfTheReadCutSaysAtLeast() {
+        List<Map<String, Object>> lines = deathsAndReturns(3);
+        String died = "Day 12: Ranger died at 3, 64, 0 by a zombie, while mining iron.";
+        String back = "Day 12: Ranger came back at 120, 64, -310.";
+        assertEquals(List.of("Ranger's book, the newest last:", died + " (at least 3 times, the last one there)",
+                back + " (at least 3 times)"), diary.answer(new DiaryReader.Found(lines, true)));
+        assertEquals(List.of("Ranger's book, the newest last:", died + " (3 times, the last one there)",
+                back + " (3 times)"), diary.answer(new DiaryReader.Found(lines, false)));
+    }
+
+    /** "Nothing is written" only if the whole log was read. */
+    @Test
+    void withNothingFoundBeforeTheBoundTheBookCannotBeRead() {
+        assertEquals(List.of("Ranger's book can't be read now. The server's log says why."),
+                diary.answer(new DiaryReader.Found(List.of(), true)));
+        assertEquals(List.of("Nothing is written in Ranger's book yet."),
+                diary.answer(new DiaryReader.Found(List.of(), false)));
     }
 
     /** An entry with others older than it among the lines read is whole, also if the limit ended the reading. */

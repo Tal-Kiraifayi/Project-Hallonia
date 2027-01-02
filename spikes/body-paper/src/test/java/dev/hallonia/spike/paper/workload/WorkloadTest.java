@@ -409,6 +409,19 @@ class WorkloadTest {
         assertFalse(work.walksBackToItsOwner());
     }
 
+    /** On hold, then a job, then a death: once that job is dropped nothing is left that overrides the hold. */
+    @Test
+    void onTheWayBackItStaysOnHoldOnceItsJobIsDropped() {
+        obey("hold");
+        work.schedule(crops);
+        ownerWalksOff();
+        work.died();
+        assertTrue(work.walksBackToItsOwner());
+        assertTrue(work.drop());
+        assertTrue(work.isOnTheWayBack());
+        assertFalse(work.walksBackToItsOwner());
+    }
+
     /** Nine wait after a death with a full backlog: with the hand empty a new job sets nothing aside. */
     @Test
     void aNewJobIsTakenOnWithTheHandEmptyHoweverManyWait() {
