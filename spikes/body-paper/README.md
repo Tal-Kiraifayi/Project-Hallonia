@@ -474,6 +474,17 @@ The checks of story S0.2.5, the decision log (`DecisionLogChecks`, and through t
 | `job_after_death_is_over_once_its_owner_leaves` | The owner quits while it is dead and joins again: no job, no step, one `companion_died`. Not run yet |
 | `job_after_death_is_over_once_the_server_stops` | The same over a stop and start of the server side. Not run yet |
 | `job_after_death_is_over_with_fresh` | The same with `/companion fresh`. Not run yet |
+| `life_book_edit_event_hands_over_the_pages` | The Book of Life's design, section 6, asked of the server alone, with none of our handlers: "Done" in a written book that holds writable pages fires the event for an edited book; its new data, put on an item, have the new pages, and the game leaves the item as it was. Not run yet |
+| `life_book_keeps_its_owners_pages_and_no_other` | Section 5: the owner writes on every page of a copy. Pages 4 to 9 are in the record and the copy, with no formatting code or control character, cut at 14 lines and 1,024 bytes between two characters, with a line to them for each page cut; every other page is the server's. Fails on a limit or the cleaning left out. Not run yet |
+| `life_book_pages_after_a_death_a_login_and_a_restart` | The pages are there while the companion is dead, after the next login, after the plugin's stop and start, and after `/companion fresh`. Fails on pages not in the record, or not handed over. Not run yet |
+| `life_book_takes_nothing_from_another_players_or_a_forged_copy` | A player who writes in somebody else's copy, in a book of the same name and pages without our mark, or in one whose mark is no text, changes no stored page, and no such book is renewed. Fails if the writer is not compared with the mark. Not run yet |
+| `life_book_stale_copy_puts_no_old_page_back` | An old copy is opened, renewed in the hand, and page 5 is written: it is kept, and page 4 stays as written since. Fails if all six pages are taken. Not run yet |
+| `life_book_slot_gives_copies_and_never_empties` | In the pack's window a left click gives a copy, one a second, that doesn't stack; a right click closes the window and shows the book; shift-click, number key and drop key take nothing; the book stays. Not run yet |
+| `life_book_in_hand_is_renewed_once_a_second` | With a page that changes each tick, the copies in both hands are renewed with at least a second between two renewals, and one elsewhere in the inventory stays as it was. Not run yet |
+| `life_book_keeps_nothing_while_the_companion_stands_still` | While the pack can't be saved, the writer is told that nothing could be kept, and no page is changed. Not run yet |
+| `life_book_is_wanted_by_nobody` | No price of any villager or wandering trader in this server's trades is an item of the copy's kind, and the recipe that copies a signed book, shown to take one, does not take a copy. Fails for a book and quill, which a librarian buys. Not run yet |
+| `life_book_fullest_chest_fits_in_a_packet` | A double chest, the player's 36 slots and the cursor full of copies of 30 pages of different four-byte characters are under 8,388,608 bytes, and under 2,097,151 deflated. Fails with 100 pages in a copy. Not run yet |
+| `life_book_draws_its_pages_from_the_log` | After a death and a return the book has the first day, one login and the two, the newest first; a job that ends is added in front; after a log-out and a login there are two logins and the same diary. Not run yet |
 | `decision_log_line_cost_on_the_main_thread` | The design's "Cost on the server's thread": a hundred lines with a whole snapshot of a live companion, made and written on the main server thread to a log of the check's own; every line whole in the file, in order. It reports the median, the ninetieth percentile, the second worst and the worst cost of a line, and how many took over a millisecond; it judges only that the lines are whole. With lines written with no end of line, it threw on reading the file back, as the request check failed |
 
 The played case of the app closed mid-play, and the record of what it takes to get the loop back, are in the [manual test plan for the AI going away](../../docs/manualTest_aiLoopGone.md).
@@ -746,6 +757,9 @@ pass, the same 4 known gaps. Not run yet.
 Thirteen checks more, the job after a death (the eight `job_after_death_` rows) and a death told once and with its job
 (the five `decision_log_death_` rows before fresh, before it leaves, before a hold, before a new job, and told at its
 tick): 868 in all, 864 expected to pass, the same 4 known gaps. Not compiled and not run yet.
+
+Eleven checks more, the Book of Life as an item (the `life_book_` rows in the table of the loop's checks): 879 in all,
+875 expected to pass, the same 4 known gaps. Not compiled and not run yet.
 
 | Check | What it shows |
 |---|---|

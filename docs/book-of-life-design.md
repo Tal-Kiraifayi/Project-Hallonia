@@ -2,7 +2,8 @@
 
 Status: the layout, the free copies, the kept log and the job after a death are **Confirmed** (the owner, 2027-01-01,
 section 1). How they are built, sections 3 to 7, and what section 2 marks so are **Proposed**. Nothing on this page is Tested but delivery 1
-(section 7); delivery 2 is written and not run. Statements about the game's or our own code were read by a design spike on 2027-01-01 and not run, sizes were computed by its script.
+(section 7); deliveries 2 and 3 are written and not run, delivery 3 not compiled either. Statements about the game's or
+our own code were read by a design spike on 2027-01-01 and not run, sizes were computed by its script.
 
 Every companion gets a book: name and first day, every visit, facts about them, six pages for its owner to write on,
 then a diary of jobs, deaths and errors. Requirements: [P-03, P-08, P-09, X-03](hallonia-refined-requirements.md).
@@ -34,7 +35,7 @@ A page shows 14 lines of about 20 characters; a book holds 100 pages.
 | Page | Content | Who writes | Limit (Proposed) |
 |---|---|---|---|
 | 1 | Name; the day first made | Server | 2 lines |
-| 2 | "Logins: 8", then `2026-12-30,20:55`, newest first | Server | The newest 13 and the count of all; see section 8, question 1 |
+| 2 | "Logins: 8", then `2026-12-30,20:55`, newest first, UTC as in the log | Server | The newest 13 and the count of all; see section 8, question 1 |
 | 3 | "About me": what they do, when they come back, how long they wait (A9) | Server | 14 lines |
 | 4 to 9 | Blank | **The owner** | 14 lines, 1,024 bytes a page |
 | 10 on | The diary, newest day first | Server | To page 100 in the companion's pack, to page 30 in a copy |
@@ -72,8 +73,8 @@ it has enough. Hypothesis: about a second for each 100 MB when someone was away 
   for each owner between two starts; nothing older is read for them. Each request reads back until the
   entries it tells have their whole count, or to that day, but 200 entries at most: a count cut off there says so,
   "(at least 100 times)".
-  The visit's number and the first day on each `companion_made` line, which page 1 and 2
-  need, are left to delivery 3.
+  Pages 1 and 2 have the first day and the logins from the log in the same way, so no line has a visit's number: a
+  login is a `companion_made` line with the reason `joined`. If a limit of days deletes old files, both begin later.
 - A job that goes on after a death has no `job_ended` line then, as the death's line names it; nor has one dropped with
   all the companion's work, as a leave's or a fresh start's own line says why.
 - A death is written at the companion's first dead tick, or before that if a quit, the server's stop,
@@ -115,9 +116,20 @@ it has enough. Hypothesis: about a second for each 100 MB when someone was away 
 ## 5. The owner's pages
 
 Each "Done" sends all pages. The server saves pages 4 to 9 if the writer is the companion's owner, and writes every
-other page anew, so text typed there vanishes. They are kept in the companion's
+other page anew, so text typed there vanishes. The pages are kept in the companion's
 [stored record](companion-persistence-stored-record.md), beside the pack, and not in the log. **No AI reads them:** they
 do nothing in V1.
+
+**As built on Paper (not run yet; each choice is Proposed).**
+
+- Plain text only: formatting codes, control characters and halves of characters are left out, and blanks at the end.
+- A page is changed only if it differs from what its writer had opened. So "Done" in an old copy changes the page
+  written there and puts no older page back.
+- Another player's "Done" changes nothing, and neither does a book without our mark, whatever its name. Someone who can
+  make items with any data could give one our mark with their own id: it does no more than a copy they could take.
+- Nothing is kept while the companion stands still because its pack can't be saved, or is not there; the writer is told.
+- The game's own editor stops at 1,024 characters and 14 lines (`BookEditScreen`, read), so few players will see a page
+  cut.
 
 ## 6. The book item (A2, A6)
 
@@ -126,12 +138,21 @@ do nothing in V1.
 - **Unsellable without refusing anything:** the item is of the written-book kind and holds writable pages. As read in
   the game's trade files, no villager and no wandering trader takes a written book, and it can't be copied by crafting.
   Chiseled bookshelves and lecterns accept it.
-- **Test first:** whether the event for an edited book hands over the new pages for this kind of item (Hypothesis). If
-  not: a book and quill, refused in the villager's window.
+- **The event for an edited book hands over the new pages for this kind of item.** Read in the code, not run yet
+  (`life_book_edit_event_hands_over_the_pages`): the client opens the editor for any item that holds writable pages
+  (`LocalPlayer.openItemGui`); Paper 26.3, build 273, asks only for those pages and fires the event
+  (`ServerGamePacketListenerImpl.updateBookContents`). `BookMeta.getPages()` is empty there, but the book's new data, put
+  on an item, have the pages. The game itself changes only a book and quill, so the writer's client is put right. The
+  book and quill, refused in the villager's window, is not needed.
 - **Going stale:** the copy its owner holds is renewed, at most once a second. In a chest, on a shelf or in another's
   hand it stays as it was, and whoever holds it can read it.
 - **Not stopped:** shops of other plugins that look only at the kind of item, data packs with new trades, players who
   pay each other.
+
+**As built on Paper (not run yet; each choice is Proposed).** A left click takes a copy, a right click closes the window
+and shows the book. Copies don't stack. The diary in the book goes back 600 entries at most. Until the log is read for
+the first time the owner is told to try again; if it can't be read, the diary says so and page 2 says "Logins: ?". The
+mod has no book.
 
 **Size.** The worry about a limit (A5) is right in substance: a packet over 8,388,608 bytes, or 2,097,151 compressed,
 ends the connection. Two guards: copies end at page 30, and an owner's page is cut at 1,024 bytes with a line to the
@@ -142,6 +163,10 @@ owner.
 | One book | 46,453 / 23,812 bytes | 12,949 / 7,936 bytes |
 | A double chest of them and your own 36 slots | 4.18 / 2.18 MB, too big | 1.17 / 0.64 MB |
 | A double chest of full shulker boxes | 67.7 / 35.4 MB | 18.9 / 10.4 MB, too big from the 11th box on |
+
+The table's text is of mixed characters. With four-byte characters on every page of every copy, the second row is about
+2.62 / 1.68 MB (computed from the text alone): still under both limits, and what
+`life_book_fullest_chest_fits_in_a_packet` measures.
 
 On Paper the last row passes, as it sends such a chest slot by slot. On NeoForge it doesn't, as in the unmodded game:
 Proposed: accept that, and document it. Taking is one copy a second for each player.
@@ -168,7 +193,7 @@ outcome. Proposed:
 |---|---|---|
 | 1 | The error table; codes to the log and the AI. Built; Tested on Paper in server run 193 at 2f4ab26c (GitHub run 53217059412), 2027-01-01, and its lines on the mod | 200 to 300 lines |
 | 2 | The log: always on, the four kinds, the backward read, `/companion book`. The job after a death (put here by this page, Proposed), a step of its own. Written for Paper, not run | 250 to 400 lines, without the job; written: about 600 with comments, 420 without; the job about 100 more |
-| 3 | The book, its guards, one played case | 400 to 600 lines |
+| 3 | The book, its guards, its [played cases](manualTest_companionBook.md). Written for Paper, not compiled and not run | 400 to 600 lines; written: about 790 with comments, 520 without |
 
 Undone by one revert for each. Server checks for delivery 3 cover at least: the page limits, an edit by the owner and
 by another, the pages after a restart and after a death, no trade that wants the book, and the fullest chest and pack
@@ -185,7 +210,8 @@ under the limit.
    4, Proposed).
 4. **A log-out between a death and the return:** the job is lost, as a job in hand is at any log-out (LIM-5). Proposed:
    it stays so.
-5. **Copies to page 30:** set by the size guard after A5; the owner was told and has not answered.
+5. **Copies to page 30:** set by the size guard after A5; the owner was told and has not answered. Built so, in one
+   constant (`LifeBook.PAGES_IN_A_COPY`), as question 1 is (`LifeBook.LOGINS_SHOWN`).
 6. **When the AI gives up,** and the line's words: section 7, Proposed.
 
 Settled on 2027-01-01: places and the owner's words in the diary (A10). Whoever holds a copy of the book can read them.

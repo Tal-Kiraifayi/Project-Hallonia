@@ -195,6 +195,13 @@ known error. `/companion book` reads them back:
 [DiaryReader](../core/src/main/java/dev/hallonia/spike/core/loop/DiaryReader.java) from the newest line on, off the main
 thread, and [Diary](../core/src/main/java/dev/hallonia/spike/core/loop/Diary.java) makes the sentences. Not run yet.
 
+The book in the pack is drawn from the same log. [BookLog](../core/src/main/java/dev/hallonia/spike/core/loop/BookLog.java)
+keeps what one owner's book needs of it and reads only what is new;
+[LifeBook](../core/src/main/java/dev/hallonia/spike/core/loop/LifeBook.java) makes the pages, all of them plain text; and
+[OwnerPages](../core/src/main/java/dev/hallonia/spike/core/OwnerPages.java) holds the six the owner writes, with their
+limits, in the pack's stored record. On Paper `LifeBookItem` is the item and how it is known for ours, and `LifeBooks` its
+clicks, the copies, their renewal and its owner's edits. Not compiled and not run yet.
+
 A companion whose tick still throws after its new body is replaced (`CompanionReplacement`, made by `CompanionMaker` for
 the session). The new `DemoCompanion` takes the old one's place through the core's `BodyPresence.takeThePlaceOf`, goes
 on with its `BodyTrouble`, and gets no starting kit. What the old one has is handed over in `DemoCompanion.takeOver`,

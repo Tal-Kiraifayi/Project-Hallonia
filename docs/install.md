@@ -45,7 +45,7 @@ player file, where only a tool that edits player files can reach it. You can del
 
 | What | Where |
 |---|---|
-| A companion's pack, health and hunger | In its owner's player file, in the world folder |
+| A companion's pack, health and hunger, and its owner's pages in the Book of Life | In its owner's player file, in the world folder |
 | Bed marks | In the world's chunks |
 | Your settings | `plugins/Hallonia/config.yml`, which you write yourself; the plugin only reads it |
 | The decision log, which the Book of Life is read from | `plugins/Hallonia/decision-log/<date>.jsonl`, one file a day; every file is kept unless you set a limit |
@@ -77,8 +77,8 @@ ai-loop:
 **Remove one person.** Stop the server. In every file of `plugins/Hallonia/decision-log`, delete each line that holds
 their player ID. Every line is whole by itself, so the others stay good. Do the same in your backups.
 
-**Show less in the book.** `/companion book` shows each owner their own companion's entries, with places and with what
-they asked the AI. To leave both out of the book, but not out of the log:
+**Show less in the book.** `/companion book` and the book in the pack show each owner their own companion's entries, with
+places and with what they asked the AI. Whoever holds a copy of the book can read them too. To leave both out of the book, but not out of the log:
 
 ```yaml
 companion:
@@ -105,7 +105,7 @@ operators. The console is told to join the server and run it as a player.
 | `/companion gather <wood\|crops> [count]` | Fells trees or harvests ripe crops within 16 blocks of you. A count from 1 to 256; 8 if you give none. |
 | `/companion hunger` | Reads its food, saturation and health. |
 | `/companion ask <words>` | Sends your words to the AI app. With no AI attached it says so and keeps nothing. |
-| `/companion book` | Tells you the newest entries of your companion's Book of Life: jobs that ended, deaths, returns, errors and what you asked the AI. |
+| `/companion book` | Tells you the newest entries of your companion's Book of Life: jobs that ended, deaths, returns, errors and what you asked the AI. The whole book is in the last row of the companion's pack: left click takes a copy, right click reads it. Pages 4 to 9 are yours to write on. |
 | Operators only: `swing`, `pose <pose>`, `hunger <0-20>`, `hunger give <food>`, `kit`, `fresh`, `mob <type>` | Test commands. `kit` puts on the iron kit and gives 8 bread, but no bread if the pack already holds some. `fresh` makes the companion as new, with full health and food; its pack and what it wears and holds stay, and no kit is given. `mob` spawns a mob and sets a peaceful world to easy. |
 
 ## The AI port
