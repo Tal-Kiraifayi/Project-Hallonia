@@ -4,6 +4,7 @@ import dev.hallonia.spike.core.CompanionSettings;
 import dev.hallonia.spike.core.OwnerPages;
 import dev.hallonia.spike.core.Presence;
 import dev.hallonia.spike.core.loop.LifeBook;
+import dev.hallonia.spike.core.loop.Standstill;
 import dev.hallonia.spike.paper.pack.CompanionPack;
 import dev.hallonia.spike.paper.pack.LifeBookItem;
 import io.papermc.paper.datacomponent.DataComponentTypes;
@@ -46,7 +47,7 @@ final class LifeBookChecks {
     static List<Check> all() {
         return List.of(new EventHandsOverThePages(), new OwnersPagesAreKeptAndCut(), new PagesAfterALoginAndARestart(),
                 new AnotherPlayersAndForgedCopies(), new AStaleCopy(), new TheSlotNeverEmpties(),
-                new RenewedOnceASecond(), new WantedByNobody(), new TheFullestChestFits(),
+                new RenewedOnceASecond(), new WhileItStandsStill(), new WantedByNobody(), new TheFullestChestFits(),
                 new CompanionBookChecks.LifeBookDrawnFromTheLog());
     }
 
@@ -420,6 +421,36 @@ final class LifeBookChecks {
         }
     }
 
+    /** A companion whose pack can't be saved takes nothing in ({@link Standstill}), and no page either. */
+    private static final class WhileItStandsStill extends BookCheck {
+        WhileItStandsStill() {
+            super(183);
+        }
+
+        @Override
+        public String id() {
+            return "life_book_keeps_nothing_while_the_companion_stands_still";
+        }
+
+        @Override
+        public String claim() {
+            return "An owner who writes while their companion stands still, as its pack can't be saved, is told that it"
+                    + " could not be kept, and no page is changed";
+        }
+
+        @Override
+        List<Step> script() {
+            return oneAfterTheOther(List.of(doIt(() -> {
+                hold(copyOf(login.id()));
+                pack().standsStillWhile(() -> Optional.of(Standstill.packNotSaved()));
+            })), writes(5, HELLO), List.of(() -> {
+                expectPages("stands still", true);
+                expect(player.told().contains(LifeBook.NOT_KEPT), "the owner was told " + player.told());
+                return verdict("nothing kept, and the owner told");
+            }));
+        }
+    }
+
     /** What is asked of the server alone, in one tick. */
     private abstract static class AtOnce implements Check {
         abstract Outcome judge(Arena arena);
@@ -450,8 +481,8 @@ final class LifeBookChecks {
 
         @Override
         public String claim() {
-            return "No trade of a villager or a wandering trader on this server asks for a written book, and the recipe"
-                    + " that copies a signed book does not take a copy of the Book of Life";
+            return "No trade of a villager or a wandering trader on this server asks for an item of this kind, and the"
+                    + " recipe that copies a signed book does not take a copy of the Book of Life";
         }
 
         @Override
@@ -461,11 +492,13 @@ final class LifeBookChecks {
             signed.setData(DataComponentTypes.WRITTEN_BOOK_CONTENT,
                     WrittenBookContent.writtenBookContent("signed", "a check").addPage(Component.text(HELLO)));
             boolean signedIsCopied = isCopied(signed, arena);
-            boolean oursIsCopied = isCopied(BookCheck.copyOf(UUID.randomUUID()), arena);
-            String saw = wanted.size() + " prices, a written book among them " + wanted.contains("minecraft:written_book")
+            ItemStack ours = BookCheck.copyOf(UUID.randomUUID());
+            boolean oursIsCopied = isCopied(ours, arena);
+            boolean oursIsWanted = wanted.contains(ours.getType().getKey().toString());
+            String saw = wanted.size() + " prices, a book of our kind wanted " + oursIsWanted
                     + "; the recipe takes a signed book " + signedIsCopied + ", ours " + oursIsCopied;
-            return wanted.size() >= TRADES_AT_LEAST && !wanted.contains("minecraft:written_book") && signedIsCopied
-                    && !oursIsCopied ? Outcome.pass(saw) : Outcome.fail(saw);
+            return wanted.size() >= TRADES_AT_LEAST && !oursIsWanted && signedIsCopied && !oursIsCopied
+                    ? Outcome.pass(saw) : Outcome.fail(saw);
         }
 
         private static boolean isCopied(ItemStack book, Arena arena) {
