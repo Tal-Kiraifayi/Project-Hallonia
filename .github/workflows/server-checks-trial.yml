@@ -13,10 +13,10 @@ permissions:
   contents: read
 
 env:
-  # The diary log, final head, at d9995d9ee2b53b114e05f3317c634205aa88fa22. Five passes of Paper, five of NeoForge and five of the normal start.
-  BASELINE: d9995d9ee2b53b114e05f3317c634205aa88fa22
+  # The Book of Life, final head, at db963245049603fb0282f77b60e18b6ac38686ed. Five passes of Paper, five of NeoForge and five of the normal start.
+  BASELINE: db963245049603fb0282f77b60e18b6ac38686ed
   # The data reload check runs alone, four times, on the same commit.
-  RELOAD_COMMIT: d9995d9ee2b53b114e05f3317c634205aa88fa22
+  RELOAD_COMMIT: db963245049603fb0282f77b60e18b6ac38686ed
   PAPER_JAR: paper-26.3-273.jar
   PAPER_SHA256: 2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364
 
