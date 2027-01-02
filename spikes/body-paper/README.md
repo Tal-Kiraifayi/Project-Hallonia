@@ -741,8 +741,8 @@ table of the loop's checks), and one replaced by another
 (`decision_log_is_on_without_the_endpoint` for `decision_log_loop_off_makes_no_folder`): 855 in all, 851 expected to
 pass, the same 4 known gaps. Not run yet.
 
-Ten checks more, the job after a death (the seven `job_after_death_` rows) and a death told once and with its job (the
-three `decision_log_death_` rows before fresh, before it leaves, and told at its tick): 865 in all, 861 expected to
+Eleven checks more, the job after a death (the eight `job_after_death_` rows) and a death told once and with its job
+(the three `decision_log_death_` rows before fresh, before it leaves, and told at its tick): 866 in all, 862 expected to
 pass, the same 4 known gaps. Not compiled and not run yet.
 
 | Check | What it shows |

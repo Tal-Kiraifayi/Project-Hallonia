@@ -69,9 +69,9 @@ it has enough. Hypothesis: about a second for each 100 MB when someone was away 
   what the owner asked the AI. It works while the companion is dead or away, and if nobody came. One read at a time
   for each owner, and a pause of 3 seconds after each answer: typed in it, the same answer is told again from memory.
 - Day 1 is the UTC day of the oldest file that names the companion, looked up by reading from the oldest file on, once
-  for each owner between two starts; nothing older is read for them. Each request reads back until it has one entry
-  more than it tells, so that the counts are whole, or 200 lines, so a count goes no further back than those; with
-  neither it reads back to that day.
+  for each owner between two starts; nothing older is read for them. Each request reads back until the
+  entries it tells have their whole count, or to that day, but 200 entries at most: a count cut off there says so,
+  "(at least 100 times)".
   The visit's number and the first day on each `companion_made` line, which page 1 and 2
   need, are left to delivery 3.
 - A job that goes on after a death has no `job_ended` line then, as the death's line names it; nor has one dropped with

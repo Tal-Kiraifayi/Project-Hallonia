@@ -9,6 +9,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 /**
@@ -22,7 +23,7 @@ import java.util.stream.Stream;
 public record Diary(String name, LocalDate firstDay, boolean placesAndWords) {
     /** How many of the newest entries {@code /companion book} tells: what the chat shows at once. */
     public static final int NEWEST_TOLD = 10;
-    /** So many lines are read at most for them (Proposed): a count goes no further back. */
+    /** So many lines are read at most for them (Proposed): a count cut off there says "at least". */
     static final int MOST_READ = 200;
     private static final String DIED = LogLine.Kind.COMPANION_DIED.wire();
     private static final String RETURNED = LogLine.Kind.COMPANION_RETURNED.wire();
@@ -71,9 +72,10 @@ public record Diary(String name, LocalDate firstDay, boolean placesAndWords) {
                     older.moved || moved || !sentence.equals(older.sentence));
         }
 
-        String told() {
+        String told(boolean mayBeMore) {
             return times == 1 ? sentence
-                    : sentence + " (" + times + " times" + (moved ? ", the last one there" : "") + ")";
+                    : sentence + " (" + (mayBeMore ? "at least " : "") + times + " times"
+                            + (moved ? ", the last one there" : "") + ")";
         }
     }
 
@@ -83,16 +85,37 @@ public record Diary(String name, LocalDate firstDay, boolean placesAndWords) {
      */
     public List<String> sentences(List<Map<String, Object>> newestFirst) {
         List<Entry> entries = entries(newestFirst);
-        return entries.subList(Math.max(0, entries.size() - NEWEST_TOLD), entries.size()).stream()
-                .map(Entry::told).toList();
+        int cutOff = newestFirst.size() >= MOST_READ ? notWholeYet(entries) : 0;
+        return IntStream.range(Math.max(0, entries.size() - NEWEST_TOLD), entries.size())
+                .mapToObj(at -> entries.get(at).told(at < cutOff)).toList();
     }
 
     /**
-     * Whether {@link #sentences} needs nothing older: there is one entry more than it tells, so that its counts are
-     * whole, or {@link #MOST_READ} lines.
+     * Whether {@link #sentences} needs nothing older: all it tells have their whole count, or there are
+     * {@link #MOST_READ} lines.
      */
     public boolean isEnough(List<Map<String, Object>> newestFirst) {
-        return newestFirst.size() >= MOST_READ || entries(newestFirst).size() > NEWEST_TOLD;
+        List<Entry> entries = entries(newestFirst);
+        return newestFirst.size() >= MOST_READ || entries.size() - notWholeYet(entries) >= NEWEST_TOLD;
+    }
+
+    /**
+     * How many of the oldest entries older lines could still be counted with: the oldest; a death and return that are
+     * the oldest two; and those two behind the same return, whose own death is not read yet.
+     */
+    private static int notWholeYet(List<Entry> entries) {
+        if (isDeathAndReturnAt(0, entries)) {
+            return 2;
+        }
+        if (isDeathAndReturnAt(1, entries) && entries.getFirst().isAgain(entries.get(2))) {
+            return 3;
+        }
+        return Math.min(1, entries.size());
+    }
+
+    private static boolean isDeathAndReturnAt(int at, List<Entry> entries) {
+        return at + 1 < entries.size() && DIED.equals(entries.get(at).kind)
+                && RETURNED.equals(entries.get(at + 1).kind);
     }
 
     private List<Entry> entries(List<Map<String, Object>> newestFirst) {
@@ -125,7 +148,7 @@ public record Diary(String name, LocalDate firstDay, boolean placesAndWords) {
         Entry comeBack = entries.get(size - 1);
         Entry olderDeath = entries.get(size - 4);
         Entry olderComeBack = entries.get(size - 3);
-        if (DIED.equals(death.kind) && RETURNED.equals(comeBack.kind)
+        if (isDeathAndReturnAt(size - 2, entries)
                 && death.isAgain(olderDeath) && comeBack.isAgain(olderComeBack)) {
             entries.subList(size - 4, size).clear();
             entries.add(death.countedWith(olderDeath));
