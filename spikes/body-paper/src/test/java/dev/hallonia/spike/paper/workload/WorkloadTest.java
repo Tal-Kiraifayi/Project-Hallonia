@@ -2,6 +2,7 @@ package dev.hallonia.spike.paper.workload;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -349,6 +350,213 @@ class WorkloadTest {
         assertEquals(List.of(), inHand());
     }
 
+    /**
+     * The owner, 2027-01-01, on a stop after several deaths: "No. What you can do is it will keep going". After every
+     * death the job in hand goes on by itself, before older ones that wait, as the same errand, and no job has ended.
+     */
+    @Test
+    void afterEveryDeathTheJobInHandGoesOnByItselfAndFirst() {
+        work.schedule(new Job("older job"));
+        work.schedule(crops);
+        for (int death = 1; death <= 5; death++) {
+            work.died();
+            assertEquals(List.of(), inHand());
+            assertEquals(List.of("gather crops", "older job"), waiting());
+            work.idle();
+            assertSame(crops, work.inHand().orElseThrow());
+        }
+        assertEquals(List.of(), logged.ended);
+    }
+
+    /** The owner: "a note of their current task": each death has the job, also one before it has gone on with it. */
+    @Test
+    void everyDeathCanNameTheJobThatGoesOn() {
+        work.schedule(new Job("older job"));
+        work.schedule(crops);
+        assertEquals(Optional.of(crops), work.inHandOrKeptOverADeath());
+        work.died();
+        assertEquals(Optional.of(crops), work.inHandOrKeptOverADeath());
+        work.died();
+        assertEquals(Optional.of(crops), work.inHandOrKeptOverADeath());
+    }
+
+    /** What only an order of its owner's takes up again is not what it is at, kept over a death or not. */
+    @Test
+    void aDeathNamesNoJobThatWaitsForItsOwnersWord() {
+        work.schedule(crops);
+        obey("follow");
+        assertEquals(Optional.empty(), work.inHandOrKeptOverADeath());
+        work.resume();
+        work.died();
+        obey("hold");
+        assertEquals(Optional.empty(), work.inHandOrKeptOverADeath());
+    }
+
+    /** On hold, then a job, then a death: it has a job to go on with, so it goes to its owner first. */
+    @Test
+    void onTheWayBackItWalksToItsOwnerIfItHasWorkAndOnlyThen() {
+        work.schedule(crops);
+        ownerWalksOff();
+        assertFalse(work.walksBackToItsOwner());
+        work.died();
+        assertTrue(work.walksBackToItsOwner());
+        obey("hold");
+        assertFalse(work.walksBackToItsOwner());
+        work.schedule(new Job("new job"));
+        assertTrue(work.walksBackToItsOwner());
+        owner.at = here();
+        assertFalse(work.isOnTheWayBack());
+        assertFalse(work.walksBackToItsOwner());
+    }
+
+    /** On hold, then a job, then a death: once that job is dropped nothing is left that overrides the hold. */
+    @Test
+    void onTheWayBackItStaysOnHoldOnceItsJobIsDropped() {
+        obey("hold");
+        work.schedule(crops);
+        ownerWalksOff();
+        work.died();
+        assertTrue(work.walksBackToItsOwner());
+        assertTrue(work.drop());
+        assertTrue(work.isOnTheWayBack());
+        assertFalse(work.walksBackToItsOwner());
+    }
+
+    /** Nine wait after a death with a full backlog: with the hand empty a new job sets nothing aside. */
+    @Test
+    void aNewJobIsTakenOnWithTheHandEmptyHoweverManyWait() {
+        fillTheBacklog();
+        harvestAPlot();
+        work.died();
+        assertEquals(Backlog.MOST_WAITING + 1, work.waitingJobs());
+        owner.told.clear();
+
+        assertTrue(work.roomBeforeMovingFor("gather"));
+        assertEquals(Outcome.STARTED, work.schedule(new Job("new job")).orElseThrow().outcome());
+        assertEquals(List.of("new job"), inHand());
+        assertEquals(Backlog.MOST_WAITING + 1, work.waitingJobs());
+        assertEquals(Outcome.REFUSED_BACKLOG_FULL, work.schedule(new Job("one too many")).orElseThrow().outcome());
+    }
+
+    /** Killed again before it was back at its job: that job still goes on first. */
+    @Test
+    void aSecondDeathBeforeTheJobIsTakenUpChangesNothing() {
+        work.schedule(new Job("older job"));
+        work.schedule(crops);
+        work.died();
+        work.died();
+        assertEquals(List.of("gather crops", "older job"), waiting());
+        work.idle();
+        assertEquals(List.of("gather crops"), inHand());
+    }
+
+    /** A job set aside for an order is not one they were at: only the owner sends them back to it. */
+    @Test
+    void aDeathTakesUpNothingThatWasSetAsideForAnOrder() {
+        work.schedule(crops);
+        obey("follow");
+        work.died();
+        work.idle();
+        assertEquals(List.of(), inHand());
+        assertEquals(List.of("gather crops"), waiting());
+    }
+
+    /** The order given last stands: the follow that waited for the seed is obeyed, and the plot waits for a resume. */
+    @Test
+    void anOrderThatWaitedForTheSeedIsObeyedAtTheDeath() {
+        harvestAPlot();
+        obey("follow");
+        work.died();
+        work.idle();
+        assertEquals("follow", order);
+        assertEquals(List.of(), inHand());
+        assertEquals(List.of("gather crops"), waiting());
+    }
+
+    /** As when the unit in hand is done: the newer job comes first, and the one it was to replace after it. */
+    @Test
+    void anErrandThatWaitedForTheUnitInHandGoesBeforeIt() {
+        work.schedule(new Job("older job"));
+        harvestAPlot();
+        work.schedule(new Job("next job"));
+        work.died();
+        assertEquals(List.of("next job", "gather crops", "older job"), waiting());
+        work.idle();
+        assertEquals(List.of("next job"), inHand());
+    }
+
+    @Test
+    void aDeathTurnsNoJobAwayWithAFullBacklog() {
+        fillTheBacklog();
+        harvestAPlot();
+        work.died();
+        assertEquals(Backlog.MOST_WAITING + 1, work.waitingJobs());
+        assertEquals("gather crops", waiting().getFirst());
+        assertEquals(List.of(), logged.ended);
+    }
+
+    /** An order given while it is dead is the newer one: a hold leaves the job waiting, a new job comes before it. */
+    @Test
+    void anOrderGivenWhileDeadStandsAfterTheReturn() {
+        work.schedule(crops);
+        work.died();
+        assertEquals(Outcome.DONE, obey("hold"));
+        work.idle();
+        assertEquals(List.of(), inHand());
+        assertEquals(List.of("gather crops"), waiting());
+
+        assertEquals(Outcome.STARTED, work.schedule(new Job("new job")).orElseThrow().outcome());
+        work.idle();
+        assertEquals(List.of("new job"), inHand());
+    }
+
+    /** Dropped while it is dead, as at any other time: nothing goes on. */
+    @Test
+    void aJobDroppedWhileDeadIsGone() {
+        work.schedule(crops);
+        work.died();
+        assertTrue(work.drop());
+        work.idle();
+        assertEquals(List.of(), inHand());
+    }
+
+    @Test
+    void aJobThatWillNotBePutDownIsKeptOverADeathAllTheSame() {
+        work.schedule(crops);
+        crops.pauseThrows = true;
+        assertThrows(IllegalStateException.class, work::died);
+        crops.pauseThrows = false;
+        work.idle();
+        assertEquals(List.of("gather crops"), inHand());
+    }
+
+    /** Back at home, far from its owner, it only follows; near them once, a far owner is row 2's again. */
+    @Test
+    void itIsOnTheWayBackFromADeathUntilItIsNearItsOwnerOnce() {
+        assertFalse(work.isOnTheWayBack());
+        ownerWalksOff();
+        assertFalse(work.isOnTheWayBack());
+        work.died();
+        assertTrue(work.isOnTheWayBack());
+        owner.at = here();
+        assertFalse(work.isOnTheWayBack());
+        ownerWalksOff();
+        assertFalse(work.isOnTheWayBack());
+    }
+
+    /** Made fresh or left by its owner while it is dead: nothing of it goes on. */
+    @Test
+    void whatWasKeptOverADeathIsForgottenWithAllElse() {
+        work.schedule(crops);
+        work.died();
+        ownerWalksOff();
+        work.forgetAll();
+        assertFalse(work.isOnTheWayBack());
+        work.idle();
+        assertEquals(List.of(), inHand());
+        assertEquals(List.of(), waiting());
+    }
+
     /** E-06 row 3: mid-unit with a full backlog, the errand is told to stop and its own tick does not run. */
     @Test
     void row3StopsTheJobByItsOwnStopAndNotByItsTick() {
@@ -514,6 +722,34 @@ class WorkloadTest {
         return work.obey(word, () -> order = word).orElseThrow().outcome();
     }
 
+    /** The loop contract, section 5, {@code job_ended}: once for a job that ended by itself, with what it ended as. */
+    @Test
+    void aJobThatEndsByItselfIsToldOnceForTheLog() {
+        Job job = new Job("gather crops");
+        work.schedule(job);
+        work.work();
+        assertEquals(List.of(), logged.ended);
+        job.ends = true;
+        work.work();
+        work.idle();
+        assertEquals(List.of(new EventDetail.GoalFinished("gather crops", EventDetail.ReasonCode.OTHER, "", "")),
+                logged.ended);
+    }
+
+    /** As above: one with no place left to wait ends there. One that is set aside, or dropped with all, does not. */
+    @Test
+    void aJobStoppedForAFullBacklogIsToldForTheLogAndOneSetAsideIsNot() {
+        for (int job = 1; job <= Backlog.MOST_WAITING + 1; job++) {
+            work.schedule(new Job("job " + job));
+        }
+        assertEquals(List.of(), logged.ended);
+        obey("follow");
+        assertEquals(List.of("job " + (Backlog.MOST_WAITING + 1)),
+                logged.ended.stream().map(EventDetail.GoalFinished::errand).toList());
+        work.forgetAll();
+        assertEquals(1, logged.ended.size());
+    }
+
     private List<String> inHand() {
         return work.inHand().map(Errand::name).stream().toList();
     }
@@ -660,6 +896,13 @@ class WorkloadTest {
         @Override
         public void triaged(Triage.Decision answer) {
             triaged.add(answer);
+        }
+
+        private final List<EventDetail.GoalFinished> ended = new ArrayList<>();
+
+        @Override
+        public void jobEnded(EventDetail.GoalFinished how) {
+            ended.add(how);
         }
     }
 }

@@ -21,7 +21,7 @@ class TestWordsTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"follow", "hold", "come", "skin", "pack", "trade", "backlog", "resume", "drop", "ask",
-            "craft", "smelt", "gather", "Follow"})
+            "book", "craft", "smelt", "gather", "Follow"})
     void aPlayersWordIsNone(String word) {
         assertFalse(TestWords.isTest(List.of(word)));
         assertFalse(TestWords.isTest(List.of(word, "pose")));

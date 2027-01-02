@@ -11,6 +11,7 @@ import java.util.function.Consumer;
  * {@code enabled} key is the owner's ruling of 2026-12-06 ("EP yes").
  *
  * @param callsPerLoop how many tool calls an AI's loop may make before it is ended (contract N16)
+ * @param logDays how many days the decision log's files are kept; 0, the default, keeps every file (decision record 16)
  * @param owner empty, or the name of the one player whose companion the AI drives (contract N2, option b)
  */
 public record LoopSettings(boolean enabled, int port, int waitSeconds, int nudgeMinutes, int goneAfterSeconds,
@@ -19,7 +20,7 @@ public record LoopSettings(boolean enabled, int port, int waitSeconds, int nudge
     /** The key of the settings file the settings are under. */
     public static final String SECTION = "ai-loop";
     /** What the demo and the checks start from: the loop on, as every check of the loop expects it. */
-    public static final LoopSettings DEFAULTS = new LoopSettings(true, 25580, 45, 5, 120, 200, 300, 16, 30, "");
+    public static final LoopSettings DEFAULTS = new LoopSettings(true, 25580, 45, 5, 120, 200, 300, 16, 0, "");
     /**
      * What a normal start begins with: nothing listens for an AI until the server owner switches it on (owner decision
      * of 2026-12-29, relayed). A missing or a wrong {@code enabled} value gives this, so it is off.

@@ -55,8 +55,13 @@ public class Stance {
         if (order == Order.HOLD) {
             steering.stop();
         } else {
-            steering.tick(owner.position());
-            noWay.update(steering);
+            walkToOwner(steering, noWay);
         }
+    }
+
+    /** The walk of following, whatever the order is, and it stays as it is: for when there is another reason to go. */
+    public final void walkToOwner(Steering steering, NoWayNotice noWay) {
+        steering.tick(owner.position());
+        noWay.update(steering);
     }
 }

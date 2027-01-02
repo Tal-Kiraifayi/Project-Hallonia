@@ -33,6 +33,14 @@ public final class Backlog<J> {
         return true;
     }
 
+    /**
+     * A job they were at goes before those waiting, also with no room: it was taken on already, and is not turned away
+     * because they died.
+     */
+    public void putFirst(J job) {
+        waiting.addFirst(job);
+    }
+
     /** Takes off the backlog the oldest job that is {@code ready}; empty, and nothing changed, if none is. */
     public Optional<J> takeOldest(Predicate<? super J> ready) {
         for (Iterator<J> jobs = waiting.iterator(); jobs.hasNext(); ) {

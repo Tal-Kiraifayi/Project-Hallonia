@@ -1002,6 +1002,7 @@ final class LoopChecks {
                     attempt[0].companions(),
                     CheckRecordFolders.fresh(), CheckDemoRecord.DEFAULT);
             ending.onEnd(demo::removeAll);
+            ending.onEnd(attempt[0]::stop);
             player = new StandInPlayer(arena.at(ScriptedCompanionCheck.OWNER_DX, 0, Arena.FACING_PLUS_X));
             Location bedSide = arena.at(ScriptedCompanionCheck.OWNER_DX + 2, 0, 90.0F);
             player.sleptIn(bedSide, bedSide);

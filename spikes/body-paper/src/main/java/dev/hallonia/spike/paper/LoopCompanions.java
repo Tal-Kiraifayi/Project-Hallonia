@@ -7,6 +7,7 @@ import dev.hallonia.spike.core.Triage;
 import dev.hallonia.spike.core.loop.AskRule;
 import dev.hallonia.spike.core.loop.DecisionLines;
 import dev.hallonia.spike.core.loop.Escalation;
+import dev.hallonia.spike.core.loop.LifeEvent;
 import dev.hallonia.spike.core.loop.TypedOrder;
 import dev.hallonia.spike.core.loop.TypedWords;
 import dev.hallonia.spike.paper.owner.Owner;
@@ -14,6 +15,7 @@ import dev.hallonia.spike.paper.workload.EscalationRoute;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.BiPredicate;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 
 /**
@@ -25,9 +27,10 @@ import java.util.function.Predicate;
  */
 interface LoopCompanions {
     /**
-     * With the loop off, nothing is told, no line of the decision log is made, and the game behaves as with no AI
-     * attached (Epic 0 design, S0.2.1, criterion 10; S0.2.5, criterion 7): a request gets the checks before it, and
-     * then the line of open point a2.
+     * For a check's own demo that no loop is told of: nothing is told, no line of the decision log is made, and the
+     * game behaves as with no AI attached (Epic 0 design, S0.2.1, criterion 10): a request gets the checks before it,
+     * and then the line of open point a2. The plugin's own start always has a loop's core and its log
+     * ({@link AiLoop.Started#companions}).
      */
     LoopCompanions NONE = new LoopCompanions() {
         @Override
@@ -129,6 +132,17 @@ interface LoopCompanions {
 
     /** This owner joined and no companion came, for this reason; the AI app is told it. By default nothing is done. */
     default void didNotCome(UUID ownerId, String ownerName, KnownError why) {
+    }
+
+    /** Something happened to the companion that the decision log keeps ({@link LifeEvent}). By default nothing is done. */
+    default void happened(DemoCompanion companion, LifeEvent event) {
+    }
+
+    /**
+     * The newest entries of this owner's companion's Book of Life, each told to {@code owner} on a tick to come. By
+     * default nothing is done: there is no log to read.
+     */
+    default void tellBook(UUID ownerId, String name, boolean placesAndWords, Consumer<String> owner) {
     }
 
     /** That owner left, and no companion had come. */

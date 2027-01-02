@@ -34,7 +34,8 @@ import org.bukkit.plugin.java.JavaPlugin;
  *
  * <p>In both modes the owners' records are live ({@link RecordUse#LIVE}), in every world and with no option. The AI
  * loop's endpoint opens here only in the demo, and in a normal start only if the plugin's settings file switches it on
- * ({@code ai-loop.enabled}); the settings are read once, and it closes when the plugin stops ({@link AiLoop}).
+ * ({@code ai-loop.enabled}); the settings are read once, and it closes when the plugin stops ({@link AiLoop}). The
+ * decision log, which the Book of Life is drawn from, is kept in every start.
  * The plugin does not run beside the earlier test build {@code HalloniaBodySpike} ({@link EarlierBuild}).
  *
  * @platform.paper start-mode: System.getProperty, read once as the plugin is enabled; with none the normal start.
@@ -64,8 +65,8 @@ public class CompanionPlugin extends JavaPlugin {
         savedBodyLines.add(line);
         getLogger().warning("HALLONIA|saved body|" + line);
     });
-    /** What starting the AI loop left: the running loop, or none. */
-    private AiLoop.Started aiLoop = new AiLoop.Started(Optional.empty());
+    /** What starting the AI loop left: the decision log, and the running loop or none. */
+    private AiLoop.Started aiLoop = AiLoop.Started.notYet();
 
     @Override
     public final void onEnable() {
@@ -165,7 +166,7 @@ public class CompanionPlugin extends JavaPlugin {
         });
         // The worlds are saved after the plugins are stopped, so what is given back here is saved.
         parts.run(bedMarks::giveAllBack);
-        parts.run(() -> aiLoop.running().ifPresent(AiLoop::stop));
+        parts.run(aiLoop::stop);
         parts.finish();
     }
 

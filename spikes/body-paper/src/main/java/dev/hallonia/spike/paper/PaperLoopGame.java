@@ -9,6 +9,7 @@ import dev.hallonia.spike.core.loop.AskRule;
 import dev.hallonia.spike.core.loop.DecisionLines;
 import dev.hallonia.spike.core.loop.DecisionLogFile;
 import dev.hallonia.spike.core.loop.Escalation;
+import dev.hallonia.spike.core.loop.LifeEvent;
 import dev.hallonia.spike.core.loop.LogLine;
 import dev.hallonia.spike.core.loop.Loop;
 import dev.hallonia.spike.core.loop.LoopGame;
@@ -31,6 +32,7 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Future;
 import java.util.function.BiPredicate;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 import org.bukkit.Bukkit;
 import org.bukkit.plugin.Plugin;
@@ -47,6 +49,7 @@ final class PaperLoopGame implements LoopGame, LoopCompanions {
     private final Plugin plugin;
     private final LoopSettings settings;
     private final DecisionLogFile logFile;
+    private final BookReads books;
     private final Map<String, Known> companions = new ConcurrentHashMap<>();
     /** The companions whose owner left for a second login: known, but not online, so no candidates. */
     private final WaitingCompanions waiting = new WaitingCompanions();
@@ -61,6 +64,7 @@ final class PaperLoopGame implements LoopGame, LoopCompanions {
         this.plugin = plugin;
         this.settings = settings;
         this.logFile = logFile;
+        this.books = new BookReads(plugin, logFile.folder());
         this.clock = clock;
     }
 
@@ -117,9 +121,13 @@ final class PaperLoopGame implements LoopGame, LoopCompanions {
         loop.companionCameBack(ownerId.toString());
     }
 
-    /** Told of an owner whose companion the calls could act on, as {@link #candidates} says; of another, nothing. */
+    /**
+     * In the decision log for every owner. The AI app is told of an owner whose companion the calls could act on, as
+     * {@link #candidates} says; of another, nothing.
+     */
     @Override
     public void didNotCome(UUID ownerId, String ownerName, KnownError why) {
+        loop.happened(ownerId.toString(), LifeEvent.error(why));
         if (settings.drives(ownerName)) {
             loop.didNotCome(ownerId.toString(), why);
         }
@@ -169,6 +177,16 @@ final class PaperLoopGame implements LoopGame, LoopCompanions {
     @Override
     public void triaged(DemoCompanion companion, Triage.Decision answer) {
         keyOf(companion).ifPresent(key -> loop.triaged(key, answer));
+    }
+
+    @Override
+    public void happened(DemoCompanion companion, LifeEvent event) {
+        keyOf(companion).ifPresent(key -> loop.happened(key, event));
+    }
+
+    @Override
+    public void tellBook(UUID ownerId, String name, boolean placesAndWords, Consumer<String> owner) {
+        books.tell(ownerId, name, placesAndWords, owner);
     }
 
     /**

@@ -359,7 +359,7 @@ final class AiOrderChecks {
                     recordFolder, CheckDemoRecord.DEFAULT);
             ending.onEnd(() -> {
                 demo.removeAll();
-                started.running().ifPresent(AiLoop::stop);
+                started.stop();
             });
             return new OwnLoop(started, demo);
         }
@@ -595,7 +595,7 @@ final class AiOrderChecks {
     /**
      * Contract N4: an order to a companion that is dead in its 5-second return passes the checks, as a typed command does,
      * since its body is not null; {@code follow} and {@code hold} set the order; a {@code gather} starts an errand that
-     * runs after the return; the work done before death was already forgotten on its first dead tick. The check kills the
+     * runs after the return; the work done before death was put by on its first dead tick. The check kills the
      * body directly; the errands it had before are stand-ins put in hand directly; the orders are typed, and one
      * {@code hold} is the AI's: a loop of the check's own, started as the plugin starts its own, gets the owner's typed
      * request while the body is dead, and the AI's side answers it over HTTP from a thread of its own.
@@ -626,7 +626,7 @@ final class AiOrderChecks {
 
         @Override
         public String claim() {
-            return "Killed and in its 5-second return, the companion has already forgotten its errand and backlog, takes the AI's "
+            return "Killed and in its 5-second return, the companion has its errand put by with the backlog, takes the AI's "
                     + "give_order hold as done with the version one higher, obeys a typed follow, hold and follow at once, takes a typed "
                     + "gather as started, and works that errand once it is back";
         }
@@ -713,9 +713,10 @@ final class AiOrderChecks {
                 return end(Outcome.fail("the body was not dead after it was killed"));
             }
             expect(own.loop().loop().hasOpenWait(), "the AI's wait call was no longer open once the body was dead");
-            expect(!companion.workload().hasErrand() && companion.workload().waitingJobs() == 0,
-                    "after its first dead tick it still had an errand (" + companion.workload().hasErrand() + ") or "
-                            + companion.workload().waitingJobs() + " waiting jobs");
+            expectEqual(List.of("chores in hand", "chores set aside"),
+                    companion.workload().waiting().stream().map(job -> job.errand().name()).toList(),
+                    "the jobs waiting after its first dead tick");
+            expect(!companion.workload().hasErrand(), "after its first dead tick it still had an errand in hand");
             scene.type("ask", "hold", "on");
             int port = own.port();
             // Async: were the wait call already answered, a plain thenApply would send give_order from this, the main

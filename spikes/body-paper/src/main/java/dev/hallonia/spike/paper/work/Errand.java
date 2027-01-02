@@ -12,7 +12,7 @@ import org.bukkit.Location;
  * errand is paused and picked up again afterwards. A new order is weighed against it
  * ({@link dev.hallonia.spike.paper.workload.Workload}): the errand may be set aside on the backlog, as it is, and
  * taken up again later, carrying on from where it was.
- * The companion's death ends it.
+ * So it is after the companion's death too: it goes on once they are back near their owner.
  *
  * <p>An errand that is never in the middle of a piece of work it must finish (crafting, smelting) keeps the
  * default answers for {@link #progress()} and {@link #partDone()}.

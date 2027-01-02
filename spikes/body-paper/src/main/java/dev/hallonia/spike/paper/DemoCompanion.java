@@ -34,6 +34,8 @@ import dev.hallonia.spike.core.WayRound;
 import dev.hallonia.spike.core.WayTurns;
 import dev.hallonia.spike.core.WorkLines;
 import dev.hallonia.spike.core.loop.Escalation;
+import dev.hallonia.spike.core.loop.EventDetail;
+import dev.hallonia.spike.core.loop.LifeEvent;
 import dev.hallonia.spike.core.loop.Outcome;
 import dev.hallonia.spike.core.loop.OwnerLine;
 import dev.hallonia.spike.core.loop.Standstill;
@@ -175,6 +177,8 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
     private DoorsOnTheWay doors;
     /** Brought back after it left by itself, and its owner not told yet: told once a body stands there. */
     private boolean owesTheBackLine;
+    /** The body whose death was told last, so that each death is told once. */
+    private Mannequin toldDead;
     /** What would not stop as it left is in the log once for one leaving, however many tries it takes. */
     private boolean saidWhatWouldNotStop;
 
@@ -243,7 +247,7 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         this.owner = new RecordingOwner(owner);
         pack.moves().whenInDoubt(this::itemsAreInDoubt);
         this.meal = new Meal(pack, hunger, this::say, name, this.owner::tell);
-        this.events = events;
+        this.events = errorsToldOf(events);
         this.hungerUpkeep = new HungerUpkeep(name, hunger, this::say, this.owner::tell);
         this.fight = new Fight(this.owner, hunger, this::say);
         this.healthWatch = new HealthWatch(this::say, hungerUpkeep);
@@ -251,9 +255,9 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         this.wayTurns = beds.wayTurns();
         this.appearance = new Appearance(this.owner, sleep, () -> pack, this::say);
         this.presence = new BodyPresence<>(name, this.owner, GROUND,
-                making.apply(new MannequinMaker(held, name, appearance)), events,
-                new BodyChangesHere(), made -> WorldReturn.fedReturn(name, this.owner, GROUND, hunger, events,
-                        made::letGo, made::spawnBodyAsAsked));
+                making.apply(new MannequinMaker(held, name, appearance)), this.events,
+                new BodyChangesHere(), made -> WorldReturn.fedReturn(name, this.owner, GROUND, hunger, this.events,
+                        made::letGo, made::spawnBodyAsAsked, this::isBackFromDeath));
         this.bodyReset = new BodyReset<>(name, presence, this.owner, this::say, trouble, () -> asksToBeReplaced = true);
         this.noWay = new NoWayNotice(name, this.owner, this::say);
         this.stance = new Stance(this.owner);
@@ -569,10 +573,38 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
 
     /**
      * The loop they are driven by from now on: what their events table escalates goes there
-     * ({@link LoopCompanions#escalated}). Until a loop is told of them, it goes where it goes with no loop.
+     * ({@link LoopCompanions#escalated}). Until a loop is told of them, it goes where it goes with no loop; an error
+     * that already keeps their body out is told now.
      */
     void tellEscalationsTo(LoopCompanions driving) {
         loop = driving;
+        error().ifPresent(this::met);
+    }
+
+    /** A known error, told to the loop for the decision log. */
+    void met(KnownError error) {
+        loop.happened(this, LifeEvent.error(error));
+    }
+
+    private void isBackFromDeath() {
+        presence.body().ifPresent(body -> loop.happened(this,
+                LifeEvent.returned(CompanionSnapshot.place(body.mannequin().getLocation()))));
+    }
+
+    /** The log they were given; an error's line in it, as their making or return writes one, is told to the loop too. */
+    private SessionLog errorsToldOf(SessionLog given) {
+        return new SessionLog() {
+            @Override
+            public void line(String line) {
+                given.line(line);
+                KnownError.ofLine(line).ifPresent(DemoCompanion.this::met);
+            }
+
+            @Override
+            public void trouble(String line, RuntimeException trouble) {
+                given.trouble(line, trouble);
+            }
+        };
     }
 
     /**
@@ -588,6 +620,11 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
             @Override
             public void triaged(Triage.Decision answer) {
                 loop.triaged(DemoCompanion.this, answer);
+            }
+
+            @Override
+            public void jobEnded(EventDetail.GoalFinished how) {
+                loop.happened(DemoCompanion.this, LifeEvent.jobEnded(how));
             }
         };
     }
@@ -614,6 +651,7 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
      * contract, section 3; the owner, 2026-12-27, issue 450).
      */
     Optional<WorkOutcome> schedule(Errand newErrand) {
+        tellDeathBeforeItsWorkChanges();
         return refusesToMoveItems() ? Optional.of(WorkOutcome.of(Outcome.REFUSED_ITEMS_IN_DOUBT))
                 : work.schedule(newErrand);
     }
@@ -626,9 +664,11 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
 
     /**
      * With items in doubt the work is over: dropped on every tick, and by what comes before the next one, so that no
-     * order is weighed against the old work and no line speaks of it. A throw is logged and stops nothing.
+     * order is weighed against the old work and no line speaks of it. A throw is logged and stops nothing. A death
+     * that no tick has seen is told first, with or without doubt: every word its owner types comes through here.
      */
     void endWorkInDoubt() {
+        tellDeathBeforeItsWorkChanges();
         if (pack.moves().inDoubt()) {
             try {
                 work.forgetAll();
@@ -776,6 +816,8 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
 
     /** The steps of {@link #putAway} that end what its body is doing, each on its own and none to be done twice. */
     private void settleWhatItsBodyDoes(TickParts parts) {
+        // First, as its work is forgotten below: a death in this tick names the job it was at.
+        parts.run(this::beforeItsEndIsTold);
         Mannequin body = body();
         if (body != null) {
             parts.run(() -> meal.interrupt(body, this::giveWhatIsLeftOfTheMeal));
@@ -1003,6 +1045,40 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         return presence.isDeadOrReturning();
     }
 
+    /**
+     * Killed since its last tick, or while it waited for a second login: its death is told now.
+     *
+     * @platform.paper death-before-the-end: LivingEntity#isDead of the body it still has, asked as the session ends it.
+     *     Not run yet (decision_log_death_just_before_a_quit, decision_log_death_during_a_second_logins_wait).
+     * @platform.neoforge death-before-the-end: Not built: the mod keeps no decision log, so no death is told.
+     */
+    @Override
+    public void beforeItsEndIsTold() {
+        if (presence.isDeadOrReturning()) {
+            tellDeath(body());
+        }
+    }
+
+    /**
+     * Killed since its last tick, and an order comes before the next one: its death is told first, or its line would
+     * name no job, or the new one. A throw is logged and does not stop the order.
+     */
+    private void tellDeathBeforeItsWorkChanges() {
+        try {
+            beforeItsEndIsTold();
+        } catch (RuntimeException untold) {
+            new TickParts().run(() -> say("telling its death before an order threw: " + untold));
+        }
+    }
+
+    /** Before its work is put by: the line names the job in hand. */
+    private void tellDeath(Mannequin dead) {
+        if (dead != toldDead) {
+            toldDead = dead;
+            loop.happened(this, DeathNote.of(dead, this));
+        }
+    }
+
     /** The companion is gone: its owner left, it was made fresh, or the plugin stopped. Its work goes with it. */
     @Override
     public void remove() {
@@ -1159,7 +1235,7 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
             }, false);
             if (!fought) {
                 // No errand and no meal this tick: it follows or holds.
-                parts.run(() -> stance.followOrHold(steering.rules(), noWay));
+                parts.run(this::followOrHold);
             }
         } else {
             parts.run(() -> ShieldArm.lower(body));
@@ -1270,6 +1346,9 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         }
         parts.run(() -> sleep.leave(body, steering));
         boolean follows = parts.ask(() -> {
+            if (work.isOnTheWayBack()) {
+                return true;
+            }
             if (!work.hasErrand()) {
                 work.idle();
             }
@@ -1289,10 +1368,19 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
             }, false);
         }
         if (follows) {
-            parts.run(() -> stance.followOrHold(steering.rules(), noWay));
+            parts.run(this::followOrHold);
         }
         // Not counted toward a new body: the meal has its own limit.
         parts.runUncounted(() -> meal.tick(body));
+    }
+
+    /** By its order; on the way back from a death with a job to do, to its owner first ({@link Workload}). */
+    private void followOrHold() {
+        if (work.walksBackToItsOwner()) {
+            stance.walkToOwner(steering.rules(), noWay);
+        } else {
+            stance.followOrHold(steering.rules(), noWay);
+        }
     }
 
     /**
@@ -1400,10 +1488,11 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
             asksToBeReplaced = false;
             Mannequin body = gone.mannequin();
             TickParts parts = new TickParts();
+            parts.run(() -> tellDeath(body));
             parts.run(() -> sleep.ownerInBed(false));
             parts.run(() -> sleep.wake(body));
             parts.run(() -> meal.interrupt(body));
-            parts.run(work::forgetAll);
+            parts.run(work::died);
             parts.finish();
         }
     }

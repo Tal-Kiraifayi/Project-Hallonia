@@ -21,6 +21,12 @@ public interface WorkView {
     /** The errand in hand, if any. */
     Optional<Errand> inHand();
 
+    /**
+     * What a death's line names: the errand in hand, or, killed again before they went on, the one kept over the death
+     * before. Empty for one that waits for its owner's word, after a hold or follow.
+     */
+    Optional<Errand> inHandOrKeptOverADeath();
+
     /** The jobs set aside, oldest first. */
     List<WaitingJob> waiting();
 

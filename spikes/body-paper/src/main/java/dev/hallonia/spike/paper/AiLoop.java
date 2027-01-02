@@ -29,22 +29,26 @@ import org.bukkit.scheduler.BukkitTask;
 /**
  * The AI loop as the plugin runs it: settings, the core, the Paper side of its interface, and the listener. Started when
  * the plugin is enabled, in demo and check mode alike, and stopped when it is disabled. With {@code ai-loop.enabled}
- * false, or a port that cannot be opened, or no tool list, there is no loop: one line says why, and the game runs on.
- * With the loop off nothing of the decision log is made or deleted (the Epic 0 design, S0.2.5, criterion 7); with it
- * started, the log's day files older than {@code ai-loop.log-days} days are deleted (loop contract, section 5).
+ * false, or a port that cannot be opened, or no tool list, there is no endpoint: one line says why, and the game runs on.
+ *
+ * <p>The decision log is on in every start ({@link Started}), whether or not the endpoint opens (the Book of Life's
+ * design, section 3; it replaces the Epic 0 design's S0.2.5, criterion 7). Its day files older than
+ * {@code ai-loop.log-days} days are deleted at every start; 0, the default, keeps every file (decision record 16).
  *
  * @platform.paper ai-loop-start: Opened in JavaPlugin#onEnable on the main server thread and closed in onDisable, after
- *     the demo's companions have ended. Tested headless (loop_off_opens_no_port, loop_port_taken_server_runs_on).
+ *     the demo's companions have ended. Tested headless (loop_off_opens_no_port, loop_port_taken_server_runs_on) before
+ *     the decision log was opened apart from the endpoint; not run since.
  * @platform.paper ai-loop-decision-log: The decision log's day files go in the plugin's data folder
  *     (JavaPlugin#getDataFolder), in the server folder the repository ignores; the core's DecisionLogFile writes them
- *     with java.nio only. Tested headless (decision_log_request_answered_by_an_order,
- *     decision_log_loop_off_makes_no_folder).
+ *     with java.nio only. Tested headless (decision_log_request_answered_by_an_order) before the same change; not run
+ *     since. That it is on with the endpoint off or its port taken: decision_log_is_on_without_the_endpoint, not run yet.
  * @platform.paper ai-loop-clock: Whether the AI has gone (contract, section 4), whether the companion it drove is to leave (N15), then E-06 row
  *     13's question, are asked
  *     once a second by a BukkitScheduler#runTaskTimer task, every 20 ticks (vanilla SharedConstants.TICKS_PER_SECOND,
  *     the core's GameTime), on the main server thread. It is started only after the listener has opened, so never with
  *     the loop off or its port taken, and cancelled with the loop. Tested headless (loop_off_opens_no_port: no task
- *     with the loop off; loop_attached_ai_gone_tells_the_owner_once: the gone line by the clock).
+ *     with the loop off; loop_attached_ai_gone_tells_the_owner_once: the gone line by the clock) before the same
+ *     change; not run since.
  */
 final class AiLoop {
     private final LoopSettings settings;
@@ -54,31 +58,57 @@ final class AiLoop {
     private final BukkitTask clock;
     private final DecisionLogFile logFile;
 
-    private AiLoop(LoopSettings settings, Loop loop, PaperLoopGame game, LoopListener listener, BukkitTask clock,
-                   DecisionLogFile logFile) {
+    private AiLoop(LoopSettings settings, Logged logged, LoopListener listener, BukkitTask clock) {
         this.settings = settings;
-        this.loop = loop;
-        this.game = game;
+        this.loop = logged.loop();
+        this.game = logged.game();
         this.listener = listener;
         this.clock = clock;
-        this.logFile = logFile;
+        this.logFile = logged.logFile();
+    }
+
+    /** What every start has: the loop's core, told of each companion by the game, and the log its lines go to. */
+    private record Logged(Loop loop, PaperLoopGame game, DecisionLogFile logFile) {
     }
 
     /**
-     * What a start of the loop left: the running loop, or none, and where the game tells it of companions (nowhere, with
-     * none).
+     * What a start of the loop left: the loop with its endpoint, or none, and what is there in every start, the game's
+     * notices and the decision log. With no endpoint no AI can attach, so the notices only write the log.
      */
-    record Started(Optional<AiLoop> running) {
+    static final class Started {
+        private final Optional<AiLoop> running;
+        private final Optional<Logged> logged;
+
+        private Started(Optional<AiLoop> running, Optional<Logged> logged) {
+            this.running = running;
+            this.logged = logged;
+        }
+
+        /** Before the plugin's start-up has come to the loop. */
+        static Started notYet() {
+            return new Started(Optional.empty(), Optional.empty());
+        }
+
+        Optional<AiLoop> running() {
+            return running;
+        }
+
         LoopCompanions companions() {
-            return running.map(AiLoop::companions).orElse(LoopCompanions.NONE);
+            return logged.<LoopCompanions>map(Logged::game).orElse(LoopCompanions.NONE);
+        }
+
+        /** Call once the companions have ended, whose last lines are in the log then. */
+        void stop() {
+            running.ifPresent(AiLoop::stop);
+            logged.ifPresent(kept -> kept.logFile().close());
         }
     }
 
     /**
      * The one start of the loop, which the plugin's start-up calls and the checks call too (Epic 0 design, S0.2.1,
-     * criteria 10 and 11): reads the loop's settings, once, from the configuration the plugin hands in; with the loop
-     * off, logs the off line; else reads the tool list and opens the listener. Nothing is thrown: when it cannot start,
-     * one line says why and the game runs on without it.
+     * criteria 10 and 11): reads the loop's settings, once, from the configuration the plugin hands in, and starts the
+     * decision log; with the loop off, logs the off line; else reads the tool list and opens the listener. Nothing is
+     * thrown: when that cannot start, one line says why and the game runs on without it, with its log.
      */
     static Started start(JavaPlugin plugin, Configuration settingsFile) {
         return start(plugin, settingsFile, plugin.getDataFolder().toPath());
@@ -129,39 +159,46 @@ final class AiLoop {
                                  Path dataFolder, InstantSource clock, LoopClock monotonic) {
         Logger log = plugin.getLogger();
         LoopSettings settings = LoopSettingsFile.read(settingsFile, log, defaults);
+        GsonJson json = new GsonJson();
+        Logged logged = startLogging(plugin, settings, DecisionLogFile.in(dataFolder, json, log::warning), clock,
+                monotonic);
         EndpointStart start = EndpointStart.of(settings);
         if (!start.opens()) {
             start.offLine().ifPresent(log::info);
-            return new Started(Optional.empty());
+            return new Started(Optional.empty(), Optional.of(logged));
         }
         try {
-            return new Started(Optional.of(open(plugin, settings, log, dataFolder, clock, monotonic)));
+            return new Started(Optional.of(open(plugin, settings, log, logged, json)), Optional.of(logged));
         } catch (IOException | RuntimeException cannotStart) {
             log.warning(LoopLines.notStarted(settings.port(), String.valueOf(cannotStart.getMessage())));
-            return new Started(Optional.empty());
+            return new Started(Optional.empty(), Optional.of(logged));
         }
     }
 
-    private static AiLoop open(JavaPlugin plugin, LoopSettings settings, Logger log, Path dataFolder,
-                               InstantSource clock, LoopClock monotonic) throws IOException {
-        GsonJson json = new GsonJson();
-        DecisionLogFile logFile = DecisionLogFile.in(dataFolder, json, log::warning);
+    /** In every start: the core, the game's notices to it, and the log's files with the old ones deleted. */
+    private static Logged startLogging(JavaPlugin plugin, LoopSettings settings, DecisionLogFile logFile,
+                                       InstantSource clock, LoopClock monotonic) {
         PaperLoopGame game = new PaperLoopGame(plugin, settings, logFile, clock);
         Loop loop = Loop.of(game, settings, monotonic);
         game.tell(loop);
+        keep(logFile, game, settings, plugin.getLogger());
+        return new Logged(loop, game, logFile);
+    }
+
+    private static AiLoop open(JavaPlugin plugin, LoopSettings settings, Logger log, Logged logged, GsonJson json)
+            throws IOException {
+        Loop loop = logged.loop();
         List<Tool> tools = Tool.of(loop);
         List<Map<String, Object>> entries = ToolEntries.served(ToolListResource.read(plugin), tools);
         McpProtocol protocol = new McpProtocol(tools, entries, plugin.getPluginMeta().getVersion(), json, log::warning,
                 loop::clientConnected, loop::heardFrom, loop::heardAStop);
         LoopListener listener = LoopListener.open(new McpEndpoint(settings.port(), protocol));
         log.info(LoopLines.listening(settings.port()));
-        AiLoop started = new AiLoop(settings, loop, game, listener, startClock(plugin, game, listener), logFile);
-        keep(logFile, game, settings, log);
-        return started;
+        return new AiLoop(settings, logged, listener, startClock(plugin, logged.game(), listener));
     }
 
     /**
-     * Loop contract, section 5: files older than {@code ai-loop.log-days} days are deleted when the loop starts, 0
+     * Loop contract, section 5: files older than {@code ai-loop.log-days} days are deleted at the start, 0
      * keeping every file; only the log's own day files are touched, and no folder is made for it.
      */
     private static void keep(DecisionLogFile logFile, PaperLoopGame game, LoopSettings settings, Logger log) {

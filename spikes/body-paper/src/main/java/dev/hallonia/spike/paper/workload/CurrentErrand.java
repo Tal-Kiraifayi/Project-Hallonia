@@ -97,6 +97,13 @@ final class CurrentErrand {
         return aside;
     }
 
+    /** Takes the errand in hand out of hand, if there is one, and no more: whoever asks puts it down. */
+    Optional<Errand> takeOut() {
+        Optional<Errand> taken = inHand();
+        hold(null);
+        return taken;
+    }
+
     /** Taken out of hand first, as {@link #stopForGood} does: whatever throws after that, it is not in hand still. */
     void endEarly(Worker worker) {
         if (errand == null) {

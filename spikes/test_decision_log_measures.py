@@ -635,11 +635,13 @@ class StrictLinesTest(LogTest):
         self.assertEqual(result.returncode, 2)
         self.assertIn(':1: tier', result.stderr)
 
-    def test_server_busy_lines_are_counted_by_tool_and_all_six_tier_0_kinds_are_counted(self):
+    def test_server_busy_lines_are_counted_by_tool_and_all_ten_tier_0_kinds_are_counted(self):
         # Contract section 6: each server_busy answer writes one line: give_order twice, wait_for_event once, get_status
-        # none. Section 5 names six tier 0 kinds: companion_made, companion_ended, client_connected, wait_replaced,
-        # event_dropped, server_busy. One each of the first five plus 3 server_busy = 8. attached, gone and the request
-        # are not tier 0 and add nothing; dropping any one kind from the rule gives 7 or fewer.
+        # none. Section 5 names ten tier 0 kinds: companion_made, companion_ended, client_connected, wait_replaced,
+        # event_dropped, server_busy, job_ended, companion_died, companion_returned, error. One each but for 3
+        # server_busy = 12. attached, gone and the request are not tier 0 and add nothing; dropping any one kind from
+        # the rule gives 11 or fewer. A job that ended is no completed goal: that is counted from goal_finished.
+        place = {'world': 'world', 'x': 1, 'y': 64, 'z': -3}
         days = [made('09:59:00.000'),
                 line('client_connected', '09:59:30.000', 0, None, client={'name': 'claude-code', 'version': '2.1.335'}),
                 attached('10:00:00.000'),
@@ -648,12 +650,18 @@ class StrictLinesTest(LogTest):
                 line('server_busy', '10:00:12.000', 0, tool='wait_for_event', event_id='1-2'),
                 line('wait_replaced', '10:00:13.000', 0),
                 request('10:00:14.000', '1-3'), dropped('10:00:15.000', '1-3', 'queue_full'),
+                line('job_ended', '10:20:00.000', 0, errand='gather wood', reason_code='count_reached', reason='',
+                     tally='8 logs'),
+                line('companion_died', '10:21:00.000', 0, at=place, cause=None, by=None, job=None),
+                line('companion_returned', '10:21:05.000', 0, at=place),
+                line('error', '10:22:00.000', 0, code='body-refused'),
                 gone('10:30:00.000'), ended('10:31:00.000')]
         path = self.day('2026-12-08.jsonl', days)
         found = self.measures(path)
         self.assertIn('server_busy', found, 'the measures must carry the server busy count')
         self.assertEqual(found['server_busy'], {'count': 3, 'give_order': 2, 'wait_for_event': 1, 'get_status': 0})
-        self.assertEqual(found['tiers'][0], 8)
+        self.assertEqual(found['tiers'][0], 12)
+        self.assertEqual(found['completed_goals'], 0)
         result = self.run_script(path)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('Server busy answers: 3 (give_order: 2, wait_for_event: 1, get_status: 0)', result.stdout)
@@ -670,7 +678,8 @@ class StrictLinesTest(LogTest):
         result = self.run_script(self.day('2026-12-08.jsonl', [attached('10:00:00.000'), gone('10:30:00.000')]))
         self.assertNotIn('Tier 0 cannot be counted', result.stdout)
         self.assertIn('Tier 0 is counted from the companion_made, companion_ended, client_connected, wait_replaced, '
-                      'event_dropped and server_busy lines (loop contract, section 5).', result.stdout)
+                      'event_dropped, server_busy, job_ended, companion_died, companion_returned and error lines '
+                      '(loop contract, section 5).', result.stdout)
         self.assertIn('The shares are of lines, so one decision can appear at two tiers', result.stdout)
 
 

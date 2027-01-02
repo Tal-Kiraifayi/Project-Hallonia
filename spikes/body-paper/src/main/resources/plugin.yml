@@ -6,4 +6,4 @@ description: Gives each player who joins a companion. A prerelease, through the 
 commands:
   companion:
     description: Orders and looks for your companion.
-    usage: /companion <follow|hold|come|skin|pack|trade|backlog|resume|drop|ask|hunger|craft|smelt|gather>
+    usage: /companion <follow|hold|come|skin|pack|trade|backlog|resume|drop|ask|book|hunger|craft|smelt|gather>

@@ -61,6 +61,8 @@ final class Checks {
         checks.addAll(AiLeaveChecks.all());
         checks.addAll(DecisionLogChecks.all());
         checks.addAll(DecisionLogGameChecks.all());
+        checks.addAll(CompanionBookChecks.all());
+        checks.addAll(JobAfterDeathChecks.all());
         checks.addAll(UnloadedChunkCheck.all());
         checks.addAll(RoomBesideUnloadedChunkCheck.all());
         // Last, so that no other check's arena moves.

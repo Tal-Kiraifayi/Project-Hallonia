@@ -27,7 +27,8 @@ public record LogLine(Instant t, Kind kind, String companion, Tier tier, Map<Str
     /** The line kinds of the contract's section 5, in its table's order. */
     public enum Kind {
         COMPANION_MADE, COMPANION_ENDED, CLIENT_CONNECTED, ATTACHED, GONE, WAIT_REPLACED, EVENT_MADE, EVENT_SENT,
-        EVENT_DROPPED, ORDER_RECEIVED, SERVER_BUSY, ORDER_TYPED, TABLE_ROW;
+        EVENT_DROPPED, ORDER_RECEIVED, SERVER_BUSY, ORDER_TYPED, TABLE_ROW, JOB_ENDED, COMPANION_DIED,
+        COMPANION_RETURNED, ERROR;
 
         /** The kind's name in the log, for example {@code event_made}. */
         public String wire() {

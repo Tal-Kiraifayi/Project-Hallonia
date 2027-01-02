@@ -2,6 +2,7 @@ package dev.hallonia.spike.core;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -242,6 +243,22 @@ class CompanionSettingsTest {
     void bothKeysBadGiveBothDefaultsAndOneLineEach() {
         assertEquals(CompanionSettings.DEFAULTS, readBoth("x", 601));
         assertEquals(List.of(notAccepted("a text"), waitNotAccepted("601")), lines);
+    }
+
+    /** The owner, 2027-01-01, on the diary: "Yes, as in the log"; "A settings switch turns places and words off." */
+    @Test
+    void theBookShowsPlacesAndWordsUnlessItIsSwitchedOff() {
+        assertTrue(CompanionSettings.DEFAULTS.bookShowsPlacesAndWords());
+        assertTrue(readOne(30).bookShowsPlacesAndWords());
+        assertEquals(new CompanionSettings(30, 120, false), read(Map.of("book-shows-places-and-words", false)));
+        assertEquals(List.of(), lines);
+    }
+
+    @Test
+    void whatIsNotTrueOrFalseLeavesTheBooksSwitchOnWithOneLine() {
+        assertEquals(CompanionSettings.DEFAULTS, read(Map.of("book-shows-places-and-words", "false")));
+        assertEquals(List.of("HALLONIA|demo|setting|companion.book-shows-places-and-words|a text is not accepted"
+                + " (true or false); using true"), lines);
     }
 
     @Test

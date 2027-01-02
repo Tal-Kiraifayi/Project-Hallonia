@@ -260,10 +260,10 @@ final class PickupAskChecks {
             pickups.duringTheFirstQuestionAbout(Material.WHEAT, item -> companion.body().setHealth(0.0));
         }
 
-        /** A death ends the job early; it never finishes. */
+        /** The job goes on after the death, which is not judged here: the verdict falls as the body is let go. */
         @Override
         String overLine() {
-            return "errand ended early: ";
+            return "errand kept over the death: ";
         }
 
         @Override

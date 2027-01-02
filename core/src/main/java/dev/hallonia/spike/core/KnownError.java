@@ -1,5 +1,6 @@
 package dev.hallonia.spike.core;
 
+import java.util.Arrays;
 import java.util.Optional;
 import java.util.function.UnaryOperator;
 
@@ -117,6 +118,11 @@ public enum KnownError {
     /** This log line with its prefix before it, unless it is an error's: that is whole, and the same wherever it arose. */
     public static String withPrefix(String prefix, String line) {
         return isLine(line) ? line : prefix + line;
+    }
+
+    /** The error whose log line this is; empty for any other line. */
+    public static Optional<KnownError> ofLine(String line) {
+        return Arrays.stream(values()).filter(error -> line.startsWith(LINE_START + error.code + "|")).findFirst();
     }
 
     /** True for an error's line. A log that has levels gives it a warning's ({@link LevelledLog}). */

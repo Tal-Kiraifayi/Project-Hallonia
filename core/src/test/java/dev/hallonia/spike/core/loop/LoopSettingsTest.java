@@ -34,7 +34,7 @@ class LoopSettingsTest {
     @Test
     void aMissingSectionGivesEveryDefaultAndNoLine() {
         LoopSettings settings = read(Map.of());
-        assertEquals(new LoopSettings(true, 25580, 45, 5, 120, 200, 300, 16, 30, ""), settings);
+        assertEquals(new LoopSettings(true, 25580, 45, 5, 120, 200, 300, 16, 0, ""), settings);
         assertEquals(List.of(), lines);
     }
 
@@ -54,7 +54,7 @@ class LoopSettingsTest {
         "leave-after-seconds, 60, 600, 200",
         "calls-per-loop, 50, 10000, 300",
         "queue-length, 1, 256, 16",
-        "log-days, 0, 365, 30",
+        "log-days, 0, 365, 0",
     })
     void eachWholeNumberIsAcceptedAtItsEdgesAndRefusedPastThem(String key, int lowest, int highest, int byDefault) {
         assertEquals(lowest, valueOf(key, readOne(key, lowest)));

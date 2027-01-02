@@ -48,10 +48,42 @@ player file, where only a tool that edits player files can reach it. You can del
 | A companion's pack, health and hunger | In its owner's player file, in the world folder |
 | Bed marks | In the world's chunks |
 | Your settings | `plugins/Hallonia/config.yml`, which you write yourself; the plugin only reads it |
-| The AI's decision log, only with the AI port on | `plugins/Hallonia/decision-log/<date>.jsonl`; files older than 30 days are deleted when the AI port starts |
+| The decision log, which the Book of Life is read from | `plugins/Hallonia/decision-log/<date>.jsonl`, one file a day; every file is kept unless you set a limit |
 
 Back up the world folders and `plugins/Hallonia` at the same moment. A single player's older file put back on its own
 gives items twice or loses them ([LIM-21](known-issues.md)).
+
+## What the log keeps about your players
+
+The decision log is always on, with the AI port off too, and by default nothing in it is ever deleted. **Tell your
+players.** It stays on your server; the plugin sends it nowhere. For each owner it holds:
+
+- their player ID (not their name), and when they came and left;
+- where their companion died and came back, what killed it, its jobs, and the orders they gave it;
+- with an AI attached: where they and the companion stood, what the pack held, and the words they typed after
+  `/companion ask`;
+- the errors that kept their companion away or its saved pack from being read, as a code.
+
+**How much it grows (estimates, not measured):** about 6 MB a year for one busy player without the AI, about 50 MB
+with it.
+
+**Set a limit.** In `plugins/Hallonia/config.yml`; files older than this are deleted at each start. 0 keeps all.
+
+```yaml
+ai-loop:
+  log-days: 30
+```
+
+**Remove one person.** Stop the server. In every file of `plugins/Hallonia/decision-log`, delete each line that holds
+their player ID. Every line is whole by itself, so the others stay good. Do the same in your backups.
+
+**Show less in the book.** `/companion book` shows each owner their own companion's entries, with places and with what
+they asked the AI. To leave both out of the book, but not out of the log:
+
+```yaml
+companion:
+  book-shows-places-and-words: false
+```
 
 ## Commands
 
@@ -73,6 +105,7 @@ operators. The console is told to join the server and run it as a player.
 | `/companion gather <wood\|crops> [count]` | Fells trees or harvests ripe crops within 16 blocks of you. A count from 1 to 256; 8 if you give none. |
 | `/companion hunger` | Reads its food, saturation and health. |
 | `/companion ask <words>` | Sends your words to the AI app. With no AI attached it says so and keeps nothing. |
+| `/companion book` | Tells you the newest entries of your companion's Book of Life: jobs that ended, deaths, returns, errors and what you asked the AI. |
 | Operators only: `swing`, `pose <pose>`, `hunger <0-20>`, `hunger give <food>`, `kit`, `fresh`, `mob <type>` | Test commands. `kit` puts on the iron kit and gives 8 bread, but no bread if the pack already holds some. `fresh` makes the companion as new, with full health and food; its pack and what it wears and holds stay, and no kit is given. `mob` spawns a mob and sets a peaceful world to easy. |
 
 ## The AI port

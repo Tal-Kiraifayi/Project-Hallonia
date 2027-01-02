@@ -34,7 +34,7 @@ place, so those are the last two columns.
 | `/companion fresh` [f] | Kept (1c); no new kit | Full | New | Forgotten | Given back | Not touched |
 | New body after trouble [r] | Kept | Kept | Kept | Paused, kept | Woken | Same place |
 | New companion after trouble [x] | Handed over | Kept | Kept | Forgotten, owner told | Woken | Same place |
-| Death [d] | Kept | Full on return | Full, 5 saturation [h] | Forgotten | Given back | Returns at home |
+| Death [d] | Kept | Full on return | Full, 5 saturation [h] | Kept since 2027-01-01 (not run yet), gone on with after the return | Given back | Returns at home |
 | Server stop, plugin reload [t] | Lost | Lost | Lost | Forgotten | Given back, saved [o] | Forgotten |
 | Server crash [n] | Lost | Lost | Lost | Lost | Mark undone later [m] | Forgotten |
 | Owner changes world [g] | Kept | Kept [v] | Kept | Paused, kept | Woken | Waits where it stood |

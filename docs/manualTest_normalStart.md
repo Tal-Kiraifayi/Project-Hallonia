@@ -182,7 +182,7 @@ What a player or a server owner reads that the demo does not have. Each waits fo
 
 1. The welcome and the help, the demo's without its test commands and its peaceful world: "Ranger is your companion.
    /companion follow | hold | come | skin <own, built-in or player name> | pack | trade | backlog | resume | drop | ask
-   <words>. Right-click the companion for their pack, sneak and right-click to ask them to make something. They follow
+   <words> | book. Right-click the companion for their pack, sneak and right-click to ask them to make something. They follow
    on foot; come fetches them when they cannot keep up. A new order is weighed against the job in hand: follow and hold
    set the job aside, backlog lists what waits, resume sends them back, drop forgets it. Also: craft <item> [count] |
    gather <wood|crops> [count] | hunger | smelt <item> [count]."

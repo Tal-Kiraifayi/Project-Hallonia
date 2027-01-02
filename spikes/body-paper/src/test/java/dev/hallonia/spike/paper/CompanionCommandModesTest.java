@@ -25,14 +25,14 @@ class CompanionCommandModesTest {
             + " waits, resume sends them back, drop forgets it.";
     private static final String DEMO_HELP = "/companion follow | hold | come | swing | pose <pose> | skin <own,"
             + " built-in or player name> | kit | pack | trade | mob <type> | backlog | resume | drop | ask <words>"
-            + " | fresh."
+            + " | book | fresh."
             + REST_OF_THE_HELP
             + " The world starts peaceful; mob <type> switches it to easy. fresh makes them as new beside you:"
             + " full health and food; their pack and what they wear stay theirs, and no new kit is given. kit and fresh"
             + " are test commands for operators. Also: craft <item> [count] | gather <wood|crops> [count]"
             + " | hunger [<food 0-20> [saturation] | give <food item> [count]] | smelt <item> [count].";
     private static final String NORMAL_HELP = "/companion follow | hold | come | skin <own, built-in or player name>"
-            + " | pack | trade | backlog | resume | drop | ask <words>." + REST_OF_THE_HELP
+            + " | pack | trade | backlog | resume | drop | ask <words> | book." + REST_OF_THE_HELP
             + " Also: craft <item> [count] | gather <wood|crops> [count] | hunger | smelt <item> [count].";
 
     /** Says that a word went past the refusal: the first thing after it is the look for the companion. */
@@ -67,7 +67,7 @@ class CompanionCommandModesTest {
     /** A slip of the keyboard is refused as well, and told what there is: "a test command" would not be true of it. */
     @Test
     void inTheNormalStartAnUnknownWordOfAPlayerIsNotCarriedOutAndGetsTheHelp() {
-        assertTrue(new CompanionCommand(ROSTER_NOBODY_MAY_ASK, null, LoopCompanions.NONE, StartMode.NORMAL)
+        assertTrue(new CompanionCommand(ROSTER_NOBODY_MAY_ASK, null, LoopCompanions.NONE, StartMode.NORMAL, "Wren", true)
                 .onCommand(player(false), null, "companion", new String[] {"madeup"}));
         assertEquals(List.of(NORMAL_HELP), told);
     }
@@ -96,7 +96,7 @@ class CompanionCommandModesTest {
     void inTheNormalStartAnOrdinaryPlayerIsOfferedNoTestWord() {
         List<String> offered = complete(StartMode.NORMAL, false, "");
         assertEquals(List.of("follow", "hold", "come", "skin", "pack", "trade", "backlog", "resume", "drop", "ask",
-                "craft", "gather", "hunger", "smelt"), offered);
+                "book", "craft", "gather", "hunger", "smelt"), offered);
         assertEquals(List.of("follow"), complete(StartMode.NORMAL, false, "fo"));
         assertTrue(complete(StartMode.NORMAL, false, "po").isEmpty());
         assertTrue(complete(StartMode.NORMAL, false, "hunger", "").isEmpty());
@@ -113,11 +113,25 @@ class CompanionCommandModesTest {
         assertEquals(List.of("give"), complete(StartMode.DEMO, false, "hunger", "g"));
     }
 
+    /** The error that kept them from coming is in the book, so the help would hide it. */
+    @Test
+    void anOwnerWithNoCompanionIsToldTheBook() {
+        List<Object> asked = new ArrayList<>();
+        LoopCompanions loop = (LoopCompanions) Proxy.newProxyInstance(LoopCompanions.class.getClassLoader(),
+                new Class<?>[] {LoopCompanions.class}, (self, method, arguments) -> {
+                    asked.addAll(List.of(method.getName(), arguments[0], arguments[1], arguments[2]));
+                    return null;
+                });
+        assertTrue(command(StartMode.NORMAL, loop).onCommand(player(false), null, "companion", new String[] {"Book"}));
+        assertEquals(List.of("tellBook", new UUID(0, 1), "Wren", true), asked);
+        assertEquals(List.of(), told);
+    }
+
     /** The order a player sees in the demo: the subcommands as listed, then the behaviour commands sorted. */
     @Test
     void theWordsAreOfferedSubcommandsFirstThenTheBehaviourWordsSorted() {
         List<String> inOrder = List.of("follow", "hold", "come", "swing", "pose", "skin", "kit", "pack", "trade", "mob",
-                "backlog", "resume", "drop", "fresh", "ask", "craft", "gather", "hunger", "smelt");
+                "backlog", "resume", "drop", "fresh", "ask", "book", "craft", "gather", "hunger", "smelt");
         assertEquals(inOrder, complete(StartMode.DEMO, false, ""));
         assertEquals(inOrder, CompanionCommand.words());
     }
@@ -131,6 +145,10 @@ class CompanionCommandModesTest {
     }
 
     private static CompanionCommand command(StartMode mode) {
+        return command(mode, LoopCompanions.NONE);
+    }
+
+    private static CompanionCommand command(StartMode mode, LoopCompanions loop) {
         CompanionRoster nobodyHasOne = (CompanionRoster) Proxy.newProxyInstance(CompanionRoster.class.getClassLoader(),
                 new Class<?>[] {CompanionRoster.class}, (self, method, arguments) -> {
                     if (method.getName().equals("of")) {
@@ -138,7 +156,7 @@ class CompanionCommandModesTest {
                     }
                     throw new UnsupportedOperationException(method.getName());
                 });
-        return new CompanionCommand(nobodyHasOne, null, LoopCompanions.NONE, mode);
+        return new CompanionCommand(nobodyHasOne, null, loop, mode, "Wren", true);
     }
 
     private Player player(boolean operator) {

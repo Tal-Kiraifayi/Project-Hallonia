@@ -42,6 +42,20 @@ class KnownErrorTest {
         assertEquals("do: " + error.action(), fields[5]);
     }
 
+    /** Also an unknown error's line, whose place and cause are its own; not a line that only speaks of an error. */
+    @ParameterizedTest
+    @EnumSource(KnownError.class)
+    void itsLineIsReadBackAsIt(KnownError error) {
+        assertEquals(Optional.of(error), KnownError.ofLine(error.line()));
+        assertEquals(Optional.empty(), KnownError.ofLine("Wren: " + error.line()));
+    }
+
+    @Test
+    void anUnknownErrorsLineIsReadBackAsUnknown() {
+        assertEquals(Optional.of(KnownError.UNKNOWN),
+                KnownError.ofLine(KnownError.unknownLine("joining", new IllegalStateException("a name"))));
+    }
+
     @ParameterizedTest
     @EnumSource(KnownError.class)
     void aKnownIssueItNamesHasARow(KnownError error) throws IOException {

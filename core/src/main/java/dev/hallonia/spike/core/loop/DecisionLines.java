@@ -178,13 +178,18 @@ public final class DecisionLines {
     /**
      * An order the owner gave in the game that raised the version: its word, its arguments, its outcome, the version
      * after.
+     *
+     * @param times how many orders the line stands for, this one the newest: written only if more than one
      */
-    public static LogLine orderTyped(Instant t, String companion, TypedOrder order, long version) {
+    static LogLine orderTyped(Instant t, String companion, TypedOrder order, long version, int times) {
         Map<String, Object> fields = new LinkedHashMap<>();
         fields.put("word", order.word());
         fields.putAll(order.arguments());
         fields.put("outcome", order.outcome().wire());
         fields.put("version", version);
+        if (times > 1) {
+            fields.put("times", times);
+        }
         return new LogLine(t, LogLine.Kind.ORDER_TYPED, companion, LogLine.Tier.OWNER, fields);
     }
 
@@ -194,6 +199,11 @@ public final class DecisionLines {
         fields.put("row", row.row());
         fields.put("decision", row.decision());
         return new LogLine(t, LogLine.Kind.TABLE_ROW, companion, LogLine.Tier.TABLE, fields);
+    }
+
+    /** Game code saw it happen; nobody decided it. */
+    public static LogLine lifeEvent(Instant t, String companion, LifeEvent event) {
+        return new LogLine(t, event.kind(), companion, LogLine.Tier.GAME, event.fields());
     }
 
     /**
