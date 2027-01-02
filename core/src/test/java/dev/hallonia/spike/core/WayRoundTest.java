@@ -1206,24 +1206,40 @@ class WayRoundTest {
     }
 
     /**
-     * X5. Out of budget: a floor wider than a search looks, and a leader 4 blocks above it, so no cell near them
-     * counts. It looks at as many cells as the budget allows ({@link WayFinder#MOST_EXPANDED}) and says so; one more
-     * search that found nothing (40, then 80). Catches a copy that says no route, or does not count the search that
+     * X5. Out of budget: a floor wider than a search looks, and a leader two blocks up on a ledge of 21 by 21 cells, too
+     * many to see from there that it is shut in. It looks at as many cells as the budget allows
+     * ({@link WayFinder#MOST_EXPANDED}, and {@link WayFinder#MOST_FROM_THE_GOAL} from the leader's side) and says so; one
+     * more search that found nothing (40, then 80). Catches a copy that says no route, or does not count the search that
      * found nothing.
      */
     @Test
     void outOfBudgetIsNoWayAndTheWaitDoubles() {
-        blocks.floor(-32, -32, 32, 32);
-        Position above = at(4.5, 5.0, 0.5);
+        blocks.floor(-32, -32, 32, 32).fill(6, 1, -10, 26, 2, 10);
+        Position onTheLedge = at(16.5, 3.0, 0.5);
 
-        walkWithNoHeadway(above);
+        walkWithNoHeadway(onTheLedge);
 
         assertEquals(Mode.NO_WAY, round.mode());
-        assertTrue(round.reason().startsWith("out of budget after looking at " + WayFinder.MOST_EXPANDED + " cells"),
-                round.reason());
+        int most = WayFinder.MOST_EXPANDED + WayFinder.MOST_FROM_THE_GOAL;
+        assertTrue(round.reason().startsWith("out of budget after looking at " + most + " cells"), round.reason());
         assertEquals(1, round.searches());
-        assertEquals(40, callsUntilItSearchesAgain(above));
-        assertEquals(80, callsUntilItSearchesAgain(above));
+        assertEquals(40, callsUntilItSearchesAgain(onTheLedge));
+        assertEquals(80, callsUntilItSearchesAgain(onTheLedge));
+    }
+
+    /**
+     * X4, a leader no cell near whom can be stood in, 4 blocks above a wide floor: no way at all, as before, but after
+     * 64 cells and not the whole budget. Catches a copy that searches without the look from the leader's side.
+     */
+    @Test
+    void aLeaderInTheAirIsNoWayAfterAFewCells() {
+        blocks.floor(-32, -32, 32, 32);
+
+        walkWithNoHeadway(at(4.5, 5.0, 0.5));
+
+        assertEquals(Mode.NO_WAY, round.mode());
+        assertTrue(round.hasNoWayAtAll());
+        assertTrue(round.reason().startsWith("no route after looking at 64 cells"), round.reason());
     }
 
     /**

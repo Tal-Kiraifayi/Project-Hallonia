@@ -529,8 +529,10 @@ public final class WayRound {
         searches++;
         double radius = Math.max(stopDistance - AT_CELL, AT_CELL);
         Set<Step> leftOut = stuckSteps.leftOutAt(at().world(), gameTime.getAsLong());
-        Route route = WayFinder.find(terrain, start,
-                Destination.near(leader.x(), leader.y(), leader.z(), radius, HEIGHT_SLACK), leftOut);
+        Destination nearLeader = Destination.near(leader.x(), leader.y(), leader.z(), radius, HEIGHT_SLACK);
+        // With a door refused, whether that kept it out is read from all the cells it could get to.
+        Route route = refusedDoors().isEmpty() ? WayFinder.findUnlessShutIn(terrain, start, nearLeader, leftOut)
+                : WayFinder.find(terrain, start, nearLeader, leftOut);
         searchedFor = leader;
         ticksSinceSearch = 0;
         if (route.outcome() == Route.Outcome.TOWARDS && !route.getsNearer()) {
