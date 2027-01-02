@@ -1,7 +1,12 @@
-# Not counted: planted faults of the Book of Life as an item (step 3, branch feat/book-item, over feat/job-after-death).
-# As faults-book3.py, but for the recipe's fault in b1, which run 199 did not show.
-# One start in run 1, two in run 2, one in run 3. Twenty results expected, all SHOWN: 11 (b1), 4 (b2), 1 (b4), 4 (b3).
-# What a unit test of the core shows alone has no fault here: the logins on page 2, the facts of page 3, the record's key.
+# Not counted: planted faults of the bundle of small fixes (branch fix/small-fixes-0102): the pack of a replaced companion
+# (TD-40), errands that wait for a dead owner (HAL-DEF-38) and farmland that is not trampled (HAL-DEF-45).
+# One start in run 1, one in run 2. Seven faults, eleven results expected, all SHOWN: 6 (s1), 5 (s2).
+# The counted pass must be of this bundle: seven of its eight checks are new and one is renamed.
+# No fault here, as unit tests alone show them: the line of book reads and its dropped reads (OneAtATimeTest, LIM-37), no
+# tenth waiting job after a death (WorkloadTest, issue 579), and that a dead owner who is offline or in another world is
+# away (AskedPlacesTest). No check at all sees the log's line as a wait for a dead owner begins.
+# Of the waits only the furnace's, the planting's and the time on a tree's drops have a fault; those at a block to break
+# (BlockBreaker), at an item (Pickup) and at a bed (Sleep) have none.
 # Usage: as faults-main3.py, whose form, helpers and red proofs of the normal start (#510) this keeps.
 import os, re, shutil, subprocess, sys
 from pathlib import Path
@@ -11,112 +16,72 @@ OUTSIDE_ROW = "stand_in_untaught_calls_outside_a_check"
 
 PAPER = "src/main/java/dev/hallonia/spike/paper/"
 CORE = "../../core/src/main/java/dev/hallonia/spike/core/"
-DRAFT = PAPER + "PackDraft.java"
-HAND_OVER = PAPER + "pack/PackHandOver.java"
-ITEM = PAPER + "pack/LifeBookItem.java"
-LIFE_BOOK = CORE + "loop/LifeBook.java"
-LIFE_BOOKS = PAPER + "LifeBooks.java"
-LOOP_GAME = PAPER + "PaperLoopGame.java"
-PAGES = CORE + "OwnerPages.java"
-OWNERS = "life_book_keeps_its_owners_pages_and_no_other"
-KEPT = "life_book_pages_after_a_death_a_login_and_a_restart"
-FOREIGN = "life_book_takes_nothing_from_another_players_or_a_forged_copy"
-SIGNED = "life_book_signed_copy_empties_no_page"
-SLOT = "life_book_slot_gives_copies_and_never_empties"
-NOBODY = "life_book_is_wanted_by_nobody"
+COMPANION = PAPER + "DemoCompanion.java"
+FARMLAND_RULE = PAPER + "body/FarmlandRule.java"
+PACK_STAGE = CORE + "PackStage.java"
+PLANTING = PAPER + "errand/Planting.java"
+PLUGIN = PAPER + "CompanionPlugin.java"
+SMELT = PAPER + "errand/SmeltErrand.java"
+TREE_DROPS = PAPER + "errand/TreeDrops.java"
+REFUSED = "demo_replacement_that_cannot_take_an_item_keeps_the_old_pack"
+LANDED = "demo_replacement_whose_write_lands_and_throws_and_cannot_be_read_back_has_each_item_once"
+NEVER_LANDED = "demo_replacement_whose_write_never_lands_and_nothing_can_be_dropped_loses_no_item"
 
 # 'run' is the Paper job that makes the start. No proof is decided by another fault of its start.
 STARTS = {
-    # Eleven guards left out, each seen by a check of its own.
-    'b1': {
+    # The planting and the tree's drops are in two starts: a tree given up on is planted again, so that a planting that
+    # asks for a dead owner would end the tree's errand as well.
+    's1': {
         'run': 1,
         'edits': [
-            (PAGES, "if (bytes > MOST_BYTES) {", "if (bytes > 4 * MOST_BYTES) {"),
-            (PAGES, "boolean changed = !isAt(at, fits, opened);", "boolean changed = true;"),
-            (LIFE_BOOKS, "if (isCopyOf(writer, after)) {", "if (after != null) {"),
-            (HAND_OVER, "            PackLook look) {\n        to.ownerPagesAre(from.ownerPages());\n",
-             "            PackLook look) {\n"),
-            (LIFE_BOOKS, "if (isCopyOf(writer, before) && companions", "if (companions"),
-            (LIFE_BOOKS, "now - last >= PAUSE_TICKS", "now - last >= 0"),
-            (LIFE_BOOKS, "if (ticks % PAUSE_TICKS == 0) {", "if (ticks % 5 == 0) {"),
-            (LIFE_BOOKS, "if (companion == null || companion.pack().standstill().isPresent()) {",
-             "if (companion == null) {"),
-            # The signed content every written book has by default stays on the copy. Until run 199 this set content of
-            # its own before that line, which took it off again: not shown.
-            (ITEM, "        copy.unsetData(DataComponentTypes.WRITTEN_BOOK_CONTENT);\n", ""),
-            (LIFE_BOOK, "PAGES_IN_A_COPY = 30;", "PAGES_IN_A_COPY = 100;"),
-            (LOOP_GAME, "        books.heard(line);\n", ""),
+            (PLUGIN, "        Bukkit.getPluginManager().registerEvents(new FarmlandRule(), this);\n", ""),
+            # Seen too by the check of a replacement with items in doubt, which comes the same way: another verdict.
+            (COMPANION, "            adoptsThePackOf(old);\n",
+             "            PackHandOver.retire(old.pack, this::say, write);\n"),
+            (SMELT, "if (!arrival.holdsAYes() && owners.mustWaitToAskAbout(furnace.block())) {", "if (false) {"),
+            (PLANTING, "        if (owners.mustWaitToAskAbout(spot)) {\n", "        if (false) {\n"),
         ],
         'proofs': [
-            ("A page is as long as its writer likes", OWNERS, 'FAIL', r"written: the pack has "),
-            ("An old copy puts its old page back", "life_book_stale_copy_puts_no_old_page_back", 'FAIL',
-             r"written in an old copy: the pack has "),
-            ("A signed copy is read like any other", SIGNED, 'FAIL', r"signed: the owner was told "),
-            ("/companion fresh loses the pages", KEPT, 'FAIL', r"^fresh: the pack has "),
-            ("What is written in somebody else's copy is kept", FOREIGN, 'FAIL', r"somebody else's: the pack has "),
-            ("Copies come as fast as the clicks", SLOT, 'FAIL', r"a second copy in the same second"),
-            ("A held copy is renewed four times a second", "life_book_in_hand_is_renewed_once_a_second", 'FAIL',
-             r"two renewals within a second: "),
-            ("A page is taken while the companion stands still",
-             "life_book_keeps_nothing_while_the_companion_stands_still", 'FAIL', r"stands still: the pack has "),
-            ("The game's recipe copies the book", NOBODY, 'FAIL', r"ours true"),
-            ("A copy has all 100 pages", "life_book_fullest_chest_fits_in_a_packet", 'FAIL',
-             r"bytes of at most 8388608, deflated "),
-            ("The book doesn't hear of a new line in the log", "life_book_draws_its_pages_from_the_log", 'FAIL',
-             r"timed out; wrong \[\]"),
+            ("A companion tramples a field", "farmland_and_crop_stay_when_a_companion_drops_on_them", 'FAIL',
+             r"^companion true; landed true, .*; plot minecraft:dirt"),
+            ("A pack half copied is taken all the same, a slot refusing", REFUSED, 'FAIL',
+             r"the new companion has another pack.*the new companion has 0 diamonds"),
+            ("A pack half copied is taken all the same, a write unseen", LANDED, 'FAIL',
+             r"the new companion has another pack.*the new pack holds "),
+            ("A pack half copied is taken all the same, a write lost", NEVER_LANDED, 'FAIL',
+             r"the new companion has another pack.*the new companion has 0 diamonds"),
+            ("A dead owner is asked for at the furnace",
+             "furnace_waits_while_its_owner_is_dead_and_is_used_once_they_are_alive", 'FAIL',
+             r"questions by the end of wait 1: [1-9]\d*, not 0"),
+            # It plants for the dead owner, is done, and never comes to the end of the fourth wait.
+            ("A dead owner is asked for at the planting",
+             "crop_waits_while_its_owner_is_dead_at_the_harvest_the_pickup_and_the_planting", 'FAIL',
+             r"left alone while dead: \[true, true, true(, false)?\]; "),
         ],
     },
-    # Formatting codes come through; copies stack; any player's copy in hand is renewed as one's own; what a copy had
-    # before its renewal doesn't count as opened.
-    'b2': {
+    's2': {
         'run': 2,
         'edits': [
-            (PAGES, "point != FORMATTING && ", ""),
-            (ITEM, "        copy.setData(DataComponentTypes.MAX_STACK_SIZE, 1);\n", ""),
-            (LIFE_BOOKS, "                mayShow.add(last.before());\n", ""),
-            (LIFE_BOOKS, "        if (isCopyOf(owner, held)) {", "        if (LifeBookItem.ownerOf(held).isPresent()) {"),
+            (FARMLAND_RULE, " && Companions.isCompanion(body)) {", ") {"),
+            # Seen too by the checks of /companion fresh and of a join whose new pack refuses a slot: other verdicts.
+            (PACK_STAGE, "could not be put in the staged pack, so it is not staged: \" + refused);\n"
+                         "            return false;\n",
+             "could not be put in the staged pack, so it is not staged: \" + refused);\n"
+             "            return true;\n"),
+            (TREE_DROPS, " || isOwnerDead(worker, drop)) {", ") {"),
         ],
         'proofs': [
-            ("Formatting codes come through", OWNERS, 'FAIL', r"written: the pack has [^;]*hello \u00a7cred"),
-            ("Copies stack", SLOT, 'FAIL', r"copies stack"),
-            ("A copy opened as it is renewed puts its old page back",
-             "life_book_opened_as_it_is_renewed_puts_no_old_page_back", 'FAIL',
-             r"opened as it was renewed: the pack has "),
-            ("Somebody else's copy is renewed as one's own", FOREIGN, 'FAIL', r"somebody else's is now "),
-        ],
-    },
-    # A copy is a writable book, which a librarian buys. Alone, as no copy is known for ours then.
-    'b4': {
-        'run': 2,
-        'edits': [
-            (ITEM, "ItemStack copy = new ItemStack(Material.WRITTEN_BOOK);\n        copy.editMeta(",
-             "ItemStack copy = new ItemStack(Material.WRITABLE_BOOK);\n        copy.editMeta("),
-        ],
-        'proofs': [
-            ("A librarian buys the book", NOBODY, 'FAIL', r"a book of our kind wanted true"),
-        ],
-    },
-    # The record is written without the pages; a page has as many lines as its writer likes; a signed copy is read, and
-    # what is missing in it is taken for blank, which is the loss the review of 5a279292 found; and what a copy had
-    # before any renewal, however old, counts as opened.
-    'b3': {
-        'run': 3,
-        'edits': [
-            (DRAFT, "companion.healthToStore(), companion.pack().ownerPages());",
-             "companion.healthToStore(), dev.hallonia.spike.core.OwnerPages.BLANK);"),
-            (PAGES, "for (int line = 0; line < LINES; line++) {", "for (int line = 0; line < 99; line++) {"),
-            (PAGES, "if (changed && !sent || fits.isEmpty() && !typed.isBlank()) {",
-             "if (fits.isEmpty() && !typed.isBlank()) {"),
-            (LIFE_BOOKS, "if (isCopyOf(writer, after)) {", "if (after != null) {"),
-            (LIFE_BOOKS, "if (last != null && Bukkit.getCurrentTick() - last.tick() <= PAUSE_TICKS) {",
-             "if (last != null) {"),
-        ],
-        'proofs': [
-            ("The pages are not in the record", KEPT, 'FAIL', r"^written: the record has "),
-            ("A signed copy empties the owner's pages", SIGNED, 'FAIL', r"signed: the pack has "),
-            ("A text its owner took away comes back", "life_book_page_is_emptied_by_its_owner_alone", 'FAIL',
-             r"emptied: the pack has "),
-            ("A page has more than 14 lines", OWNERS, 'FAIL', r"written: the pack has "),
+            ("The rule keeps every mannequin from trampling",
+             "farmland_is_trampled_by_a_mannequin_that_is_no_companion", 'FAIL',
+             r"^companion false; landed true, .*; plot minecraft:farmland"),
+            ("A slot that refused counts as staged", REFUSED, 'FAIL',
+             r"the new companion has another pack.*the new companion has 0 diamonds"),
+            ("A write that landed unseen counts as staged", LANDED, 'FAIL', r"the new companion has another pack"),
+            ("A write that was lost counts as staged", NEVER_LANDED, 'FAIL',
+             r"the new companion has another pack.*the new companion has 0 diamonds"),
+            ("The time on a drop runs while its owner is dead",
+             "tree_waits_while_its_owner_is_dead_at_the_cut_and_beside_the_logs", 'FAIL',
+             r"left alone while dead: \[true, true, false\]; "),
         ],
     },
 }

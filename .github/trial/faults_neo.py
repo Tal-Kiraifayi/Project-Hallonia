@@ -1,47 +1,30 @@
-# Not counted: the planted fault of the push of a hit in a fight (CMB-05, #557, branch fix/push-when-hit), in one start, run 1;
-# and the known errors' lines on the mod (Book of Life, step 1, branch feat/known-errors), in one start, run 2.
-# Four results expected, all SHOWN: 1 and 3.
+# Not counted: planted faults of the bundle of small fixes on the mod (branch fix/small-fixes-0102): farmland that is not
+# trampled (HAL-DEF-45). One start in run 1, one in run 2, as the second fault needs the rule the first takes out.
+# Two faults, two results expected, both SHOWN, each with "ONLY THIS CHECK FAILED".
+# The bundle's other rules are Paper's, or the core's with unit tests.
+# The counted pass must be of this bundle: both checks are new.
 # Usage: as faults-neo12.py, whose form and helpers this keeps.
 import os, re, shutil, subprocess, sys
 from pathlib import Path
 
 MOD = "src/main/java/dev/hallonia/spike/"
 
-ARENA = MOD + "Arena.java"
-CHECKS = MOD + "Checks.java"
-
-FIGHTER = MOD + "MannequinFighter.java"
-PACKS = MOD + "CompanionPacks.java"
-SESSION = "../../core/src/main/java/dev/hallonia/spike/core/CompanionSession.java"
+FARMLAND_RULE = MOD + "FarmlandRule.java"
+SPIKE_MOD = MOD + "SpikeMod.java"
 STARTS = {
-    # Each tick it turns to its opponent the body's speed across is taken away, the push of a hit with it.
-    'fight-takes-the-push-away': {
+    'farmland-rule-not-registered': {
         'run': 1,
-        'edits': [(FIGHTER, "        body.setYBodyRot(yaw);\n",
-                   "        body.setYBodyRot(yaw);\n"
-                   "        body.setDeltaMovement(0.0, body.getDeltaMovement().y, 0.0);\n")],
-        'proofs': [("A hit in a fight pushes for one tick only", 'fight_a_hit_in_a_fight_pushes_as_the_rule', 'FAIL',
-                    r"^pushed 0\.(39|40)\d blocks away from the zombie that hit it, the rule gives 1\.989 ")],
+        'edits': [(SPIKE_MOD, "        NeoForge.EVENT_BUS.addListener(FarmlandRule::onTrample);\n", "")],
+        'proofs': [("A companion tramples a field", "farmland_and_crop_stay_when_a_companion_drops_on_them", 'FAIL',
+                    r"^companion true; landed true, .*; plot Block\{minecraft:dirt\}")],
         'only': True,
     },
-    # Three lines of the log without their code, each met by a check of its own.
-    'known-errors-without-their-lines': {
+    'farmland-rule-for-every-mannequin': {
         'run': 2,
-        'edits': [
-            (SESSION, 'didNotCome(id, owner, KnownError.UNKNOWN, KnownError.unknownLine("joining", trouble));',
-             'didNotCome(id, owner, KnownError.UNKNOWN, words.line("nobody came"));'),
-            (SESSION, "didNotCome(id, owner, KnownError.EARLIER_BODY, KnownError.EARLIER_BODY.line());",
-             'didNotCome(id, owner, KnownError.EARLIER_BODY, words.line("the login waits"));'),
-            (PACKS, "                unread.error().ifPresent(why -> log.line(why.line()));\n", ""),
-        ],
-        'proofs': [
-            ("The log has no code for a join that threw", 'session_throwing_owner_on_join', 'FAIL',
-             r"lines of that join: .*\|nobody came.*\(not as expected\)"),
-            ("The log has no code for a login that waits for an earlier body", 'session_trouble_taking_a_companion_out',
-             'FAIL', r"with the code earlier-body: 0 \(1\) \(not as expected\)"),
-            ("The log has no code for a pack that can't be read", 'pack_owner_of_an_unreadable_one_is_told_once_back',
-             'FAIL', r"lines of two ticks that throw: 2 .*\(not as expected\)"),
-        ],
+        'edits': [(FARMLAND_RULE, " && Companions.isCompanion(body)) {", ") {")],
+        'proofs': [("The rule keeps every mannequin from trampling",
+                    "farmland_is_trampled_by_a_mannequin_that_is_no_companion", 'FAIL',
+                    r"^companion false; landed true, .*; plot Block\{minecraft:farmland\}")],
         'only': True,
     },
 }
