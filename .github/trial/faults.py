@@ -1,6 +1,7 @@
-# Not counted: planted faults of the decision log that is always on and /companion book (Book of Life, step 2, branch
-# feat/book-log). Two starts in run 1, one in run 2, two in run 3. Sixteen results expected, all SHOWN: 2 (a1), 1 (a4),
-# 3 (a2), 2 (a3) and 8 (a5). That /companion book answers an owner with no companion is the unit tests' too.
+# Not counted: planted faults of the job that goes on after a death and of the death's line (Book of Life, step 2b, branch
+# feat/job-after-death, which holds feat/book-log too). One start each in runs 1 and 3, two each in runs 2 and 4. Fifteen
+# results expected, all SHOWN: 4 (r1), 1 (r2), 2 (r3), 5 (r4), 1 (r5) and 2 (r6). What an order that waits at the death does,
+# the order of the backlog and its room, and the counts in the book are the unit tests' (WorkloadTest, BacklogTest, DiaryTest).
 # Usage: as faults-main3.py, whose form, helpers and red proofs of the normal start (#510) this keeps.
 import os, re, shutil, subprocess, sys
 from pathlib import Path
@@ -10,110 +11,101 @@ OUTSIDE_ROW = "stand_in_untaught_calls_outside_a_check"
 
 PAPER = "src/main/java/dev/hallonia/spike/paper/"
 CORE = "../../core/src/main/java/dev/hallonia/spike/core/"
-AI_LOOP = PAPER + "AiLoop.java"
 BOOK_READS = PAPER + "BookReads.java"
-COMMAND = PAPER + "CompanionCommand.java"
 COMPANION = PAPER + "DemoCompanion.java"
+WORKLOAD = PAPER + "workload/Workload.java"
 DEATH_NOTE = PAPER + "DeathNote.java"
-DIARY = CORE + "loop/Diary.java"
-LIVE_RECORD = PAPER + "LiveRecord.java"
-LOOP_GAME = PAPER + "PaperLoopGame.java"
-SETTINGS = CORE + "loop/LoopSettings.java"
-ALWAYS_ON = "decision_log_is_on_without_the_endpoint"
-DEATH = "decision_log_death_and_return"
+MAKER = PAPER + "CompanionMaker.java"
+DEMO = PAPER + "DemoMode.java"
+ONCE = "job_after_death_goes_on_once_near_its_owner"
+TWICE = "job_after_death_goes_on_after_two_deaths_in_a_row"
+TREE = "job_after_death_ends_by_itself_if_its_tree_is_gone"
+HOLD = "job_after_death_waits_if_its_owner_says_hold_while_it_is_dead"
+ON_HOLD = "job_after_death_goes_on_also_if_it_was_on_hold_before"
 BOOK = "companion_book_tells_a_death_and_a_return"
-NO_PLACES = "companion_book_with_places_off"
 
 # 'run' is the Paper job that makes the start. No proof is decided by another fault of its start.
 STARTS = {
-    # The death's line leaves the job out; and the old files are never deleted.
-    'a1': {
+    # As before this step: a death forgets the work. Every check in which the job goes on waits for it in vain.
+    'r1': {
         'run': 1,
-        'edits': [
-            (DEATH_NOTE, "CompanionSnapshot.job(companion));", "null);"),
-            (AI_LOOP, "        keep(logFile, game, settings, plugin.getLogger());\n", ""),
-        ],
+        'edits': [(COMPANION, "parts.run(work::died);", "parts.run(work::forgetAll);")],
         'proofs': [
-            ("The death's line has no job", DEATH, 'FAIL', r"wrong: \[the job: null, not "),
-            ("A limit of days deletes nothing", ALWAYS_ON, 'FAIL', r"after a start with log-days 30: .*2000-01-01\.jsonl.*, not "),
+            ("A death forgets the job", ONCE, 'FAIL', r"timed out; .*companion_returned.*; steps 5 of 20"),
+            ("Two deaths forget the job", TWICE, 'FAIL', r"timed out; .*companion_returned.*; steps 5 of 20"),
+            ("A death forgets the tree", TREE, 'FAIL', r"timed out; "),
+            ("A death forgets the job that was told to wait", HOLD, 'FAIL', r"timed out; wrong \[the jobs waiting: 0, not 1\]"),
         ],
     },
-    # As before this step: nothing is logged unless the endpoint opens. Alone, as every check of the book fails with it.
-    'a4': {
-        'run': 1,
-        'edits': [
-            (AI_LOOP, "return logged.<LoopCompanions>map(Logged::game).orElse(LoopCompanions.NONE);",
-             "return running.map(AiLoop::companions).orElse(LoopCompanions.NONE);"),
-        ],
+    # It works as soon as it is back, far from its owner: row 2 then sets the job aside, and nothing takes it up again.
+    'r2': {
+        'run': 2,
+        'edits': [(WORKLOAD, "        onTheWayBack = true;\n", "")],
         'proofs': [
-            ("With the endpoint off or its port taken nothing is logged", ALWAYS_ON, 'FAIL',
-             r"off: this companion's lines: \[\], not .*taken: this companion's lines: \[\], not "),
+            ("It does not wait until it is near its owner", ONCE, 'FAIL', r"(timed out; |a step was done far from its owner)"),
         ],
     },
-    # The return has no line; the book is read twice for one owner at a time; and files of over 30 days go by default.
-    'a2': {
+    # The death is told again as its owner quits or the server stops.
+    'r3': {
+        'run': 3,
+        'edits': [
+            (COMPANION, "        if (dead != toldDead) {\n", "        if (dead != null) {\n"),
+        ],
+        'proofs': [
+            ("A death is told twice", "decision_log_death_told_at_its_tick_is_not_told_at_the_quit", 'FAIL',
+             r"the lines: \[companion_died, companion_died\], not \[companion_died\]"),
+            ("A death is told again as the server stops", "job_after_death_is_over_once_the_server_stops", 'FAIL',
+             r"the lines: \[companion_died, companion_died\], not \[companion_died\]"),
+        ],
+    },
+    # The work is forgotten before a death in the same tick is told; the pause of the book is silent; on hold it does not
+    # walk back to its owner; and a second death before it goes on names no job.
+    'r4': {
+        'run': 4,
+        'edits': [
+            (COMPANION, "        parts.run(this::beforeItsEndIsTold);\n", ""),
+            (BOOK_READS, "            lastTold.getOrDefault(ownerId, List.of()).forEach(owner);\n", ""),
+            (COMPANION, "        if (work.walksBackToItsOwner()) {\n", "        if (false) {\n"),
+            (DEATH_NOTE, "companion.workload().inHandOrKeptOverADeath()", "companion.workload().inHand()"),
+        ],
+        'proofs': [
+            ("A death in the tick of fresh names no job", "decision_log_death_just_before_fresh", 'FAIL',
+             r"the job: null, not "),
+            ("A death in the tick it leaves is not told then", "decision_log_death_just_before_it_leaves", 'FAIL',
+             r"the lines: \[\], not \[companion_died\]"),
+            ("The book asked for again in the pause tells nothing", BOOK, 'FAIL',
+             r"the owner heard: \[Ranger's book, the newest last:(?![^\]]*Ranger's book)[^\]]*\], not "),
+            ("On hold before the job, it stays at its bed", ON_HOLD, 'FAIL', r"timed out; .*companion_returned"),
+            ("A second death before it goes on names no job", TWICE, 'FAIL', r"the job in a death's line: null, not "),
+        ],
+    },
+    # A hold typed while it is dead does not hold the work back.
+    'r5': {
+        'run': 4,
+        'edits': [
+            (WORKLOAD, "    private List<Effect> obeyNow(Worker worker, Runnable standing) {\n        workingOffBacklog = false;\n",
+             "    private List<Effect> obeyNow(Worker worker, Runnable standing) {\n"),
+        ],
+        'proofs': [
+            ("A hold while it is dead does not hold the job", HOLD, 'FAIL', r"the job was done after the resume only: false, not true"),
+        ],
+    },
+    # A dead companion is kept over its owner's leave as over a second login's, and the one made fresh is given its job.
+    'r6': {
         'run': 2,
         'edits': [
-            (COMPANION, "                made::letGo, made::spawnBodyAsAsked, this::isBackFromDeath));",
-             "                made::letGo, made::spawnBodyAsAsked, () -> { }));"),
-            (BOOK_READS, "if (!underWay.add(ownerId)) {", "if (!underWay.add(ownerId) && ownerId == null) {"),
-            (SETTINGS, "new LoopSettings(true, 25580, 45, 5, 120, 200, 300, 16, 0, \"\");",
-             "new LoopSettings(true, 25580, 45, 5, 120, 200, 300, 16, 30, \"\");"),
+            (DEMO, "            if (kicked.takeAtQuit(ownerId)) {\n",
+             "            if (kicked.takeAtQuit(ownerId)\n"
+             "                    || session.companionOf(ownerId).filter(DemoCompanion::isDeadOrReturning).isPresent()) {\n"),
+            (MAKER, "            old.settlesForFresh();\n",
+             "            old.workload().waiting().forEach(job -> next.start(job.errand()));\n"
+             "            old.settlesForFresh();\n"),
         ],
         'proofs': [
-            ("The return is not in the log", DEATH, 'FAIL', r"the lines: \[companion_died\], not "),
-            ("The book typed twice is told twice", BOOK, 'FAIL',
-             r"the owner heard: \[Ranger's book, the newest last:[^\]]*Ranger's book, the newest last:[^\]]*\], not "),
-            ("Old files are deleted by default", ALWAYS_ON, 'FAIL',
-             r"off: the data folder: (?![^\]]*2000-01-01)[^\]]*\], not "),
-        ],
-    },
-    # The settings switch does nothing; and the newest entry is told first. The first is seen by the places alone.
-    'a3': {
-        'run': 3,
-        'edits': [
-            (COMMAND, "                    bookShowsPlacesAndWords, line -> player.sendMessage(",
-             "                    true, line -> player.sendMessage("),
-            (DIARY, "for (Map<String, Object> line : newestFirst.reversed()) {",
-             "for (Map<String, Object> line : newestFirst) {"),
-        ],
-        'proofs': [
-            ("The switch leaves the places in", NO_PLACES, 'FAIL',
-             r"the owner heard: \[[^\]]*Ranger came back at -?\d+, -?\d+, -?\d+\."),
-            ("The newest entry is told first", BOOK, 'FAIL',
-             r"the owner heard: \[[^\]]*came back at [^\]]*died at [^\]]*\], not "),
-        ],
-    },
-    # Each line of the Paper side that tells the log of an error, a job's end or a death before the end, left out; and
-    # no pause after an answer. Each is seen by a check of its own, and no fault reaches another's.
-    'a5': {
-        'run': 3,
-        'edits': [
-            (COMPANION, "            tellDeath(body());\n", ""),
-            (COMPANION, "                KnownError.ofLine(line).ifPresent(DemoCompanion.this::met);\n", ""),
-            (COMPANION, "        error().ifPresent(this::met);\n", ""),
-            (COMPANION, "                loop.happened(DemoCompanion.this, LifeEvent.jobEnded(how));\n", ""),
-            (LIVE_RECORD, "            join.takeTheError().ifPresent(companion::met);\n", ""),
-            (LOOP_GAME, "        loop.happened(ownerId.toString(), LifeEvent.error(why));\n", ""),
-            (BOOK_READS, "underWay.remove(ownerId), PAUSE_TICKS);", "underWay.remove(ownerId), 1L);"),
-        ],
-        'proofs': [
-            ("A death just before a quit is not told", "decision_log_death_just_before_a_quit", 'FAIL',
-             r"the lines: \[\], not \[companion_died\]"),
-            ("A death while it waits for a second login is not told",
-             "decision_log_death_during_a_second_logins_wait", 'FAIL', r"the lines: \[\], not \[companion_died\]"),
-            ("An error in the companion's own log is not told", "decision_log_body_refused_at_the_return", 'FAIL',
-             r"timed out; wrong \[\]; log \[\{[^\]]*companion_died"),
-            ("An error from before the loop knew them is not told", "decision_log_body_refused_at_the_join", 'FAIL',
-             r"timed out; wrong \[\]; log \[\]"),
-            ("A job's end is not told", "decision_log_job_that_ends_by_itself", 'FAIL',
-             r"the lines: \[\], not \[job_ended\]"),
-            ("A pack that cannot be read is not told", "decision_log_pack_that_cannot_be_read", 'FAIL',
-             r"timed out; wrong \[\]; log \[\]"),
-            ("That nobody came is not told", "decision_log_join_that_throws_and_the_book", 'FAIL',
-             r"timed out; wrong \[\]; log \[\]"),
-            ("The book is told again within the pause", BOOK, 'FAIL',
-             r"the owner heard: \[Ranger's book, the newest last:[^\]]*Ranger's book, the newest last:[^\]]*\], not "),
+            ("The job goes on although its owner left", "job_after_death_is_over_once_its_owner_leaves", 'FAIL',
+             r"the steps done: 20, not "),
+            ("The job goes on in the companion made fresh", "job_after_death_is_over_with_fresh", 'FAIL',
+             r"the steps done: 20, not "),
         ],
     },
 }
