@@ -9,8 +9,10 @@ import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Consumer;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.TextComponent;
+import org.bukkit.Server;
 import org.bukkit.entity.Player;
 import org.junit.jupiter.api.Test;
 
@@ -43,6 +45,8 @@ class CompanionCommandModesTest {
             });
 
     private final List<String> told = new ArrayList<>();
+    /** Whom the server knows by the one UUID of these tests; null for nobody. */
+    private Player online;
 
     @Test
     void theDemosHelpIsAsItWas() {
@@ -127,6 +131,26 @@ class CompanionCommandModesTest {
         assertEquals(List.of(), told);
     }
 
+    /** A book read before a rejoin is over after it: the old player object is heard by nobody. */
+    @Test
+    void theBookIsToldToWhoeverHasTheOwnersUuidWhenTheAnswerComes() {
+        List<Consumer<String>> answers = new ArrayList<>();
+        LoopCompanions loop = (LoopCompanions) Proxy.newProxyInstance(LoopCompanions.class.getClassLoader(),
+                new Class<?>[] {LoopCompanions.class}, (self, method, arguments) -> {
+                    @SuppressWarnings("unchecked")
+                    Consumer<String> owner = (Consumer<String>) arguments[4];
+                    answers.add(owner);
+                    return null;
+                });
+        List<String> toldTheOld = new ArrayList<>();
+        command(StartMode.NORMAL, loop).onCommand(player(false, toldTheOld), null, "companion", new String[] {"book"});
+        answers.getFirst().accept("with nobody online");
+        online = player(false);
+        answers.getFirst().accept("after the rejoin");
+        assertEquals(List.of("with nobody online"), toldTheOld);
+        assertEquals(List.of("after the rejoin"), told);
+    }
+
     /** The order a player sees in the demo: the subcommands as listed, then the behaviour commands sorted. */
     @Test
     void theWordsAreOfferedSubcommandsFirstThenTheBehaviourWordsSorted() {
@@ -160,11 +184,23 @@ class CompanionCommandModesTest {
     }
 
     private Player player(boolean operator) {
+        return player(operator, told);
+    }
+
+    private Player player(boolean operator, List<String> told) {
+        Server server = (Server) Proxy.newProxyInstance(Server.class.getClassLoader(), new Class<?>[] {Server.class},
+                (self, method, arguments) -> {
+                    if (method.getName().equals("getPlayer")) {
+                        return online;
+                    }
+                    throw new UnsupportedOperationException(method.getName());
+                });
         UUID id = new UUID(0, 1);
         return (Player) Proxy.newProxyInstance(Player.class.getClassLoader(), new Class<?>[] {Player.class},
                 (self, method, arguments) -> switch (method.getName()) {
                     case "isOp" -> operator;
                     case "getUniqueId" -> id;
+                    case "getServer" -> server;
                     case "sendMessage" -> {
                         told.add(((TextComponent) (Component) arguments[0]).content());
                         yield null;
