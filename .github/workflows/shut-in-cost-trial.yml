@@ -2,7 +2,7 @@
 # giving up early on a goal that is shut in costs and saves. It is the form of the run of slice 1 (trial/search-cost):
 # twelve jobs take time, each keeps its result file, and a last job judges them with spikes/shut_in_cost.py, by the rule
 # in the pull request, fixed before any time was taken. Hypothesis: nothing has run yet.
-# Expected, said beforehand: the large shut-in goal fails point 1 of the rule, so the verdict is NOT KEPT (see the judge).
+# Expected, said beforehand: the way over uneven ground fails point 2 of the rule, so the verdict is NOT KEPT (see the judge).
 # The owner accepted the Minecraft EULA for further runs that only their own account starts (2026-12-26).
 # It starts only on a push to the branch trial/shut-in-cost of this repository by the owner's account. No pull
 # request, fork or schedule starts it, and a copy of this file accepts nothing on anyone else's behalf. Only the PO starts it.

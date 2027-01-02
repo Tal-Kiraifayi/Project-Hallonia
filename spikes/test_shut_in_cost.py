@@ -16,7 +16,7 @@ import shut_in_cost as sc  # noqa: E402
 
 FULL_NS = 4_000_000
 # Every scene just holds its point, or well within it: what a KEEP looks like.
-GOOD = {'closed_box': 0.25, 'walled_cell': 0.1, 'goal_in_air': 0.1, 'fence_pen': 0.1, 'large_shut_in': 0.5,
+GOOD = {'closed_box': 0.25, 'walled_cell': 0.1, 'goal_in_air': 0.1, 'fence_pen': 0.1, 'large_shut_in': 1.25,
         'long_way': 1.25, 'uneven': 1.0, 'open_way': 1.05}
 CAME_OUT = {'closed_box': ['NO_ROUTE', 0, 1496, 'NO_ROUTE', 0, 286],
             'walled_cell': ['OUT_OF_BUDGET', 0, 2000, 'NO_ROUTE', 0, 73],
@@ -70,24 +70,24 @@ class RuleTests(unittest.TestCase):
         report = judged(texts())
         self.assertEqual((report.verdict, report.jobs), (sc.KEEP, 12), report.notes)
 
-    def test_point_1_each_shut_in_scene_counts_the_large_one_too(self):
-        for scene in ('closed_box', 'walled_cell', 'goal_in_air', 'fence_pen', 'large_shut_in'):
+    def test_point_1_each_shut_in_scene_counts(self):
+        for scene in ('closed_box', 'walled_cell', 'goal_in_air', 'fence_pen'):
             self.fails(1, scene, texts(ratios={scene: 0.51}))
 
-    def test_point_2_the_ratio_of_a_long_way(self):
-        for scene in ('long_way', 'uneven'):
+    def test_point_2_the_ratio_of_a_long_way_and_of_a_large_shut_in_goal(self):
+        for scene in ('long_way', 'uneven', 'large_shut_in'):
             self.fails(2, scene, texts(full_ns=1_000_000, ratios={scene: 1.26}))
 
     def test_point_2_more_than_one_millisecond_though_the_ratio_holds(self):
         # 10 ms before: 1.1 times is exactly 1 ms more, 1.11 times is 1.1 ms more.
-        self.assertEqual(judged(texts(full_ns=10_000_000, ratios={'long_way': 1.1})).verdict, sc.KEEP)
-        self.fails(2, 'long_way', texts(full_ns=10_000_000, ratios={'long_way': 1.11}))
+        self.assertEqual(judged(texts(full_ns=10_000_000, ratios={'long_way': 1.1, 'large_shut_in': 1.1})).verdict, sc.KEEP)
+        self.fails(2, 'long_way', texts(full_ns=10_000_000, ratios={'long_way': 1.11, 'large_shut_in': 1.1}))
 
     def test_point_3_an_open_way(self):
         self.fails(3, 'open_way', texts(ratios={'open_way': 1.06}))
 
     def test_a_millisecond_more_is_no_matter_outside_point_2(self):
-        self.assertEqual(judged(texts(full_ns=100_000_000, ratios={'long_way': 1.0})).verdict, sc.KEEP)
+        self.assertEqual(judged(texts(full_ns=100_000_000, ratios={'long_way': 1.0, 'large_shut_in': 1.0})).verdict, sc.KEEP)
 
     def test_point_4_one_last_row_with_another_route(self):
         for columns in ({SAME: 0}, {EARLY_STEPS: 47}, {EARLY_OUTCOME: 'NO_ROUTE', EARLY_STEPS: 0}):
@@ -119,7 +119,7 @@ class IntervalTests(unittest.TestCase):
     def test_three_jobs_of_twelve_with_more_than_a_millisecond_more(self):
         # 10 ms before, 1.2 times (under 1.25) is 2 ms more.
         for slow, verdict in ((2, sc.KEEP), (3, sc.NOT_KEPT)):
-            files = [file_text(j, {'long_way': 1.2 if j <= slow else 1.0}, full_ns=10_000_000) for j in range(1, 13)]
+            files = [file_text(j, {'long_way': 1.2 if j <= slow else 1.0, 'large_shut_in': 1.0}, full_ns=10_000_000) for j in range(1, 13)]
             self.assertEqual(judged(files).verdict, verdict)
 
     def test_a_job_s_value_is_the_median_of_its_pairs(self):
@@ -197,10 +197,10 @@ class ReportTests(unittest.TestCase):
             self.assertIn(part, text)
 
     def test_the_outcome_expected_of_the_run(self):
-        status, text = self.run_main(texts(ratios={'large_shut_in': 1.2}))
+        status, text = self.run_main(texts(ratios={'uneven': 1.5}))
         self.assertEqual(status, 0)
         self.assertIn('Verdict: NOT KEPT', text)
-        self.assertIn('point 1: DOES NOT HOLD: large_shut_in\n', text)
+        self.assertIn('point 2: DOES NOT HOLD: uneven\n', text)
 
     def test_another_route_is_printed(self):
         status, text = self.run_main(texts(change=rows_of('uneven', {SAME: 0})))

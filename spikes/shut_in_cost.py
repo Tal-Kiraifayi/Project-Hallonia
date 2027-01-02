@@ -6,11 +6,16 @@ Usage: python spikes/shut_in_cost.py <file> ...      (the time files, any order)
 Exit status: 0 for KEEP and NOT KEPT; 1 for INVALID; 2 for a wrong call. Python 3.11 or later.
 
 The rule. Keep it only if, on paired runs over at least ten valid jobs:
-1. each scene with a shut-in goal takes at most half the time it took;
-2. a long way that exists takes at most 1.25 times as long, and at most 1 ms more for one search;
+1. each scene with a shut-in goal of up to 200 cells takes at most half the time it took;
+2. a long way that exists, and a shut-in goal of more than 200 cells, take at most 1.25 times as long, and at most 1 ms
+   more for one search;
 3. an open way of up to 64 cells takes at most 1.05 times as long;
 4. every scene gives the same route as before.
 Otherwise it is not merged, or the look starts later and is measured again.
+
+Amended before any time was taken (the PO, 2027-01-02): point 1 first spoke of every shut-in goal. The look back ends at
+200 cells, so a larger goal can't be seen to be shut in, and no time could have met that point. Its cost is bounded as a
+long way's is.
 
 How it is read here, fixed before any time was taken too:
 - A job's value for a scene is the median over its 200 pairs: of the ratio, early / full, and of the difference, early -
@@ -30,10 +35,9 @@ How it is read here, fixed before any time was taken too:
 - The cells expected come from a copy of the search outside the build, and from the run of slice 1. Others are shown and
   decide nothing.
 
-Expected (Hypothesis), said before the run: "large_shut_in" fails point 1. Its goal of 441 cells is too large for the
-look to see that it is shut, so the search looks at 2,200 cells in place of 2,000 and can't take half the time. The rule
-says each scene, so the verdict is then NOT KEPT. "uneven" probably fails point 2 too: it looks at only 204 cells, so up
-to 200 more weigh much. "long_way" is near both limits of point 2.
+Expected (Hypothesis), said before the run: "uneven" probably fails point 2, and the verdict is then NOT KEPT: it looks
+at only 204 cells, so up to 200 more weigh much. "long_way" is near both limits of point 2, and "large_shut_in" near its
+second one (2,200 cells in place of 2,000).
 """
 import pathlib
 import sys
@@ -56,11 +60,12 @@ SCENES = {
     'walled_cell': Scene(1, 'one walled-in cell', (2000, 73)),
     'goal_in_air': Scene(1, 'a goal in the air', (2000, 64)),
     'fence_pen': Scene(1, 'a shut pen of fences', (2000, 113)),
-    'large_shut_in': Scene(1, 'a shut-in goal of 441 cells', (2000, 2200)),
+    'large_shut_in': Scene(2, 'a shut-in goal of 441 cells', (2000, 2200)),
     'long_way': Scene(2, 'a long way round a wall', (565, 765)),
     'uneven': Scene(2, 'a way over uneven ground', (204, None)),
     'open_way': Scene(3, 'an open way', (46, 46)),
 }
+SHUT_IN = {'closed_box', 'walled_cell', 'goal_in_air', 'fence_pen', 'large_shut_in'}
 RATIO_LIMIT = {1: HALF, 2: LONG_WAY, 3: SHORT_WAY}
 
 # The keys SearchCostRun writes (a test reads them out of its source).
@@ -138,9 +143,9 @@ def scene_problems(facts):
             problems.append(f'{name}: not the same scene in every job: {sorted(facts[name])}')
             continue
         (outcome, _, cells, *_), = facts[name]
-        if scene.point == 1 and outcome not in NO_WAY:
+        if name in SHUT_IN and outcome not in NO_WAY:
             problems.append(f'{name}: its goal is not shut in ({outcome})')
-        if scene.point != 1 and outcome != 'FOUND':
+        if name not in SHUT_IN and outcome != 'FOUND':
             problems.append(f'{name}: there is no way ({outcome})')
         if scene.point == 2 and cells <= SHORT_WAY_CELLS:
             problems.append(f'{name}: not a long way, {cells} cells')
