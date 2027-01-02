@@ -192,7 +192,8 @@ final class DemoMode implements Listener, CompanionRoster {
                 new SessionWords(WORDS.name(), WORDS.linePrefix(), this::welcomeAfterTheSeam),
                 closingScreensFirst(way.maker()), new JoinRule(settings, clock), recorded(telling(loop)),
                 logOf(plugin), settings.secondLoginWait(), clock);
-        this.command = new CompanionCommand(this, requests, loop, mode, settings.bookShowsPlacesAndWords());
+        this.command = new CompanionCommand(this, requests, loop, mode, COMPANION_NAME,
+                settings.bookShowsPlacesAndWords());
         loop.leavesBy(this::leaveFor);
         loop.returnsBy(this::returnFor);
         // No right is given where the record that must take it back would be written through a link.

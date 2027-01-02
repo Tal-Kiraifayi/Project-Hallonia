@@ -452,8 +452,15 @@ The checks of story S0.2.5, the decision log (`DecisionLogChecks`, and through t
 | `decision_log_row_2_once_for_a_far_owner` | Criterion 9 through the workload: a stand-in errand in the middle of a unit and the owner moved 30 blocks off for a hundred ticks: one row-2 line (`set_job_aside`) and then none. With the workload not telling the table's answers, it failed |
 | `decision_log_row_4_when_the_next_errand_starts` | Criterion 9 through the workload: an errand ending mid-unit with the next one waiting for it: one row-4 line (`start_next`), the next errand in hand. With the workload not telling the table's answers, it failed |
 | `decision_log_death_and_return` | The Book of Life's design, section 3, with the loop off: a companion with a stand-in job in hand, killed by a creeper the check placed, leaves one `companion_died` line (place, `minecraft:mob_attack`, `minecraft:creeper`, the job) and, once back, one `companion_returned` line with its new place. Not run yet |
-| `companion_book_tells_a_death_and_a_return` | After such a death and return, `/companion book`, typed twice in one tick, tells the owner once: the heading, "Day 1: Ranger died at <place> by a creeper, while stand-in chores." and "Day 1: Ranger came back at <place>." Not run yet |
+| `companion_book_tells_a_death_and_a_return` | After such a death and return, `/companion book`, typed twice in one tick, tells the owner once: the heading, "Day 1: Ranger died at <place> by a creeper, while stand-in chores." and "Day 1: Ranger came back at <place>." Typed again within the pause of 3 seconds it tells nothing, and after it the same again. Not run yet |
 | `companion_book_with_places_off` | The same with `companion.book-shows-places-and-words: false`: the same sentences with no place. Not run yet |
+| `decision_log_death_just_before_a_quit` | Killed with a job in hand in the tick of its owner's quit: one `companion_died` line with the job, though no tick saw it dead. Not run yet |
+| `decision_log_death_during_a_second_logins_wait` | The same while it waits, unticked, for its owner's second login, and the server side stops. Not run yet |
+| `decision_log_job_that_ends_by_itself` | One `job_ended` line with the job's name, reason and tally. Not run yet |
+| `decision_log_join_that_throws_and_the_book` | The welcome line throws, so nobody came: one `error` line with the code `unknown`, and `/companion book` tells the owner, who has no companion, "Day 1: Ranger met an error: unknown." Not run yet |
+| `decision_log_body_refused_at_the_join` | A listener cancels the spawn of its first body: one `error` line with the code `body-refused`. Not run yet |
+| `decision_log_body_refused_at_the_return` | The same for the body it returns in after a death: `companion_died`, then that one `error`. Not run yet |
+| `decision_log_pack_that_cannot_be_read` | A stored pack in no known form: one `error` line with the code `not-our-shape`. Not run yet |
 | `decision_log_line_cost_on_the_main_thread` | The design's "Cost on the server's thread": a hundred lines with a whole snapshot of a live companion, made and written on the main server thread to a log of the check's own; every line whole in the file, in order. It reports the median, the ninetieth percentile, the second worst and the worst cost of a line, and how many took over a millisecond; it judges only that the lines are whole. With lines written with no end of line, it threw on reading the file back, as the request check failed |
 
 The played case of the app closed mid-play, and the record of what it takes to get the loop back, are in the [manual test plan for the AI going away](../../docs/manualTest_aiLoopGone.md).
@@ -717,10 +724,11 @@ nobody came, or of a refused body; the reason kept after the owner left; a held 
 log without the code of a refused body (two checks), of a join that threw and of a login that waits for an earlier body.
 The line must be a warning. Server run 192 at 21162c50 passed the same two checks before that.
 
-Three checks more, the decision log as the Book of Life's source (`decision_log_death_and_return`,
-`companion_book_tells_a_death_and_a_return`, `companion_book_with_places_off`), and one replaced by another
-(`decision_log_is_on_without_the_endpoint` for `decision_log_loop_off_makes_no_folder`): 848 in all, 844 expected to
-pass, the same 4 known gaps. Not compiled and not run yet.
+Ten checks more, the decision log as the Book of Life's source (`decision_log_death_and_return`,
+`companion_book_tells_a_death_and_a_return`, `companion_book_with_places_off` and the seven rows after them in the
+table of the loop's checks), and one replaced by another
+(`decision_log_is_on_without_the_endpoint` for `decision_log_loop_off_makes_no_folder`): 855 in all, 851 expected to
+pass, the same 4 known gaps. Not run yet.
 
 | Check | What it shows |
 |---|---|
@@ -2305,7 +2313,7 @@ On peaceful a companion's food level never drops, as a player's does not. To see
 | `/companion gather wood [count]` | Fells trees within 16 blocks of you until it has that many logs (8 if you give none). It takes only a tree it can take whole, leaves a trunk of 7 logs or more, and replants where the trunk stood if it has a sapling of that kind and one can grow there. |
 | `/companion gather crops [count]` | Harvests that many ripe plants within 16 blocks of you and plants each one again if it has the seed and the crop can grow there. Wheat sometimes drops no seed, and then that plot stays empty unless the pack already held a seed. |
 | `/companion ask <words>` | Puts a request in your own words to the companion's AI ([AI loop endpoint](#ai-loop-endpoint)). Taken, it is answered by the AI's order. With no AI attached, or another player's companion driven, you are told "No AI is attached to Ranger." and nothing is kept. While the companion is away or has not arrived, you are told that instead. Paper only for now. |
-| `/companion book` | Tells you the newest 10 entries of your companion's Book of Life, the newest last: jobs that ended, deaths, returns, errors and what you asked the AI. Read from the decision log; it works while they are dead or away too |
+| `/companion book` | Tells you the newest 10 entries of your companion's Book of Life, the newest last: jobs that ended, deaths, returns, errors and what you asked the AI. Read from the decision log; it works while they are dead or away too, and if nobody came. Asked again within 3 seconds of the answer, it tells nothing |
 
 ### Following rules
 

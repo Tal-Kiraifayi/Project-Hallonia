@@ -177,6 +177,8 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
     private DoorsOnTheWay doors;
     /** Brought back after it left by itself, and its owner not told yet: told once a body stands there. */
     private boolean owesTheBackLine;
+    /** The body whose death was told last, so that each death is told once. */
+    private Mannequin toldDead;
     /** What would not stop as it left is in the log once for one leaving, however many tries it takes. */
     private boolean saidWhatWouldNotStop;
 
@@ -1038,6 +1040,28 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         return presence.isDeadOrReturning();
     }
 
+    /**
+     * Killed since its last tick, or while it waited for a second login: its death is told now.
+     *
+     * @platform.paper death-before-the-end: LivingEntity#isDead of the body it still has, asked as the session ends it.
+     *     Not run yet (decision_log_death_just_before_a_quit, decision_log_death_during_a_second_logins_wait).
+     * @platform.neoforge death-before-the-end: Not built: the mod keeps no decision log, so no death is told.
+     */
+    @Override
+    public void beforeItsEndIsTold() {
+        if (presence.isDeadOrReturning()) {
+            tellDeath(body());
+        }
+    }
+
+    /** Before its work is forgotten: the line names the job in hand. */
+    private void tellDeath(Mannequin dead) {
+        if (dead != toldDead) {
+            toldDead = dead;
+            loop.happened(this, DeathNote.of(dead, this));
+        }
+    }
+
     /** The companion is gone: its owner left, it was made fresh, or the plugin stopped. Its work goes with it. */
     @Override
     public void remove() {
@@ -1435,8 +1459,7 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
             asksToBeReplaced = false;
             Mannequin body = gone.mannequin();
             TickParts parts = new TickParts();
-            // Before the work is forgotten: the line names the job in hand.
-            parts.run(() -> loop.happened(DemoCompanion.this, DeathNote.of(body, DemoCompanion.this)));
+            parts.run(() -> tellDeath(body));
             parts.run(() -> sleep.ownerInBed(false));
             parts.run(() -> sleep.wake(body));
             parts.run(() -> meal.interrupt(body));

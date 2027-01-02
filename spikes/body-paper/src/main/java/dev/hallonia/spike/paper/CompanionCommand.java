@@ -182,14 +182,17 @@ final class CompanionCommand implements TabExecutor {
     private final RequestScreens requests;
     private final LoopCompanions loop;
     private final StartMode mode;
+    private final String companionName;
     private final boolean bookShowsPlacesAndWords;
 
+    /** @param companionName what this demo calls its companions: an owner whose companion did not come has no other */
     CompanionCommand(CompanionRoster companions, RequestScreens requests, LoopCompanions loop, StartMode mode,
-                     boolean bookShowsPlacesAndWords) {
+                     String companionName, boolean bookShowsPlacesAndWords) {
         this.companions = companions;
         this.requests = requests;
         this.loop = loop;
         this.mode = mode;
+        this.companionName = companionName;
         this.bookShowsPlacesAndWords = bookShowsPlacesAndWords;
     }
 
@@ -220,17 +223,17 @@ final class CompanionCommand implements TabExecutor {
             }
         }
         DemoCompanion companion = companions.of(player.getUniqueId());
+        if (args.length > 0 && args[0].equalsIgnoreCase("book")) {
+            // First: it is there while they are dead or away too, and if nobody came the book says why.
+            loop.tellBook(player.getUniqueId(), companionName,
+                    bookShowsPlacesAndWords, line -> player.sendMessage(Component.text(line)));
+            return true;
+        }
         if (companion == null || args.length == 0) {
             player.sendMessage(Component.text(help(mode)));
             return true;
         }
         String word = args[0].toLowerCase(Locale.ROOT);
-        if (word.equals("book")) {
-            // First: it is there whatever became of them, and also while they are dead or away.
-            loop.tellBook(player.getUniqueId(), companion.name(), bookShowsPlacesAndWords,
-                    line -> player.sendMessage(Component.text(line)));
-            return true;
-        }
         if (isAnsweredAsOneWhoLeft(player, companion, word)) {
             return true;
         }

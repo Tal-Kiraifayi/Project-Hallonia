@@ -61,6 +61,13 @@ public interface SessionMember {
      */
     void comesBack();
 
+    /**
+     * Its end is about to be told ({@link SessionListener#ended}), and no tick comes any more: what has befallen its
+     * body and waited for its next tick to be told, as a death does, is told now. By default nothing waits.
+     */
+    default void beforeItsEndIsTold() {
+    }
+
     /** Its body, if it has one, out of the world, and whatever else of it must end. It is not used again. */
     void remove();
 
