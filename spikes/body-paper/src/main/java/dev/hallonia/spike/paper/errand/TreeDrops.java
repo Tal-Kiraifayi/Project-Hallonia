@@ -291,11 +291,16 @@ public final class TreeDrops {
             walkTo(worker, drop);
             // Not moved into core: the whole decision is this one flag of the steering, which the core's WayRoundTest
             // holds; no rule of its own is left to test here.
-            if (goingRound && worker.steering().isWaitingForATurn()) {
+            if (goingRound && worker.steering().isWaitingForATurn() || isOwnerDead(worker, drop)) {
                 dropTicks--;
             }
         }
         return true;
+    }
+
+    /** Nobody may be asked about the drop then, so it stands there and the time on it does not run. */
+    private static boolean isOwnerDead(Worker worker, Item drop) {
+        return worker.owner().protectedPlaces().mustWaitToAskAbout(drop.getLocation().getBlock());
     }
 
     /**

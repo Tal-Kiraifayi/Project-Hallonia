@@ -46,6 +46,8 @@ public final class Planting {
         PROTECTED,
         /** The owner cannot be asked now, offline or in another world. */
         OWNER_AWAY,
+        /** The owner is dead: nobody is asked and the seed is in the pack. To be tried again on the next tick. */
+        OWNER_DEAD,
         /**
          * The job was paused, or its body gone, while the owner was asked: the answer is not used, nothing is planted.
          */
@@ -63,7 +65,8 @@ public final class Planting {
      * plot, found loaded by its search some ticks before; a spot whose column is no longer loaded cannot be grown on, and
      * is not read ({@link LoadedColumn}). The one it takes is of that kind whatever its name: that very piece is what
      * the other plugins are asked about, as the owner, and what is planted, and no other is taken in its place. As
-     * their listeners may change the spot, it is looked at again after a yes. {@code pauses} are the job's.
+     * their listeners may change the spot, it is looked at again after a yes. For a dead owner nobody is asked
+     * ({@link Result#OWNER_DEAD}). {@code pauses} are the job's.
      */
     public static Result plant(Worker worker, Block spot, Material from, BlockData young, Pauses pauses) {
         Inventory pack = worker.pack().getInventory();
@@ -78,6 +81,9 @@ public final class Planting {
         if (!owners.canBeAskedAbout(spot)) {
             return Result.OWNER_AWAY;
         }
+        if (owners.mustWaitToAskAbout(spot)) {
+            return Result.OWNER_DEAD;
+        }
         BooleanSupplier paused = pauses.sinceNow();
         ItemStack seed = takeOne(worker, slot);
         boolean seedIsOurs = true;
@@ -86,6 +92,10 @@ public final class Planting {
             seedIsOurs = !answer.seedSpent();
             if (paused.getAsBoolean() || !worker.body().isValid()) {
                 return Result.CANCELLED;
+            }
+            if (!answer.allowed() && owners.mustWaitToAskAbout(spot)) {
+                // They died inside the question: no refusal of theirs.
+                return Result.OWNER_DEAD;
             }
             if (!answer.allowed()) {
                 return owners.canBeAskedAbout(spot) ? Result.PROTECTED : Result.OWNER_AWAY;

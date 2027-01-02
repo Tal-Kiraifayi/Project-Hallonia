@@ -1,22 +1,21 @@
 package dev.hallonia.spike.paper.pack;
 
 import dev.hallonia.spike.core.PackStage;
-import dev.hallonia.spike.core.SlotHandOver;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Consumer;
-import java.util.function.Supplier;
 import org.bukkit.Location;
 import org.bukkit.entity.Item;
 import org.bukkit.inventory.ItemStack;
 
 /**
- * The old companion's pack, handed to the new one's slot by slot ({@link SlotHandOver}), with Paper's own reads and
- * writes: every carried and worn slot, each at the same slot; a marker is not an item and is passed over. What the old
- * companion has is read from its pack, not from its body, so a tool an errand shows in hand (a copy of the pack's own)
- * is not handed over a second time. A piece its owner had just put in the wrong worn slot goes over as it lies, and is
+ * The old companion's pack, handed to the new one's in two halves, {@link #stage} and {@link #retire}, with Paper's
+ * own reads and writes: every carried and worn slot, each at the same slot; a marker is not an item and is passed over.
+ * For {@code /companion fresh} and for a companion that is replaced as its tick kept throwing. What the old companion
+ * has is read from its pack, not from its body, so a tool an errand shows in hand (a copy of the pack's own) is not
+ * handed over a second time. A piece its owner had just put in the wrong worn slot goes over as it lies, and is
  * put right the next time the new pack is used ({@link CompanionPack#tidy}).
  */
 public final class PackHandOver {
@@ -42,34 +41,13 @@ public final class PackHandOver {
     }
 
     /**
-     * @param besideOwner where an item goes that the new pack did not take; asked only then
-     * @param whereItStands the place of the new body, for an item that could not be dropped beside the owner
-     */
-    public static SlotHandOver.Result carry(CompanionPack from, CompanionPack to, Supplier<Location> besideOwner,
-                                     Supplier<Location> whereItStands, Consumer<String> log, PackWrite write) {
-        from.handedOver();
-        return SlotHandOver.carry(CompanionPack.CARRIED_SLOTS, new SlotHandOver.Ports<>(
-                slot -> from.getInventory().getItem(slot),
-                ItemStack::isEmpty,
-                CompanionPack::isMarker,
-                ItemStack::clone,
-                (item, slot) -> write.put(to, slot, item),
-                (slot, item) -> item.equals(to.getInventory().getItem(slot)),
-                item -> drop(besideOwner.get(), item),
-                item -> drop(whereItStands.get(), item),
-                slot -> from.getInventory().setItem(slot, null),
-                ItemStack::toString,
-                log));
-    }
-
-    /**
-     * {@code /companion fresh}, first half: copies of what {@code from} holds, each at its slot, are put into
-     * {@code to}, a pack nobody can see or reach yet, and the old pack is only read ({@link PackStage}). Until this
-     * says yes the OLD pack has the word on every item and the copies are copies; nothing is dropped. False if any
-     * slot is not surely in the new pack.
+     * First half: copies of what {@code from} holds, each at its slot, are put into {@code to}, a pack nobody can see
+     * or reach yet, and the old pack is only read ({@link PackStage}). Until this says yes the OLD pack has the word on
+     * every item and the copies are copies; nothing is dropped. False if any slot is not surely in the new pack.
      */
     public static boolean stage(CompanionPack from, CompanionPack to, Consumer<String> log, PackWrite write,
             PackLook look) {
+        to.ownerPagesAre(from.ownerPages());
         return PackStage.fill(CompanionPack.CARRIED_SLOTS, new PackStage.Ports<>(
                 slot -> from.getInventory().getItem(slot),
                 ItemStack::isEmpty,
@@ -111,6 +89,7 @@ public final class PackHandOver {
      * @throws IllegalStateException if a slot is not surely so; the pack may then be half filled, and is of no use
      */
     public static void replace(CompanionPack staged, CompanionPack to, PackWrite write, PackLook look) {
+        to.ownerPagesAre(staged.ownerPages());
         for (int slot : CompanionPack.CARRIED_SLOTS) {
             ItemStack item = staged.getInventory().getItem(slot);
             if (item == null) {
@@ -125,9 +104,8 @@ public final class PackHandOver {
     }
 
     /**
-     * {@code /companion fresh}, second half, once the swap is done: from now the NEW pack has the word, and the old
-     * pack is retired. No click or tidying writes to it again, and its items are cleared, each slot on its own, a throw
-     * logged: they are copies of what the new pack holds, so what stays behind in a slot that would not clear is not
+     * Second half, once the swap is done: from now the NEW pack has the word, and the old pack is retired. No click or
+     * tidying writes to it again, and its items are cleared, each slot on its own, a throw logged: they are copies of what the new pack holds, so what stays behind in a slot that would not clear is not
      * a second item anybody can reach (its screens are closed and its companion is out of the session).
      *
      * @param write how a slot is cleared, by putting nothing in it; the checks give one that throws

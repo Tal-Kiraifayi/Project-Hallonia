@@ -3,6 +3,7 @@ package dev.hallonia.spike.paper;
 import dev.hallonia.spike.core.CompanionSettings;
 import dev.hallonia.spike.core.KnownError;
 import dev.hallonia.spike.core.loop.EventDetail;
+import dev.hallonia.spike.core.loop.LifeBook;
 import dev.hallonia.spike.core.loop.LogKeeping;
 import dev.hallonia.spike.paper.body.Companions;
 import dev.hallonia.spike.paper.companion.Stance;
@@ -14,6 +15,7 @@ import java.time.InstantSource;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Stream;
 import net.kyori.adventure.text.Component;
@@ -140,6 +142,11 @@ final class CompanionBookChecks {
         public Outcome onTimeout(Arena arena) {
             ending.end();
             return Outcome.fail("timed out; wrong " + wrong + "; log " + lines() + seen());
+        }
+
+        /** What the log says for the book as an item, as the demo asks it; empty until it was read. */
+        final Optional<LifeBook.FromLog> lifeBook() {
+            return started.companions().lifeBook(owner.player.id(), DemoMode.COMPANION_NAME, true);
         }
 
         /** What a check that timed out has seen besides. */
@@ -350,6 +357,69 @@ final class CompanionBookChecks {
 
         private String at(Location at) {
             return places ? " at " + at.getBlockX() + ", " + at.getBlockY() + ", " + at.getBlockZ() : "";
+        }
+    }
+
+    /**
+     * The book as an item (the design, sections 2 and 3): asked on each tick after a death and the return, then after a
+     * job's end, then after its owner has left and come again. Registered by {@link LifeBookChecks}, after all others.
+     */
+    static final class LifeBookDrawnFromTheLog extends KilledByACreeper {
+        private static final String JOB_ENDED =
+                "Day 1: Ranger's job ended, " + JOB + ": the chores are done. 1 of 1.";
+        private List<String> diary;
+        private boolean askedOnce;
+        private boolean jobStarted;
+        private boolean cameAgain;
+
+        @Override
+        public String id() {
+            return "life_book_draws_its_pages_from_the_log";
+        }
+
+        @Override
+        public String claim() {
+            return "After a death and a return the book has the first day, one login and the two, the newest first; a job"
+                    + " that ends is added at its front; after a log-out and a login there are two logins and the same"
+                    + " diary";
+        }
+
+        @Override
+        Outcome back(Mannequin body) {
+            Optional<LifeBook.FromLog> read = lifeBook();
+            if (!askedOnce) {
+                askedOnce = true;
+                expectEqual(Optional.empty(), read, "the book before the log was read");
+                diary = new ArrayList<>(List.of("Day 1: Ranger came back" + numbers(body.getLocation()) + ".",
+                        "Day 1: Ranger died" + numbers(diedAt) + " by a creeper, while " + JOB + "."));
+                return null;
+            }
+            if (read.isEmpty() || read.get().diary().size() < diary.size()
+                    || read.get().logins() < (cameAgain ? 2 : 1)) {
+                return null;
+            }
+            expectEqual(diary, read.get().diary(), "the diary");
+            expectEqual(true, read.get().firstDay().isPresent(), "a first day");
+            expectEqual(read.get().logins(), read.get().newestLogins().size(), "the logins shown");
+            expectEqual(true, read.get().newestLogins().stream()
+                    .allMatch(login -> login.matches("\\d{4}-\\d\\d-\\d\\d,\\d\\d:\\d\\d")),
+                    "each login as date,time: " + read.get().newestLogins());
+            if (!jobStarted) {
+                jobStarted = true;
+                owner.companion().start(new ShortJob());
+                diary.addFirst(JOB_ENDED);
+            } else if (!cameAgain) {
+                cameAgain = true;
+                owner.quit();
+                ownerJoins();
+            } else {
+                return wrong.isEmpty() ? Outcome.pass("the book: " + read.get()) : Outcome.fail("wrong: " + wrong);
+            }
+            return null;
+        }
+
+        private static String numbers(Location at) {
+            return " at " + at.getBlockX() + ", " + at.getBlockY() + ", " + at.getBlockZ();
         }
     }
 

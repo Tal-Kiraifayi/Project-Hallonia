@@ -18,6 +18,10 @@ import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.Mannequin;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.HandlerList;
+import org.bukkit.event.Listener;
+import org.bukkit.event.entity.ItemSpawnEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
@@ -38,6 +42,7 @@ final class TickPartsChecks {
         return List.of(new ErrandThatThrows(), new EarlyPartThatThrows(),
                 new ErrandThatKeepsThrowing(), new PartThatKeepsThrowingGetsANewBody(),
                 new PartThatThrowsAfterItsNewBody(), new ReplacementThatCannotTakeAnItem(),
+                new ReplacementWhoseWriteLandsUnseen(), new ReplacementWithNoPlaceToDrop(),
                 new ReplacementOfOneWithItemsInDoubt());
     }
 
@@ -467,8 +472,7 @@ final class TickPartsChecks {
      *   <li>Health: the same hunger does not heal it, nothing hits it, and a mannequin does not heal by itself.
      *   <li>Place and facing: it holds its post, on the floor of a roofed arena, with nobody to push it.
      *   <li>Hold and the errand: nothing orders the companion in between.
-     *   <li>No item lies on the ground: nothing is dropped except by a hand-over that could not put an item in the new
-     *       pack, which only the second check stages; the arena has none at the start (checked).
+     *   <li>No item lies on the ground: a replacement drops nothing, and the arena has none at the start (checked).
      * </ul>
      * A recording that the throw count did not reach, or a replacement before the recording, fails the check.
      */
@@ -775,32 +779,31 @@ final class TickPartsChecks {
         }
     }
 
-    private static final class ReplacementThatCannotTakeAnItem extends ReplacedCheck {
-        private static final int REFUSED_SLOT = 9;
-        private static final String SLOT_REFUSES = "staged: the new pack's slot refuses";
-        private ItemStack refused;
+    /**
+     * What the three checks share whose new pack is not surely filled (TD-40): diamonds in one slot, and a hand-over
+     * that goes wrong there. The new companion then has the old one's pack itself: every slot as it was, each item
+     * once, nothing on the ground, and the line its owner hears is the plain one.
+     */
+    private abstract static class ReplacementWithABadSlot extends ReplacedCheck {
+        static final int BAD_SLOT = 9;
+        private static final int DIAMONDS = 3;
+        int writesAtTheBadSlot;
 
-        @Override
-        public String id() {
-            return "demo_replacement_that_cannot_take_an_item_drops_it_beside_the_owner";
-        }
+        /** What the write at the bad slot does before it throws, if anything. */
+        abstract void writeAtTheBadSlot(CompanionPack pack, ItemStack item);
 
-        @Override
-        public String claim() {
-            return "When one slot of the new pack refuses an item at a replacement, that item lies on the ground beside"
-                    + " the owner exactly once, with nothing else on the ground; every other slot of the new pack is"
-                    + " the old one's, the refused slot is empty, the old pack is empty; the owner is told that some of"
-                    + " it is on the ground beside them, and that everything else is carried";
-        }
+        /** Whether the scene came about: what the check itself has counted. */
+        abstract void expectTheFaults();
 
         @Override
         void stagePack() {
             stageTheMixUpPack();
-            refused = new ItemStack(Material.DIAMOND, 3);
-            old.pack().getInventory().setItem(REFUSED_SLOT, refused);
+            old.pack().getInventory().setItem(BAD_SLOT, new ItemStack(Material.DIAMOND, DIAMONDS));
             packWrite = (pack, slot, item) -> {
-                if (slot == REFUSED_SLOT) {
-                    throw new IllegalStateException(SLOT_REFUSES);
+                if (slot == BAD_SLOT && item != null) {
+                    writesAtTheBadSlot++;
+                    writeAtTheBadSlot(pack, item);
+                    return;
                 }
                 PackHandOver.PLAIN.put(pack, slot, item);
             };
@@ -812,26 +815,139 @@ final class TickPartsChecks {
         }
 
         @Override
+        void expectOfTheOldPack(DemoCompanion next) {
+            expect(next.pack() == old.pack(), "the new companion has another pack");
+            expect(!next.pack().takesNothing(), "no click may move anything in the pack it has");
+        }
+
+        @Override
         Outcome afterTheReplacement() {
-            Map<Integer, ItemStack> expected = new TreeMap<>(packBefore());
-            expect(expected.remove(REFUSED_SLOT) != null, "the staged item was not recorded");
-            expectTheNewPackIs(expected);
-            List<Item> lying = itemsOnTheGround();
-            expect(lying.size() == 1 && lying.getFirst().getItemStack().equals(refused),
-                    "the items on the ground are " + lying.stream().map(Item::getItemStack).toList());
-            if (!lying.isEmpty()) {
-                Item item = lying.getFirst();
-                double apart = item.getLocation().distance(player.asPlayer().getLocation());
-                expect(apart < 1.5, "the item lies " + apart + " blocks from the owner");
-                arena.track(item);
-                item.remove();
-            }
-            expect(heardOnce(REPLACEMENT_LINE + " Some of it is on the ground beside you.") == 1,
-                    "the player heard " + player.heard());
+            expect(writesAtTheBadSlot == 1, "the bad slot was written " + writesAtTheBadSlot + " times");
+            expectTheFaults();
+            expect(packBefore().get(BAD_SLOT) != null, "the staged item was not recorded");
+            expectTheNewPackIs(packBefore());
+            expect(diamondsOf(demo.of(player.id())) == DIAMONDS, "the new companion has "
+                    + diamondsOf(demo.of(player.id())) + " diamonds");
+            expect(itemsOnTheGround().isEmpty(), "on the ground: "
+                    + itemsOnTheGround().stream().map(Item::getItemStack).toList());
+            expect(heardOnce(REPLACEMENT_LINE) == 1, "the player heard " + player.heard());
             expect(heardOnce(RESET_LINE) == 1 && heardOnce(SessionTroubleChecks.IN_TROUBLE) == 1,
                     "the player heard " + player.heard());
-            return finish("the diamonds the new pack's slot " + REFUSED_SLOT + " refused lay beside the owner once;"
-                    + " the other " + expected.size() + " stacks are in the new pack; the owner was told");
+            itemsOnTheGround().forEach(Item::remove);
+            return finish("the " + DIAMONDS + " diamonds whose slot " + BAD_SLOT + " went wrong are in the pack once,"
+                    + " with the other " + (packBefore().size() - 1) + " stacks; nothing on the ground; the owner heard"
+                    + " the plain line");
+        }
+    }
+
+    private static final class ReplacementThatCannotTakeAnItem extends ReplacementWithABadSlot {
+        @Override
+        public String id() {
+            return "demo_replacement_that_cannot_take_an_item_keeps_the_old_pack";
+        }
+
+        @Override
+        public String claim() {
+            return "When one slot of the new pack refuses an item at a replacement, the new companion has the old one's"
+                    + " pack itself: every slot as it was, the refused item in it once, nothing on the ground, and the"
+                    + " owner is told once that they have everything";
+        }
+
+        @Override
+        void writeAtTheBadSlot(CompanionPack pack, ItemStack item) {
+            throw new IllegalStateException("staged: the new pack's slot refuses");
+        }
+
+        @Override
+        void expectTheFaults() {
+        }
+    }
+
+    /** TD-40, the item that was there twice: the write landed, and nobody could see that it had. */
+    private static final class ReplacementWhoseWriteLandsUnseen extends ReplacementWithABadSlot {
+        private boolean landed;
+
+        @Override
+        public String id() {
+            return "demo_replacement_whose_write_lands_and_throws_and_cannot_be_read_back_has_each_item_once";
+        }
+
+        @Override
+        public String claim() {
+            return "At a replacement the write of one slot lands and then throws, and every look at that slot throws"
+                    + " too: the new companion has the old one's pack itself, the item is in it once and not on the ground"
+                    + " as well, every other slot is as it was, and the owner is told once that they have everything";
+        }
+
+        @Override
+        void stagePack() {
+            super.stagePack();
+            packLook = (pack, slot) -> {
+                if (slot == BAD_SLOT) {
+                    throw new IllegalStateException("staged: the new pack's slot cannot be looked at");
+                }
+                return PackHandOver.PLAIN_LOOK.at(pack, slot);
+            };
+        }
+
+        @Override
+        void writeAtTheBadSlot(CompanionPack pack, ItemStack item) {
+            PackHandOver.PLAIN.put(pack, BAD_SLOT, item);
+            landed = item.equals(pack.getInventory().getItem(BAD_SLOT));
+            throw new IllegalStateException("staged: the write landed and then threw");
+        }
+
+        @Override
+        void expectTheFaults() {
+            expect(landed, "cannot stage: the write did not land");
+        }
+    }
+
+    /** TD-40, the item that was gone: its slot never got it, and the world took it nowhere. */
+    private static final class ReplacementWithNoPlaceToDrop extends ReplacementWithABadSlot implements Listener {
+        private int dropsRefused;
+
+        @Override
+        public String id() {
+            return "demo_replacement_whose_write_never_lands_and_nothing_can_be_dropped_loses_no_item";
+        }
+
+        @Override
+        public String claim() {
+            return "At a replacement the write of one slot never lands and another plugin refuses the item on the"
+                    + " ground: the new companion has the old one's pack itself with the item in it once, nothing was"
+                    + " even tried to be dropped, and the owner is told once that they have everything";
+        }
+
+        @Override
+        void stagePack() {
+            super.stagePack();
+            Checks.listen(this);
+        }
+
+        @EventHandler
+        public void onItemSpawn(ItemSpawnEvent event) {
+            Location at = event.getLocation();
+            if (event.getEntity().getItemStack().getType() == Material.DIAMOND && at.getWorld().equals(arena.world)
+                    && at.distance(arena.at(0, 0, 0.0F)) < 20.0) {
+                dropsRefused++;
+                event.setCancelled(true);
+            }
+        }
+
+        @Override
+        void writeAtTheBadSlot(CompanionPack pack, ItemStack item) {
+            throw new IllegalStateException("staged: the write never lands");
+        }
+
+        @Override
+        void expectTheFaults() {
+            expect(dropsRefused == 0, dropsRefused + " items were tried to be dropped");
+        }
+
+        @Override
+        void whenItEnds() {
+            HandlerList.unregisterAll(this);
         }
     }
 

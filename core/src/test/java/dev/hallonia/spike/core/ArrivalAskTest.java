@@ -4,7 +4,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static dev.hallonia.spike.core.ArrivalAsk.Answer.CANCELLED;
 import static dev.hallonia.spike.core.ArrivalAsk.Answer.NO;
 import static dev.hallonia.spike.core.ArrivalAsk.Answer.YES;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
@@ -45,6 +47,19 @@ class ArrivalAskTest {
         assertEquals(YES, ask.allows(() -> {
             throw new AssertionError("asked again during the stay");
         }));
+    }
+
+    /** What a caller looks at to know whether {@link ArrivalAsk#allows} would raise a question now. */
+    @Test
+    void aYesIsHeldFromTheAnswerToTheEndOfTheStay() {
+        ArrivalAsk ask = new ArrivalAsk();
+        assertFalse(ask.holdsAYes(), "before the first question");
+        ask.allows(() -> false);
+        assertFalse(ask.holdsAYes(), "after a no");
+        ask.allows(() -> true);
+        assertTrue(ask.holdsAYes(), "after a yes");
+        ask.forget();
+        assertFalse(ask.holdsAYes(), "after the stay");
     }
 
     /** "The yes never expires" (the reader's point 2): after the stay, a neighbour's claim is heard. */

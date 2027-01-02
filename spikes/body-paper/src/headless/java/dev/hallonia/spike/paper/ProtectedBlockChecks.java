@@ -17,6 +17,7 @@ import dev.hallonia.spike.paper.world.FollowSteering;
 import dev.hallonia.spike.paper.world.Tree;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 import net.kyori.adventure.text.Component;
@@ -87,7 +88,26 @@ final class ProtectedBlockChecks {
                 new LogsLeftAtAnEarlierTreeAreNotLogsThatDroppedNothing(), new LeafFarFromTheTree(true),
                 new LeafFarFromTheTree(false), new LeafOnTheWayBackAfterTheLastLog(),
                 new TreeTheGameRefusesItsOwner(false), new TreeTheGameRefusesItsOwner(true),
-                new TreeAnAdventurersAxeMayCut(), new TreeAnAdventurersSaplingMayReplace());
+                new TreeAnAdventurersAxeMayCut(), new TreeAnAdventurersSaplingMayReplace(),
+                new CropWaitsForADeadOwner(), new TreeWaitsForADeadOwner());
+    }
+
+    /** The times the player whose rights are asked is dead, one after the other, and how long each has lasted. */
+    private static final class TimesDead {
+        private int since = -1;
+
+        /** True on the one tick on which they have been dead for this long; a check then brings them back. */
+        boolean isLongEnough(StandInPlayer player, int tick, int ticks) {
+            if (!player.asPlayer().isDead()) {
+                return false;
+            }
+            since = since < 0 ? tick : since;
+            if (tick < since + ticks) {
+                return false;
+            }
+            since = -1;
+            return true;
+        }
     }
 
     /** A gathering errand whose owner is a player the stand-in plugin judges. */
@@ -651,6 +671,191 @@ final class ProtectedBlockChecks {
                     && inPack(Material.OAK_LOG) == 0 && axeWear() == 0
                     && toldOnly("Ranger has stopped gathering wood: they may not cut 3 of the trees" + PROTECTED
                     + " They picked up 0 logs."), standing + " of 8 logs standing, " + trees + " trees asked for");
+        }
+    }
+
+    /**
+     * HAL-DEF-38: the game ignores a dead player's clicks, so nobody is asked for one. Written to fail on the code
+     * before the change, which asks for a dead owner at each step. Hypothesis: not run yet.
+     */
+    private static final class CropWaitsForADeadOwner extends JudgedField {
+        /** Longer than the 60 ticks the errand has for what one plant dropped. */
+        private static final int DEAD_FOR = 90;
+        private static final int WAITS = 4;
+        private final TimesDead dead = new TimesDead();
+        /** For each time they were dead, whether all was as it should be at its end. */
+        private final List<Boolean> leftAlone = new ArrayList<>();
+        private JudgesOwnersPickups pickups;
+
+        @Override
+        public String id() {
+            return "crop_waits_while_its_owner_is_dead_at_the_harvest_the_pickup_and_the_planting";
+        }
+
+        @Override
+        public String claim() {
+            return "One ripe wheat plant whose owner is dead for 90 ticks four times: before the harvest; again as they"
+                    + " die inside that question and a plugin refuses it; as what dropped lies there; and before the"
+                    + " planting. Each time no question is raised, nothing is told, nothing moves and the errand goes"
+                    + " on once they are alive. It is asked twice for the harvest and once for the planting, the drops"
+                    + " are picked up, the plot is planted, and the owner reads the one line of a finished harvest, with no"
+                    + " word of a refusal";
+        }
+
+        @Override
+        int wanted() {
+            return 1;
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 800;
+        }
+
+        @Override
+        void scene(Arena arena) {
+            field(arena, RIPE);
+            pickups = new JudgesOwnersPickups(player.id()).listen();
+            player.die();
+        }
+
+        @Override
+        void watch(Arena arena, int tick, List<String> fresh) {
+            if (!dead.isLongEnough(player, tick, DEAD_FOR)) {
+                return;
+            }
+            leftAlone.add(isLeftAlone(arena));
+            switch (leftAlone.size()) {
+                case 1 -> {
+                    plugin.breaks(block -> Verdict.CANCEL);
+                    plugin.duringTheNextBreak(player::die);
+                }
+                case 2 -> {
+                    plugin.breaks(block -> Verdict.ALLOW);
+                    plugin.duringTheNextBreak(player::die);
+                }
+                // The last item is taken in the tick that would plant.
+                case 3 -> pickups.duringTheFirstQuestion(item -> itemsLyingNear(plots.getFirst()) == 1,
+                        item -> player.die());
+                default -> { }
+            }
+            player.revive();
+        }
+
+        private boolean isLeftAlone(Arena arena) {
+            boolean waits = owner.told().isEmpty() && companion.workload().hasErrand()
+                    && plugin.placesAsked().isEmpty();
+            boolean stands = ages().equals(List.of(RIPE)) && nothingMoved(arena) && pickups.asked().isEmpty();
+            boolean bare = plots.getFirst().getType() == Material.AIR && plugin.breaksAsked().size() == 2;
+            boolean somethingLies = itemsLyingNear(plots.getFirst()) > 0;
+            return waits && switch (leftAlone.size()) {
+                case 0 -> stands && plugin.breaksAsked().isEmpty();
+                case 1 -> stands && plugin.breaksAsked().size() == 1;
+                case 2 -> bare && somethingLies && pickups.asked().isEmpty();
+                default -> bare && !somethingLies && inPack(Material.WHEAT) > 0;
+            };
+        }
+
+        @Override
+        Outcome judge(Arena arena) {
+            int age = ages().getFirst();
+            return judged(leftAlone.equals(Collections.nCopies(WAITS, true)) && age >= 0 && age < RIPE
+                    && plugin.breaksAsked().size() == 2 && plugin.placesAsked().size() == 1
+                    && inPack(Material.WHEAT) > 0 && itemsLyingNear(plots.getFirst()) == 0
+                    && toldOnly("Ranger has stopped gathering crops: they have harvested the plants you asked for. They"
+                            + " harvested 1 plant."), "left alone while dead: " + leftAlone + "; " + fieldNow(arena)
+                    + "; items asked about: " + pickups.asked());
+        }
+
+        @Override
+        void tidyUp(Arena arena) {
+            super.tidyUp(arena);
+            pickups.stop();
+        }
+    }
+
+    /** The same at a tree, whose logs take time to break and lie further off. Hypothesis: not run yet. */
+    private static final class TreeWaitsForADeadOwner extends JudgedTree {
+        private static final int DEAD_FOR = 90;
+        /** Longer than the 40 ticks a falling drop is waited for and the 80 that one lying there is walked to. */
+        private static final int DEAD_BESIDE_THE_LOGS_FOR = 160;
+        private static final int WAITS = 3;
+        private final TimesDead dead = new TimesDead();
+        private final List<Boolean> leftAlone = new ArrayList<>();
+        private JudgesOwnersPickups pickups;
+        private boolean diesAtTheLastLog;
+
+        @Override
+        public String id() {
+            return "tree_waits_while_its_owner_is_dead_at_the_cut_and_beside_the_logs";
+        }
+
+        @Override
+        public String claim() {
+            return "A 4-log oak whose owner is dead three times: for 90 ticks as the first log is to be cut; for 90"
+                    + " more as they die inside that question and a plugin refuses it; and for 160 once the last log is"
+                    + " cut and logs lie there. Each time no question is raised, nothing is told and no log is given up."
+                    + " Alive again, all 4 logs are cut and picked up, the sapling is planted, and the owner reads the"
+                    + " one line of a finished job, with no word of a refusal";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 900;
+        }
+
+        @Override
+        void script() {
+            pickups = new JudgesOwnersPickups(player.id()).listen();
+            player.die();
+        }
+
+        @Override
+        void watch(Arena arena, int tick, List<String> fresh) {
+            if (leftAlone.size() == 2 && !diesAtTheLastLog && logsStanding(foot, LOGS) == 1) {
+                diesAtTheLastLog = true;
+                plugin.duringTheNextBreak(player::die);
+            }
+            if (!dead.isLongEnough(player, tick, leftAlone.size() < 2 ? DEAD_FOR : DEAD_BESIDE_THE_LOGS_FOR)) {
+                return;
+            }
+            leftAlone.add(isLeftAlone(arena));
+            if (leftAlone.size() == 1) {
+                plugin.breaks(block -> Verdict.CANCEL);
+                plugin.duringTheNextBreak(player::die);
+            } else {
+                plugin.breaks(block -> Verdict.ALLOW);
+            }
+            player.revive();
+        }
+
+        private boolean isLeftAlone(Arena arena) {
+            boolean waits = owner.told().isEmpty() && companion.workload().hasErrand()
+                    && plugin.placesAsked().isEmpty();
+            boolean stands = logsStanding(foot, LOGS) == LOGS && axeWear() == 0 && pickups.asked().isEmpty();
+            return waits && switch (leftAlone.size()) {
+                case 0 -> stands && plugin.breaksAsked().isEmpty();
+                case 1 -> stands && plugin.breaksAsked().size() == 1;
+                default -> logsStanding(foot, LOGS) == 0 && plugin.breaksAsked().size() == 1 + LOGS
+                        && lyingInArena(arena, Material.OAK_LOG) > 0
+                        && lyingInArena(arena, Material.OAK_LOG) + inPack(Material.OAK_LOG) == LOGS
+                        && oakLogDropsGivenUp() == 0;
+            };
+        }
+
+        @Override
+        Outcome judge(Arena arena) {
+            return judged(leftAlone.equals(Collections.nCopies(WAITS, true)) && logsStanding(foot, LOGS) == 0
+                    && inPack(Material.OAK_LOG) == LOGS && foot.getType() == Material.OAK_SAPLING
+                    && plugin.breaksAsked().size() == 1 + LOGS && plugin.placesAsked().size() == 1
+                    && toldOnly("Ranger has stopped gathering wood: they have the logs you asked for. They picked up 4"
+                            + " logs."), "left alone while dead: " + leftAlone + "; " + treeNow(arena));
+        }
+
+        @Override
+        void tidyUp(Arena arena) {
+            super.tidyUp(arena);
+            pickups.stop();
         }
     }
 

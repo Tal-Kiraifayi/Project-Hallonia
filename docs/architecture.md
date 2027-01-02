@@ -193,16 +193,28 @@ On Paper the loop's core and its decision log are made in every start, and only 
 [LifeEvent](../core/src/main/java/dev/hallonia/spike/core/loop/LifeEvent.java) each: a job's end, a death, a return, a
 known error. `/companion book` reads them back:
 [DiaryReader](../core/src/main/java/dev/hallonia/spike/core/loop/DiaryReader.java) from the newest line on, off the main
-thread, and [Diary](../core/src/main/java/dev/hallonia/spike/core/loop/Diary.java) makes the sentences. Not run yet.
+thread, and [Diary](../core/src/main/java/dev/hallonia/spike/core/loop/Diary.java) makes the sentences. All reads, for
+the chat and for the book in the pack, go one at a time over the core's
+[OneAtATime](../core/src/main/java/dev/hallonia/spike/core/OneAtATime.java), and each ends at 64 MB. The log and the
+sentences are Tested on Paper in server run 199 at a0906d39; the order and the bound came after it and have not run.
+
+The book in the pack is drawn from the same log. [BookLog](../core/src/main/java/dev/hallonia/spike/core/loop/BookLog.java)
+keeps what one owner's book needs of it and reads only what is new;
+[LifeBook](../core/src/main/java/dev/hallonia/spike/core/loop/LifeBook.java) makes the pages, all of them plain text; and
+[OwnerPages](../core/src/main/java/dev/hallonia/spike/core/OwnerPages.java) holds the six the owner writes, with their
+limits, in the pack's stored record. On Paper `LifeBookItem` is the item and how it is known for ours, and `LifeBooks` its
+clicks, the copies, their renewal and its owner's edits. Tested on Paper in server run 199 at a0906d39.
 
 A companion whose tick still throws after its new body is replaced (`CompanionReplacement`, made by `CompanionMaker` for
 the session). The new `DemoCompanion` takes the old one's place through the core's `BodyPresence.takeThePlaceOf`, goes
 on with its `BodyTrouble`, and gets no starting kit. What the old one has is handed over in `DemoCompanion.takeOver`,
-after the new body stands and before it is dressed: the pack slot by slot (`PackHandOver`, over the core's
-`SlotHandOver`, which has no game types and drops what the new pack will not take beside the owner), the hunger
-(`Hunger.takeOver`), follow or hold, and the skin. `DemoMode` closes every open screen of the old pack and the owner's
-request screen for it before anything moves, and the old pack is marked handed over so that no screen or tidying writes
-to it again.
+after the new body stands and before it is dressed: the hunger (`Hunger.takeOver`), follow or hold, and the pack. The pack
+goes as in `/companion fresh`: the new one is filled with copies (`PackHandOver.stage`, over the core's `PackStage`, which
+has no game types and says no at the first slot that is not surely there), and only after a yes the old one is cleared and
+marked handed over, so that no screen or tidying writes to it again (`PackHandOver.retire`). After a no, or with items in
+doubt, the new companion has the old one's pack itself (`DemoCompanion.adoptsThePackOf`). Nothing is dropped. The skin is
+the new one's from the start. `DemoMode` closes every open screen of the old pack and the owner's request screen for it
+before anything moves.
 
 How a demo uses the owners' stored records is a release toggle, `RecordUse`, asked in one place, `DemoMode.wayOf`, which
 answers with an `OwnerRecords` and the companions' maker that goes with it. `SHADOW`, asked for by name in the checks
@@ -520,8 +532,8 @@ classDiagram
         +make(OwnerSeat) SessionMember
         +makeInPlaceOf(OwnerSeat, SessionMember) Optional
     }
-    class SlotHandOver {
-        +carry(List, Ports) Result
+    class PackStage {
+        +fill(List, Ports) boolean
     }
     class BodyTrouble {
         +threw() Answer
@@ -834,7 +846,8 @@ A death ends no work (the owner, 2027-01-01: [Book of Life](book-of-life-design.
 the job in hand first on the backlog, also on a full one, and works the backlog off, so rows 5 and 5a take the job up
 after the return. The companion may return far from its owner, where row 2 would set a job aside for good, so
 `Workload.isOnTheWayBack` holds all work until it is near its owner for the first time; with a job to do it walks there
-also on hold (`Workload.walksBackToItsOwner`). Not run yet.
+also on hold (`Workload.walksBackToItsOwner`). Tested on Paper in server run 199 at a0906d39; that a job dropped while it
+is dead leaves it on hold came after that and has not run.
 
 Code: [Errand](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/work/Errand.java),
 [CurrentErrand](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/workload/CurrentErrand.java),
@@ -1772,6 +1785,7 @@ classDiagram
         +canBeAskedAbout(Block) boolean
         +mayGoOnUsing(Block) boolean
         +ignoresClicks() boolean
+        +mustWaitToAskAbout(Block) boolean
         +mayBreak(Block) BreakAnswer
         +mayPlant(Block, BlockData, ItemStack) PlantAnswer
     }

@@ -43,6 +43,7 @@ public final class CompanionRecord {
     private static final String FOOD = "food";
     private static final String SATURATION = "saturation";
     private static final String HEALTH = "health";
+    private static final String PAGES = "pages";
 
     /** Bytes this server could not read as an item, with the slot they were in; kept and written back as they were. */
     public record Unread(int slot, byte[] bytes) {
@@ -68,6 +69,7 @@ public final class CompanionRecord {
     private final int food;
     private final double saturation;
     private final OptionalDouble health;
+    private final OwnerPages ownerPages;
 
     /**
      * The record owns its bytes: every array passed in is copied, so a later change of the caller's array (or of the
@@ -80,6 +82,12 @@ public final class CompanionRecord {
      */
     public CompanionRecord(Map<Integer, byte[]> slots, List<byte[]> beside, List<Unread> unread, int food,
             double saturation, OptionalDouble health) {
+        this(slots, beside, unread, food, saturation, health, OwnerPages.BLANK);
+    }
+
+    /** As above, with what the owner has written in the companion's Book of Life. */
+    public CompanionRecord(Map<Integer, byte[]> slots, List<byte[]> beside, List<Unread> unread, int food,
+            double saturation, OptionalDouble health, OwnerPages ownerPages) {
         this.slots = new TreeMap<>();
         slots.forEach((number, bytes) -> this.slots.put(number, bytes.clone()));
         for (int slot : this.slots.keySet()) {
@@ -98,6 +106,7 @@ public final class CompanionRecord {
         this.food = food;
         this.saturation = saturation;
         this.health = health;
+        this.ownerPages = ownerPages;
     }
 
     private static boolean validUnreadSlot(int slot) {
@@ -126,6 +135,11 @@ public final class CompanionRecord {
 
     public OptionalDouble health() {
         return health;
+    }
+
+    /** Blank in a record of an earlier version. */
+    public OwnerPages ownerPages() {
+        return ownerPages;
     }
 
     /**
@@ -157,8 +171,8 @@ public final class CompanionRecord {
     }
 
     private static final List<String> KNOWN_KEYS =
-            List.of(FORMAT_KEY, SLOTS, BESIDE_KEY, UNREAD, FOOD, SATURATION, HEALTH, SavedMark.RANDOM_KEY,
-                    SavedMark.ATTEMPT_KEY);
+            List.of(FORMAT_KEY, SLOTS, BESIDE_KEY, UNREAD, FOOD, SATURATION, HEALTH, PAGES,
+                    SavedMark.RANDOM_KEY, SavedMark.ATTEMPT_KEY);
 
     /**
      * An item the write left out because its bytes cannot be an array of the record ({@link RecordBound#ARRAY_LIMIT}):
@@ -258,13 +272,14 @@ public final class CompanionRecord {
     }
 
     /**
-     * What the whole container takes, counted as a write counts and as the doors ask: the bytes of every item, our keys
-     * (a mark's too, whether one is there or not) and the framing of each row, and {@code outside}, what a newer
-     * version keeps beside them.
+     * What the whole container takes, counted as a write counts and as the doors ask: the bytes of every item and of the
+     * owner's pages, our keys (a mark's too, whether one is there or not) and the framing of each row, and
+     * {@code outside}, what a newer version keeps beside them.
      */
     public long counted(long outside) {
         long rows = (long) slots.size() + beside.size() + unread.size();
-        return (long) size() + RecordBound.FIXED + (long) RecordBound.PER_ROW * rows + outside;
+        return (long) size() + ownerPages.bytes().length + RecordBound.FIXED + (long) RecordBound.PER_ROW * rows
+                + outside;
     }
 
     /**
@@ -290,18 +305,19 @@ public final class CompanionRecord {
                 }
             }
         }
-        return new CompanionRecord(keptSlots, keptBeside, unread, food, saturation, health);
+        return new CompanionRecord(keptSlots, keptBeside, unread, food, saturation, health, ownerPages);
     }
 
     /** This record with these unread bytes, those a reading of the container found: written back as they were. */
     public CompanionRecord withUnread(List<Unread> carried) {
-        return new CompanionRecord(slots, beside, carried, food, saturation, health);
+        return new CompanionRecord(slots, beside, carried, food, saturation, health, ownerPages);
     }
 
     /** This record in arrays of its own, those of the unread bytes too: no change of this one's reaches it. */
     public CompanionRecord copy() {
         return new CompanionRecord(slots, beside,
-                unread.stream().map(each -> new Unread(each.slot(), each.bytes())).toList(), food, saturation, health);
+                unread.stream().map(each -> new Unread(each.slot(), each.bytes())).toList(), food, saturation, health,
+                ownerPages);
     }
 
     /** What a write of this record leaves out, because its bytes cannot be an array of the record. */
@@ -368,6 +384,12 @@ public final class CompanionRecord {
             store.putDecimal(HEALTH, health.getAsDouble());
         } else {
             store.remove(HEALTH);
+        }
+        byte[] pages = ownerPages.bytes();
+        if (pages.length > 0) {
+            store.putBytes(PAGES, pages);
+        } else {
+            store.remove(PAGES); // as in a record of an earlier version
         }
     }
 
@@ -436,8 +458,13 @@ public final class CompanionRecord {
             return Reading.unreadable("health is not a number");
         }
         Double health = store.decimal(HEALTH);
+        byte[] pages = store.bytes(PAGES);
+        if (store.has(PAGES) && pages == null) {
+            return Reading.unreadable("the owner's pages are not bytes");
+        }
         return Reading.of(new CompanionRecord(slots, beside, unread, food, saturation,
-                health == null ? OptionalDouble.empty() : OptionalDouble.of(health)));
+                health == null ? OptionalDouble.empty() : OptionalDouble.of(health),
+                pages == null ? OwnerPages.BLANK : OwnerPages.of(pages)));
     }
 
     /** The rows of a list key; an absent key is an empty list; null if the key holds something else. */
@@ -454,7 +481,8 @@ public final class CompanionRecord {
             return false;
         }
         return food == that.food && Double.compare(saturation, that.saturation) == 0 && health.equals(that.health)
-                && unread.equals(that.unread) && sameBytes(beside, that.beside) && sameSlots(that);
+                && ownerPages.equals(that.ownerPages) && unread.equals(that.unread)
+                && sameBytes(beside, that.beside) && sameSlots(that);
     }
 
     private boolean sameSlots(CompanionRecord that) {
