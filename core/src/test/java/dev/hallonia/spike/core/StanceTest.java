@@ -89,6 +89,10 @@ class StanceTest {
         body.lives();
         stance.followOrHold(steering, noWay);
         assertEquals(Optional.empty(), body.walks, "on hold");
+        body.lives();
+        stance.walkToOwner(steering, noWay);
+        assertEquals(Optional.of(Gait.WALKING), body.walks, "on hold, and sent to its owner");
+        assertEquals(Stance.Order.HOLD, stance.order());
         stance.obeyed(Stance.Order.FOLLOW);
         body.lives();
         stance.followOrHold(steering, noWay);

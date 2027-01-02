@@ -30,8 +30,8 @@ final class JobAfterDeathChecks {
     }
 
     static List<Check> all() {
-        List<Check> checks = new ArrayList<>(List.of(new GoesOn(1), new GoesOn(2), new ItsTreeIsGone(),
-                new HoldWhileDead()));
+        List<Check> checks = new ArrayList<>(List.of(new GoesOn(1), new GoesOn(2), new OnHoldBefore(),
+                new ItsTreeIsGone(), new HoldWhileDead()));
         for (Ends how : Ends.values()) {
             checks.add(new IsOver(how));
         }
@@ -74,6 +74,7 @@ final class JobAfterDeathChecks {
 
     /** The scene of the book's checks, its job of several steps, and a death. */
     private abstract static class Scene extends CompanionBookChecks.Scene {
+        private static final int FAR_BED_DX = 14;
         final Steps job = new Steps();
         private Mannequin dead;
 
@@ -93,6 +94,12 @@ final class JobAfterDeathChecks {
         @Override
         String seen() {
             return "; steps " + job.progress() + "; heard " + owner.player.heard();
+        }
+
+        /** Its bed is 20 blocks from its owner, further than it works from them. */
+        static void sleptFarOff(Arena arena, StandInPlayer player) {
+            Location bed = arena.at(FAR_BED_DX, 0, 90.0F);
+            player.sleptIn(bed, bed);
         }
 
         void kill() {
@@ -124,7 +131,6 @@ final class JobAfterDeathChecks {
      * from its owner, further than it works from them, so it walks to them first and then does the steps that were left.
      */
     private static final class GoesOn extends Scene {
-        private static final int BED_DX = 14;
         private static final int KILLED_AFTER = 5;
         private final int deaths;
         private int died;
@@ -145,13 +151,12 @@ final class JobAfterDeathChecks {
             return "Killed " + (deaths == 1 ? "once" : "twice in a row") + " in the middle of a job of " + Steps.ALL
                     + " steps, with its bed 20 blocks from its owner, the companion walks to its owner and does the steps"
                     + " that were left, by itself, its owner told once; the log has each death and return once, the job"
-                    + " in the first death's line, and one job_ended at the end";
+                    + " in each death's line, and one job_ended at the end";
         }
 
         @Override
         void beforeTheJoin(Arena arena, StandInPlayer player) {
-            Location bed = arena.at(BED_DX, 0, 90.0F);
-            player.sleptIn(bed, bed);
+            sleptFarOff(arena, player);
         }
 
         @Override
@@ -172,12 +177,56 @@ final class JobAfterDeathChecks {
                     : new String[] {"companion_died", "companion_returned", "companion_died", "companion_returned",
                             "job_ended"});
             if (wrong.isEmpty()) {
-                expectEqual(Map.of("name", Steps.NAME, "doing", Steps.NAME, "progress", KILLED_AFTER + " of " + Steps.ALL),
-                        lines().getFirst().get("job"), "the job in the first death's line");
+                for (Map<String, Object> line : lines()) {
+                    if ("companion_died".equals(line.get("line"))) {
+                        expectEqual(Map.of("name", Steps.NAME, "doing", Steps.NAME, "progress",
+                                KILLED_AFTER + " of " + Steps.ALL), line.get("job"), "the job in a death's line");
+                    }
+                }
                 expectEqual(KILLED_AFTER + " of " + Steps.ALL, progress, "the steps done at the last death");
             }
             expectEqual(false, job.farFromItsOwner, "a step was done far from its owner");
             expectHeard(1, BACK_TO_IT);
+            return verdict();
+        }
+    }
+
+    /** On hold, then given a job, then killed: it walks to its owner all the same, and the hold stands. */
+    private static final class OnHoldBefore extends Scene {
+        @Override
+        public String id() {
+            return "job_after_death_goes_on_also_if_it_was_on_hold_before";
+        }
+
+        @Override
+        public String claim() {
+            return "Told to hold, then given a job and killed at it, with its bed 20 blocks from its owner, the companion"
+                    + " walks to its owner and does the steps that were left, its owner told once; it is on hold still";
+        }
+
+        @Override
+        void beforeTheJoin(Arena arena, StandInPlayer player) {
+            sleptFarOff(arena, player);
+        }
+
+        @Override
+        Outcome goOn(Arena arena, int tick) {
+            if (tick == FROM) {
+                owner.type("hold");
+                owner.companion().start(job);
+                return null;
+            }
+            if (!wasKilled()) {
+                kill();
+                return null;
+            }
+            if (job.done < Steps.ALL) {
+                return null;
+            }
+            expectEqual(Stance.Order.HOLD, owner.companion().order(), "the order");
+            expectEqual(false, job.farFromItsOwner, "a step was done far from its owner");
+            expectHeard(1, BACK_TO_IT);
+            expectLines("companion_died", "companion_returned", "job_ended");
             return verdict();
         }
     }

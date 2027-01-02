@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.hallonia.spike.core.KnownError;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -106,6 +107,59 @@ class DiaryTest {
         assertEquals(List.of("Day 12: Ranger came back.",
                 "Day 12: Ranger's job ended, gather wood: pack full. (3 times)", "Day 12: Ranger came back."),
                 bare.sentences(List.of(back, full, full, full, back)));
+    }
+
+    private static Map<String, Object> diedAt(int x, String by) {
+        return line(LifeEvent.died(new Snapshot.Place("world", x, 64, 0), "minecraft:mob_attack", by, MINING));
+    }
+
+    /** The newest first, as the log is read: each death at another place, each return at the same bed. */
+    private static List<Map<String, Object>> deathsAndReturns(int times) {
+        List<Map<String, Object>> lines = new ArrayList<>();
+        for (int x = times; x >= 1; x--) {
+            lines.add(line(LifeEvent.returned(PLACE)));
+            lines.add(diedAt(x, "minecraft:zombie"));
+        }
+        return lines;
+    }
+
+    /** One that dies again and again at the same job does not fill the book (Proposed): the pair has a count. */
+    @Test
+    void theSameDeathAndReturnInARowAreTwoSentencesWithACount() {
+        assertEquals(List.of("Day 12: Ranger died at 1, 64, 0 by a zombie, while mining iron.",
+                "Day 12: Ranger came back at 120, 64, -310."), diary.sentences(deathsAndReturns(1)));
+        assertEquals(List.of("Day 12: Ranger died at 5, 64, 0 by a zombie, while mining iron. (5 times, the last one there)",
+                "Day 12: Ranger came back at 120, 64, -310. (5 times)"), diary.sentences(deathsAndReturns(5)));
+        assertEquals(List.of("Day 12: Ranger died by a zombie, while mining iron. (5 times)",
+                "Day 12: Ranger came back. (5 times)"), bare.sentences(deathsAndReturns(5)));
+    }
+
+    @Test
+    void aDeathByAnotherKindIsAnEntryOfItsOwn_andSoIsTheOneItHasNotComeBackFrom() {
+        List<Map<String, Object>> lines = new ArrayList<>(deathsAndReturns(2));
+        lines.addFirst(diedAt(9, "minecraft:skeleton"));
+        assertEquals(List.of("Day 12: Ranger died by a zombie, while mining iron. (2 times)",
+                "Day 12: Ranger came back. (2 times)", "Day 12: Ranger died by a skeleton, while mining iron."),
+                bare.sentences(lines));
+    }
+
+    /** Ten sentences at most; the log is read on while there may be more to count, and not without end. */
+    @Test
+    void theNewestTenAreTold_andTheLogIsReadUntilTheirCountsAreWhole() {
+        List<Map<String, Object>> lines = new ArrayList<>(deathsAndReturns(20));
+        assertFalse(diary.isEnough(lines), "two sentences");
+        for (int job = 1; job <= Diary.NEWEST_TOLD - 2; job++) {
+            lines.addFirst(jobEnded(EventDetail.ReasonCode.OTHER, "job " + job, ""));
+        }
+        assertFalse(diary.isEnough(lines), "ten sentences, and the oldest may have more to count");
+        lines.add(jobEnded(EventDetail.ReasonCode.OTHER, "an older job", ""));
+        assertTrue(diary.isEnough(lines), "eleven sentences");
+        List<String> told = diary.sentences(lines);
+        assertEquals(Diary.NEWEST_TOLD, told.size());
+        assertEquals("Day 12: Ranger died at 20, 64, 0 by a zombie, while mining iron. (20 times, the last one there)",
+                told.getFirst());
+        assertFalse(diary.isEnough(deathsAndReturns(Diary.MOST_READ / 2 - 1)));
+        assertTrue(diary.isEnough(deathsAndReturns(Diary.MOST_READ / 2)));
     }
 
     @Test

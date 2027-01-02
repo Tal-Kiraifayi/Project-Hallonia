@@ -368,6 +368,63 @@ class WorkloadTest {
         assertEquals(List.of(), logged.ended);
     }
 
+    /** The owner: "a note of their current task": each death has the job, also one before it has gone on with it. */
+    @Test
+    void everyDeathCanNameTheJobThatGoesOn() {
+        work.schedule(new Job("older job"));
+        work.schedule(crops);
+        assertEquals(Optional.of(crops), work.inHandOrKeptOverADeath());
+        work.died();
+        assertEquals(Optional.of(crops), work.inHandOrKeptOverADeath());
+        work.died();
+        assertEquals(Optional.of(crops), work.inHandOrKeptOverADeath());
+    }
+
+    /** What only an order of its owner's takes up again is not what it is at, kept over a death or not. */
+    @Test
+    void aDeathNamesNoJobThatWaitsForItsOwnersWord() {
+        work.schedule(crops);
+        obey("follow");
+        assertEquals(Optional.empty(), work.inHandOrKeptOverADeath());
+        work.resume();
+        work.died();
+        obey("hold");
+        assertEquals(Optional.empty(), work.inHandOrKeptOverADeath());
+    }
+
+    /** On hold, then a job, then a death: it has a job to go on with, so it goes to its owner first. */
+    @Test
+    void onTheWayBackItWalksToItsOwnerIfItHasWorkAndOnlyThen() {
+        work.schedule(crops);
+        ownerWalksOff();
+        assertFalse(work.walksBackToItsOwner());
+        work.died();
+        assertTrue(work.walksBackToItsOwner());
+        obey("hold");
+        assertFalse(work.walksBackToItsOwner());
+        work.schedule(new Job("new job"));
+        assertTrue(work.walksBackToItsOwner());
+        owner.at = here();
+        assertFalse(work.isOnTheWayBack());
+        assertFalse(work.walksBackToItsOwner());
+    }
+
+    /** Nine wait after a death with a full backlog: a new job with the hand empty sets nothing aside, and is taken on. */
+    @Test
+    void aNewJobIsTakenOnWithTheHandEmptyHoweverManyWait() {
+        fillTheBacklog();
+        harvestAPlot();
+        work.died();
+        assertEquals(Backlog.MOST_WAITING + 1, work.waitingJobs());
+        owner.told.clear();
+
+        assertTrue(work.roomBeforeMovingFor("gather"));
+        assertEquals(Outcome.STARTED, work.schedule(new Job("new job")).orElseThrow().outcome());
+        assertEquals(List.of("new job"), inHand());
+        assertEquals(Backlog.MOST_WAITING + 1, work.waitingJobs());
+        assertEquals(Outcome.REFUSED_BACKLOG_FULL, work.schedule(new Job("one too many")).orElseThrow().outcome());
+    }
+
     /** Killed again before it was back at its job: that job still goes on first. */
     @Test
     void aSecondDeathBeforeTheJobIsTakenUpChangesNothing() {

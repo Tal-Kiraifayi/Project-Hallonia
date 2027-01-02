@@ -39,7 +39,7 @@ class DiaryReaderTest {
 
     private List<Object> newest(int most) throws IOException {
         return new DiaryReader(folder, DiaryReaderTest::parse)
-                .newest(WREN, line -> !"unwanted".equals(line.get("what")), most).stream()
+                .newest(WREN, line -> !"unwanted".equals(line.get("what")), found -> found.size() == most).stream()
                 .map(line -> line.get("what")).toList();
     }
 
@@ -60,7 +60,7 @@ class DiaryReaderTest {
         new DiaryReader(folder, text -> {
             read.add(text);
             return parse(text);
-        }).newest(WREN, line -> true, 2);
+        }).newest(WREN, line -> true, found -> found.size() == 2);
         assertEquals(List.of(WREN + "|4", WREN + "|3"), read);
     }
 
@@ -98,24 +98,24 @@ class DiaryReaderTest {
         day("2026-12-20", "other|1");
         day("2026-12-21", WREN + "|1");
         DiaryReader reader = new DiaryReader(folder, DiaryReaderTest::parse);
-        assertEquals(1, reader.newest(WREN, line -> true, 10).size());
+        assertEquals(1, reader.newest(WREN, line -> true, found -> found.size() == 10).size());
         day("2026-12-20", WREN + "|0");
-        assertEquals(1, reader.newest(WREN, line -> true, 10).size());
+        assertEquals(1, reader.newest(WREN, line -> true, found -> found.size() == 10).size());
         assertEquals(Optional.of(LocalDate.of(2026, 12, 21)), reader.firstDay(WREN));
     }
 
     @Test
     void thatNothingNamesThemIsNotRemembered() throws IOException {
         DiaryReader reader = new DiaryReader(folder, DiaryReaderTest::parse);
-        assertEquals(List.of(), reader.newest(WREN, line -> true, 10));
+        assertEquals(List.of(), reader.newest(WREN, line -> true, found -> found.size() == 10));
         day("2027-01-01", WREN + "|1");
-        assertEquals(1, reader.newest(WREN, line -> true, 10).size());
+        assertEquals(1, reader.newest(WREN, line -> true, found -> found.size() == 10).size());
     }
 
     @Test
     void withNoFolderYetThereIsNothing() throws IOException {
         DiaryReader reader = new DiaryReader(folder.resolve("none"), DiaryReaderTest::parse);
-        assertEquals(List.of(), reader.newest(WREN, line -> true, 10));
+        assertEquals(List.of(), reader.newest(WREN, line -> true, found -> found.size() == 10));
         assertEquals(Optional.empty(), reader.firstDay(WREN));
     }
 
