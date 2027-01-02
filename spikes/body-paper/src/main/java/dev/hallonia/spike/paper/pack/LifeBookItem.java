@@ -35,6 +35,8 @@ public final class LifeBookItem {
             meta.getPersistentDataContainer().set(MARK, PersistentDataType.STRING, ownerId.toString());
         });
         copy.setData(DataComponentTypes.MAX_STACK_SIZE, 1);
+        // A written book has empty signed content by default, and the game copies any such book by crafting.
+        copy.unsetData(DataComponentTypes.WRITTEN_BOOK_CONTENT);
         return with(pages, copy);
     }
 

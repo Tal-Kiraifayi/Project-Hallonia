@@ -128,8 +128,9 @@ do nothing in V1.
   older pages, so those count as opened too. The price: a page put back to its older text in that second is not taken.
 - **A page that had text becomes blank only if its owner sent it blank.** One that is missing from what was sent (the
   client leaves out blank pages at a book's end), or has nothing in it that can be kept, stays as it was, and the writer
-  is told. One case can't be told apart: on a server with the game's text filter on, a page that the filter blocks whole
-  comes as a blank one.
+  is told. One case can't be told apart: on a server with `text-filtering-config` set and the filter on for that player,
+  every page that is not blank comes blank if the filter service fails, so one "Done" can empty all six owner pages
+  (known limit, LIM-35).
 - **A copy can't be signed.** "Sign" sends all pages, but in the event's new data the game has taken out the writable
   ones: nothing is kept, and the writer is told. Paper changes the item only for a book and quill, so no signed copy
   comes to be; if one did, it would have no writable pages and not count as the Book of Life. Read in the code, not run.
