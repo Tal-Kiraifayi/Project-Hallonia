@@ -218,8 +218,9 @@ are spread, 25 ms a tick or five searches a tick?
 
 ## 9. A goal that is shut in
 
-**Written, not run (Hypothesis):** `WayFinder.findUnlessShutIn`, which `WayRound` calls. `find` is unchanged, and so are
-the frozen counts of the cost run (section 4), which therefore doesn't measure this.
+**Measured, not kept as it is:** `WayFinder.findUnlessShutIn`, which `WayRound` calls, misses two limits of its rule (the
+table "Time" below). `find` is unchanged, and so are the frozen counts of the cost run (section 4), which therefore
+doesn't measure this.
 
 - **The look:** once the search has looked at 64 cells, it also looks backwards from the goal, one cell for each of its
   own, at most 200. When no cell is left there and the search has reached none of them, the goal is shut in: no route.
@@ -244,7 +245,7 @@ section 4's counted 1,496 cells, 24,813, 2,081, 2,068 and 11,820 questions exact
 | The closed box of section 4, its leader inside | 1,496 | 286 |
 | A goal of one cell, walled in | 2,000 | 73 |
 | A goal inside a block, or in the air | 2,000 | 64 |
-| A shut pen of fences, 7 by 7 | 2,000 | 113 |
+| A shut pen of fences, 7 by 7 | 2,000 | 113 (on Paper 89: no body stands on a fence post there) |
 | A goal on a ledge two up, or in a pit four down | 189 | 73 |
 | A goal in a pit three down: a way | 190 | 228 |
 | An open way | 46 | 46 |
@@ -254,10 +255,42 @@ section 4's counted 1,496 cells, 24,813, 2,081, 2,068 and 11,820 questions exact
 
 - **Questions to the world, with the memory (expected):** the closed box 15,969 before, 3,064 after; the long way 6,125
   before, 7,473 after.
-- **The price:** a way longer than 64 cells costs up to 200 cells more. The long way asks about 22% more, so by section
-  4's rule (at most 5% slower in every place) it would probably not be kept. That rule was for the memory; whether it
-  holds here is to be decided before the measurement.
-- **Not measured: time,** of a failed search, of a long way and of 25 or five at once. The "No way" scene needs a new run.
+- **The price:** a way longer than 64 cells costs up to 200 cells more. Section 4's rule (at most 5% slower) was for the
+  memory; this has its own, in pull request #582, fixed before any time was taken.
+- **Not measured: time** of 25 or five searches at once. The "No way" scene needs a new run.
+
+**Time (Tested:** GitHub run 53272287988 on 409d75e4, 12 valid jobs, Paper; intervals over the jobs, third lowest to third
+highest). Verdict by the rule: **NOT KEPT**. Every route was the same.
+
+| Scene | Cells before, after | Time, after to before | More for one search, ms | Limit | Holds |
+|---|---|---|---|---|---|
+| Closed box | 1,496, 286 | 0.138 to 0.143 | less | 0.5 | yes |
+| One walled-in cell | 2,000, 73 | 0.035 to 0.036 | less | 0.5 | yes |
+| Goal in the air | 2,000, 64 | 0.034 to 0.035 | less | 0.5 | yes |
+| Pen of fences | 2,000, 89 | 0.039 to 0.040 | less | 0.5 | yes |
+| Long way | 565, 765 | 1.152 to 1.158 | 0.505 to 0.764 | 1.25 and 1.0 ms | yes |
+| Uneven ground | 204, 303 | 1.256 to 1.298 | 0.343 to 0.488 | 1.25 and 1.0 ms | **no** |
+| Shut-in goal of 441 cells | 2,000, 2,200 | 1.072 to 1.078 | 0.901 to 1.349 | 1.25 and 1.0 ms | **no** |
+| Open way | 46, 46 | 0.967 to 1.019 | -0.013 to 0.010 | 1.05 | yes |
+
+**No other pair of the two numbers meets the rule with a margin (Hypothesis:** calculated from these times with a copy of the
+search that gives all the counts of this table). So 64 and 200 stay in the code, which is not merged, and nothing is
+measured again yet.
+
+- **The limit has to be at least 143:** the closed box has 99 cells inside and 44 on its walls. At 142 it isn't seen to be
+  shut, and its search looks at 1,638 cells where it was 1,496.
+- **It has to be at most about 110:** the goal of 441 cells pays for the whole limit, whenever the look starts. At 143 that is
+  0.97 ms more at the interval's upper end reckoned by cells, 1.01 by questions to the world; in the slowest job 1.14
+  and 1.19. At 110 it is 0.74 to 0.81, and 0.87 to 0.96 in the slowest job.
+- **The start alone mends the uneven ground,** from 204 cells on. But a way a little longer than the start pays most: by what
+  a cell cost there, the start has to be about 2.5 times the limit to keep every such way within 1.25.
+
+**Proposed, not written: count the cells found, not those looked beyond.** In a closed place the two are equal at the end, so
+once more cells are found than the limit, it can't be closed within it, and the look may stop. The same places are seen for
+less. With a limit of 150 found and a start at 384 the copy expects: the closed box 527 cells, the goal of 441 cells 2,105
+(0.71 to 0.78 ms more at the upper end, 0.83 to 0.92 in the slowest job), the long way 692, the uneven ground 204. It would
+see a place of up to 150 cells, wall tops counted where a body can drop in from them, no longer 200; point 1 of the rule
+speaks of 200, so that is to be decided first.
 
 ## Sources, read on 2026-12-27
 
