@@ -218,7 +218,12 @@ class ShutInGoalTest {
     /**
      * Over 400 worlds from one seed, each again with the middle step of the way found left out: the same outcome and the
      * same steps, and for a way found no more than 200 cells more. Catches, by a copy of both searches outside the build,
-     * steps back taken as steps there, no climbs, no drops, no corners, and the limit taken for shut in.
+     * steps back taken as steps there, no climbs, no drops and no corners. Not the limit taken for shut in: only
+     * {@link #aLongWayIsFoundThoughTheGoalsSideIsNotLookedThrough} catches that.
+     *
+     * <p>The two lowest counts at the end only show that the worlds still hold both cases. A reviewer's copy of both
+     * searches outside the build gave up early in 25 of the 400 worlds (Hypothesis: not counted by this test yet), so
+     * 20 is asked for.
      */
     @Test
     void theSameAnswerInManyWorlds() {
@@ -242,7 +247,7 @@ class ShutInGoalTest {
                 assertSameAnswer("world " + i + ", a step left out", world, start, goal, leftOut);
             }
         }
-        assertTrue(gaveUpEarly >= 50, "gave up early only " + gaveUpEarly + " times");
+        assertTrue(gaveUpEarly >= 20, "gave up early only " + gaveUpEarly + " times");
         assertTrue(foundAfterALook >= 30, "found a way after a look only " + foundAfterALook + " times");
     }
 
