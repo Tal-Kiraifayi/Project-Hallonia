@@ -1208,7 +1208,7 @@ class WayRoundTest {
     /**
      * X5. Out of budget: a floor wider than a search looks, and a leader two blocks up on a ledge of 21 by 21 cells, too
      * many to see from there that it is shut in. It looks at as many cells as the budget allows
-     * ({@link WayFinder#MOST_EXPANDED}, and {@link WayFinder#MOST_FROM_THE_GOAL} from the leader's side) and says so; one
+     * ({@link WayFinder#MOST_EXPANDED}, and 105 from the leader's side before it has found too many) and says so; one
      * more search that found nothing (40, then 80). Catches a copy that says no route, or does not count the search that
      * found nothing.
      */
@@ -1220,7 +1220,7 @@ class WayRoundTest {
         walkWithNoHeadway(onTheLedge);
 
         assertEquals(Mode.NO_WAY, round.mode());
-        int most = WayFinder.MOST_EXPANDED + WayFinder.MOST_FROM_THE_GOAL;
+        int most = WayFinder.MOST_EXPANDED + 105;
         assertTrue(round.reason().startsWith("out of budget after looking at " + most + " cells"), round.reason());
         assertEquals(1, round.searches());
         assertEquals(40, callsUntilItSearchesAgain(onTheLedge));
@@ -1229,7 +1229,7 @@ class WayRoundTest {
 
     /**
      * X4, a leader no cell near whom can be stood in, 4 blocks above a wide floor: no way at all, as before, but after
-     * 64 cells and not the whole budget. Catches a copy that searches without the look from the leader's side.
+     * 384 cells and not the whole budget. Catches a copy that searches without the look from the leader's side.
      */
     @Test
     void aLeaderInTheAirIsNoWayAfterAFewCells() {
@@ -1239,7 +1239,7 @@ class WayRoundTest {
 
         assertEquals(Mode.NO_WAY, round.mode());
         assertTrue(round.hasNoWayAtAll());
-        assertTrue(round.reason().startsWith("no route after looking at 64 cells"), round.reason());
+        assertTrue(round.reason().startsWith("no route after looking at 384 cells"), round.reason());
     }
 
     /**
