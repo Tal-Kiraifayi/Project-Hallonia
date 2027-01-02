@@ -1,7 +1,8 @@
 # What a search for a way costs, and how to bound it
 
 - **Status:** Proposed. Slice 1 is built (#463) and measured: KEEP (section 4); slice 3 is built to the owner's ruling
-  (section 6), Tested on a server (GitHub run 104). Issue
+  (section 6), Tested on a server (GitHub run 104). Giving up early on a goal that is shut in is written (section 9),
+  not run. Issue
   [#458](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/458).
 - **Why:** 25 companions that search in one tick for a way that doesn't exist take 423 to 704 ms (**Tested**: [the
   server-time measurement](server-time-measurement-design.md), section 5b; HAL-DEF-24 in
@@ -50,7 +51,7 @@ If each cost what the scene's did, 102 to 169 ms (Hypothesis).
 |---|---|---|
 | Remember answers: memoisation, a caching Proxy (GoF) | [1], 17.10, is close; the game's `WalkNodeEvaluator` does it | **Slice 1** |
 | Limit searches in a tick: admission control, FIFO queue | [1], 17.11.1: a queue for short ones, one for long | Slice 2 (no queue), slice 3 (five a tick) |
-| See early that the goal is shut in: a flood from it, or zones | [1], 17.11: prefers zones | Later: 99 cells in the scene, not 1,989 |
+| See early that the goal is shut in: a flood from it, or zones | [1], 17.11: prefers zones | A flood from it: section 9. 143 cells in the scene (99 inside, 44 on its walls), not 1,989 |
 | A budget of cells a tick: time slicing | Unity: 100 nodes a frame by default [2] | Later: answers can be stale |
 | Fewer cells | The game: 256 for a usual mob (`PathNavigation`) | No: longer ways are lost |
 | Another thread, from a snapshot | `ChunkSnapshot` has no collision shapes [3]; reading the world from async tasks is unsafe [4] | No: main thread (G-08; no decision record) |
@@ -214,6 +215,49 @@ waits up to four ticks (25 at once) with no stride.
 
 None for slices 1 and 2. Slice 3 is decided by the owner's ruling (section 6). Left: which mark holds once searches
 are spread, 25 ms a tick or five searches a tick?
+
+## 9. A goal that is shut in
+
+**Written, not run (Hypothesis):** `WayFinder.findUnlessShutIn`, which `WayRound` calls. `find` is unchanged, and so are
+the frozen counts of the cost run (section 4), which therefore doesn't measure this.
+
+- **The look:** once the search has looked at 64 cells, it also looks backwards from the goal, one cell for each of its
+  own, at most 200. When no cell is left there and the search has reached none of them, the goal is shut in: no route.
+- **A step back is no second rule.** For each cell a step could come from (one below to three above, eight directions)
+  `Steps.next` is asked from there, and it counts if it lands here and isn't left out. So drops, climbs, corners, edges
+  and doors are as they are for the search.
+- **Why no answer changes:** a way's cells, from the first after the start, can each be stood in, lie within reach and
+  lead to the next. So the look back meets them, up to one the search has reached; only with none met and none left does
+  it give up. Otherwise (limit reached, a goal that doesn't list its cells, a goal beyond reach) the search goes on. It
+  isn't steered by the look, so its route is the same.
+- **Why not before the search, or from its first cell:** most searches are short, and would pay for a look they don't
+  need. This way a search never looks at more than twice its cells, and one within 64 cells at none more.
+- **With a door refused** the whole search runs: the words about a door its owner may not open need all its cells.
+- **What differs without a way:** the log's count is smaller, and "out of budget" can become "no route". What a player
+  reads doesn't change.
+
+**Cells looked at, before and after (expected, Hypothesis:** from a copy of the search outside the build, which gives
+section 4's counted 1,496 cells, 24,813, 2,081, 2,068 and 11,820 questions exactly; `ShutInGoalTest` holds them):
+
+| Scene | Before | After |
+|---|---|---|
+| The closed box of section 4, its leader inside | 1,496 | 286 |
+| A goal of one cell, walled in | 2,000 | 73 |
+| A goal inside a block, or in the air | 2,000 | 64 |
+| A shut pen of fences, 7 by 7 | 2,000 | 113 |
+| A goal on a ledge two up, or in a pit four down | 189 | 73 |
+| A goal in a pit three down: a way | 190 | 228 |
+| An open way | 46 | 46 |
+| A start that is shut in | 9 | 9 |
+| The long way of section 4: a way | 565 | 765 |
+| A shut-in goal of 441 cells | 2,000 | 2,200 |
+
+- **Questions to the world, with the memory (expected):** the closed box 15,969 before, 3,064 after; the long way 6,125
+  before, 7,473 after.
+- **The price:** a way longer than 64 cells costs up to 200 cells more. The long way asks about 22% more, so by section
+  4's rule (at most 5% slower in every place) it would probably not be kept. That rule was for the memory; whether it
+  holds here is to be decided before the measurement.
+- **Not measured: time,** of a failed search, of a long way and of 25 or five at once. The "No way" scene needs a new run.
 
 ## Sources, read on 2026-12-27
 
