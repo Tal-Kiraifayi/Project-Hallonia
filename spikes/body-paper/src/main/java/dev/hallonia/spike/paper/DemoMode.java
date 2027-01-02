@@ -130,6 +130,7 @@ final class DemoMode implements Listener, CompanionRoster {
     /** The rule for the operator rights given for a visit, with its kept record. */
     private final VisitOperatorRights operators;
     private final RequestScreens requests;
+    private final LifeBooks books;
     private final CompanionCommand command;
     private final StartMode mode;
     private final boolean testersAreOperators;
@@ -188,6 +189,7 @@ final class DemoMode implements Listener, CompanionRoster {
         this.settings = settings;
         this.plugin = plugin;
         this.requests = new RequestScreens(plugin, loop, this);
+        this.books = new LifeBooks(plugin, this, loop, settings);
         this.session = new CompanionSession<>(
                 new SessionWords(WORDS.name(), WORDS.linePrefix(), this::welcomeAfterTheSeam),
                 closingScreensFirst(way.maker()), new JoinRule(settings, clock), recorded(telling(loop)),
@@ -372,6 +374,7 @@ final class DemoMode implements Listener, CompanionRoster {
             public void ended(UUID ownerId, Ended how) {
                 seats.remove(ownerId);
                 records.companionEnded(ownerId);
+                books.ended(ownerId);
                 inner.ended(ownerId, how);
             }
 
@@ -634,12 +637,12 @@ final class DemoMode implements Listener, CompanionRoster {
     }
 
     /**
-     * Of the pack's window, of what a dispenser brings and of a used totem, as the plugin registers them; the checks
-     * register these.
+     * Of the pack's window, of what a dispenser brings, of a used totem and of the Book of Life, as the plugin registers
+     * them; the checks register these.
      */
     List<Listener> packListeners() {
         return List.of(new PackScreens(plugin, this, requests), new PackRecordEvents(this, records.log()),
-                new DispensedArmour(this), new UsedTotems(this));
+                new DispensedArmour(this), new UsedTotems(this), books);
     }
 
     /**
@@ -737,6 +740,7 @@ final class DemoMode implements Listener, CompanionRoster {
         steps.run(this::tickDoors);
         steps.run(requests::closeScreensOutOfReach);
         steps.run(this::closeRecordsOfLoginsThatBroughtNobody);
+        steps.run(() -> books.tick(List.copyOf(seats.keySet()).stream().flatMap(id -> presentLogin(id).stream())));
         // After the session's tick, so it sees every pick-up, craft, meal and replacement; the game saves players
         // later in the tick (page, fact P1). Apart from the companion's own tick: a frozen record is tried again
         // here while its companion is dead, put away or in an area that is not loaded.
