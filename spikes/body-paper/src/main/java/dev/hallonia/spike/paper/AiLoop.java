@@ -36,17 +36,19 @@ import org.bukkit.scheduler.BukkitTask;
  * {@code ai-loop.log-days} days are deleted at every start; 0, the default, keeps every file (decision record 16).
  *
  * @platform.paper ai-loop-start: Opened in JavaPlugin#onEnable on the main server thread and closed in onDisable, after
- *     the demo's companions have ended. Tested headless (loop_off_opens_no_port, loop_port_taken_server_runs_on).
+ *     the demo's companions have ended. Tested headless (loop_off_opens_no_port, loop_port_taken_server_runs_on) before
+ *     the decision log was opened apart from the endpoint; not run since.
  * @platform.paper ai-loop-decision-log: The decision log's day files go in the plugin's data folder
  *     (JavaPlugin#getDataFolder), in the server folder the repository ignores; the core's DecisionLogFile writes them
- *     with java.nio only. Tested headless (decision_log_request_answered_by_an_order); that it is on with the endpoint
- *     off or its port taken: decision_log_is_on_without_the_endpoint, not run yet.
+ *     with java.nio only. Tested headless (decision_log_request_answered_by_an_order) before the same change; not run
+ *     since. That it is on with the endpoint off or its port taken: decision_log_is_on_without_the_endpoint, not run yet.
  * @platform.paper ai-loop-clock: Whether the AI has gone (contract, section 4), whether the companion it drove is to leave (N15), then E-06 row
  *     13's question, are asked
  *     once a second by a BukkitScheduler#runTaskTimer task, every 20 ticks (vanilla SharedConstants.TICKS_PER_SECOND,
  *     the core's GameTime), on the main server thread. It is started only after the listener has opened, so never with
  *     the loop off or its port taken, and cancelled with the loop. Tested headless (loop_off_opens_no_port: no task
- *     with the loop off; loop_attached_ai_gone_tells_the_owner_once: the gone line by the clock).
+ *     with the loop off; loop_attached_ai_gone_tells_the_owner_once: the gone line by the clock) before the same
+ *     change; not run since.
  */
 final class AiLoop {
     private final LoopSettings settings;

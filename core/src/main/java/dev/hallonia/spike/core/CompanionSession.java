@@ -326,6 +326,7 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
             return old.member();
         }
         if (old != null) {
+            tellListener(old.member()::beforeItsEndIsTold);
             // Told after the removal worked: a removal that throws leaves the old one here, so its events must go on.
             old.member().remove();
             tellEnded(id, SessionListener.Ended.FRESH);
@@ -736,6 +737,9 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
         guard.forget(id);
         boolean bodyIsOut;
         try {
+            if (companion != null) {
+                tellListener(companion.member()::beforeItsEndIsTold);
+            }
             tellEnded(id, how);
         } finally {
             bodyIsOut = companion == null || takesTheBodyOut(id, companion.member());

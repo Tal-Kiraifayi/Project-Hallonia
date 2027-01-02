@@ -67,7 +67,7 @@ class CompanionCommandModesTest {
     /** A slip of the keyboard is refused as well, and told what there is: "a test command" would not be true of it. */
     @Test
     void inTheNormalStartAnUnknownWordOfAPlayerIsNotCarriedOutAndGetsTheHelp() {
-        assertTrue(new CompanionCommand(ROSTER_NOBODY_MAY_ASK, null, LoopCompanions.NONE, StartMode.NORMAL, true)
+        assertTrue(new CompanionCommand(ROSTER_NOBODY_MAY_ASK, null, LoopCompanions.NONE, StartMode.NORMAL, "Wren", true)
                 .onCommand(player(false), null, "companion", new String[] {"madeup"}));
         assertEquals(List.of(NORMAL_HELP), told);
     }
@@ -113,6 +113,20 @@ class CompanionCommandModesTest {
         assertEquals(List.of("give"), complete(StartMode.DEMO, false, "hunger", "g"));
     }
 
+    /** The error that kept them from coming is in the book, so the help would hide it. */
+    @Test
+    void anOwnerWithNoCompanionIsToldTheBook() {
+        List<Object> asked = new ArrayList<>();
+        LoopCompanions loop = (LoopCompanions) Proxy.newProxyInstance(LoopCompanions.class.getClassLoader(),
+                new Class<?>[] {LoopCompanions.class}, (self, method, arguments) -> {
+                    asked.addAll(List.of(method.getName(), arguments[0], arguments[1], arguments[2]));
+                    return null;
+                });
+        assertTrue(command(StartMode.NORMAL, loop).onCommand(player(false), null, "companion", new String[] {"Book"}));
+        assertEquals(List.of("tellBook", new UUID(0, 1), "Wren", true), asked);
+        assertEquals(List.of(), told);
+    }
+
     /** The order a player sees in the demo: the subcommands as listed, then the behaviour commands sorted. */
     @Test
     void theWordsAreOfferedSubcommandsFirstThenTheBehaviourWordsSorted() {
@@ -131,6 +145,10 @@ class CompanionCommandModesTest {
     }
 
     private static CompanionCommand command(StartMode mode) {
+        return command(mode, LoopCompanions.NONE);
+    }
+
+    private static CompanionCommand command(StartMode mode, LoopCompanions loop) {
         CompanionRoster nobodyHasOne = (CompanionRoster) Proxy.newProxyInstance(CompanionRoster.class.getClassLoader(),
                 new Class<?>[] {CompanionRoster.class}, (self, method, arguments) -> {
                     if (method.getName().equals("of")) {
@@ -138,7 +156,7 @@ class CompanionCommandModesTest {
                     }
                     throw new UnsupportedOperationException(method.getName());
                 });
-        return new CompanionCommand(nobodyHasOne, null, LoopCompanions.NONE, mode, true);
+        return new CompanionCommand(nobodyHasOne, null, loop, mode, "Wren", true);
     }
 
     private Player player(boolean operator) {

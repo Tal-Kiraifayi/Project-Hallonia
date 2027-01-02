@@ -213,7 +213,7 @@ the S0.2.5 script reads one well-formed file.
 | `order_typed` | The owner types a word that raises the version (section 6) | `word`, the arguments, `outcome`, `version` (after) | `owner` |
 | `table_row` | A row of the E-06 table, as `core` holds it after S0.2.3, decides a condition without asking anyone | `row`, `decision` | The row's tier in the table |
 | `job_ended` | Proposed, added 2027-01-01 with the three below for the [Book of Life](book-of-life-design.md): a job ended by itself, was stopped for a far owner, or was stopped with no place left on the backlog. Not for a job dropped with all its companion's work (a death, a leave, `/companion fresh`, items in doubt) | `errand`, `reason_code`, `reason`, `tally`, as `goal_finished` has them | 0 |
-| `companion_died` | Its first tick dead | `at` (the place); `cause` (the game's kind of damage) and `by` (the kind of who did it, never a name), each `null` if there is none; `job` (the job in hand, as a snapshot has it, or `null`) | 0 |
+| `companion_died` | Its first tick dead, or just before `companion_ended` if its end comes first; once for each death | `at` (the place); `cause` (the game's kind of damage) and `by` (the kind of who did it, never a name), each `null` if there is none; `job` (the job in hand, as a snapshot has it, or `null`) | 0 |
 | `companion_returned` | It is back after a death, its new body in the world. Not the `returned` event, which is about one that had left | `at` | 0 |
 | `error` | A known error kept this owner's companion away, or its saved pack could not be read. Also for a companion the loop does not know, as none came | `code` (section 1, "Why there is no companion") | 0 |
 

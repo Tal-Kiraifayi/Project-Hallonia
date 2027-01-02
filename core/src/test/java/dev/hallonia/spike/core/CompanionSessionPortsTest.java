@@ -124,6 +124,28 @@ class CompanionSessionPortsTest {
         assertEquals(List.of(), linesOf(() -> session.left(ID)), "a second leave");
     }
 
+    /** A death since its last tick, as at a quit in the same tick, would else be told by nobody. */
+    @Test
+    void whatNoTickHasToldIsToldBeforeEachEnd() {
+        for (Runnable end : List.<Runnable>of(() -> session.left(ID), session::stopping,
+                () -> session.fresh(ID, login("Ann")))) {
+            session.joined(ID, login("Ann"));
+            members.getLast().diedSinceItsLastTick = true;
+            List<String> told = linesOf(end).stream()
+                    .filter(line -> line.startsWith("ended 1") || line.equals("tells its death")).toList();
+            assertEquals(2, told.size(), told.toString());
+            assertEquals("tells its death", told.getFirst());
+        }
+    }
+
+    @Test
+    void aThrowAsItTellsThatKeepsNobodyIn() {
+        session.joined(ID, login("Ann"));
+        members.getFirst().throwsAsItTells = true;
+        List<String> leave = linesOf(() -> session.left(ID));
+        assertEquals(List.of("ended 1 LEFT", "removed"), leave.subList(leave.size() - 2, leave.size()));
+    }
+
     @Test
     void theStopTellsTheEndOfEachBeforeItIsRemoved() {
         session.joined(ID, login("Ann"));
@@ -974,6 +996,8 @@ class CompanionSessionPortsTest {
         private boolean throwsAsItIsRemoved;
         private boolean throwsAsItPauses;
         private boolean asksToBeReplaced;
+        private boolean diedSinceItsLastTick;
+        private boolean throwsAsItTells;
         /** What the test does as the member is paused, before it answers. */
         private Runnable duringPause = () -> { };
         /** How many tries at putting it away throw, from now; after them one works. */
@@ -1053,6 +1077,14 @@ class CompanionSessionPortsTest {
         @Override
         public void gateBodiesOn(java.util.function.BooleanSupplier earlierBodiesOut) {
             gate = earlierBodiesOut;
+        }
+
+        @Override
+        public void beforeItsEndIsTold() {
+            throwIf(throwsAsItTells);
+            if (diedSinceItsLastTick) {
+                lines.add("tells its death");
+            }
         }
 
         @Override

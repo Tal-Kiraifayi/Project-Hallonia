@@ -92,6 +92,26 @@ class DiaryReaderTest {
         assertEquals(Optional.empty(), inTheFolder.firstDay("nobody"));
     }
 
+    /** Seen by what is put in an older file afterwards, which the log itself never does: it is not read again. */
+    @Test
+    void theFirstDayIsLookedUpOnceAndNothingOlderIsReadAgain() throws IOException {
+        day("2026-12-20", "other|1");
+        day("2026-12-21", WREN + "|1");
+        DiaryReader reader = new DiaryReader(folder, DiaryReaderTest::parse);
+        assertEquals(1, reader.newest(WREN, line -> true, 10).size());
+        day("2026-12-20", WREN + "|0");
+        assertEquals(1, reader.newest(WREN, line -> true, 10).size());
+        assertEquals(Optional.of(LocalDate.of(2026, 12, 21)), reader.firstDay(WREN));
+    }
+
+    @Test
+    void thatNothingNamesThemIsNotRemembered() throws IOException {
+        DiaryReader reader = new DiaryReader(folder, DiaryReaderTest::parse);
+        assertEquals(List.of(), reader.newest(WREN, line -> true, 10));
+        day("2027-01-01", WREN + "|1");
+        assertEquals(1, reader.newest(WREN, line -> true, 10).size());
+    }
+
     @Test
     void withNoFolderYetThereIsNothing() throws IOException {
         DiaryReader reader = new DiaryReader(folder.resolve("none"), DiaryReaderTest::parse);

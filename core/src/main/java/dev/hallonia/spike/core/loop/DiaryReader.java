@@ -14,6 +14,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
@@ -21,7 +22,8 @@ import java.util.stream.Stream;
 /**
  * Reads one companion's lines of the decision log from the newest back (the Book of Life's design, section 3), so that
  * the newest entries are found without reading whole files. It holds one block and one line of a file at a time. Slow
- * on a long log: never call it on the server's main thread.
+ * on a long log: never call it on the server's main thread. Each companion's first day is looked up once and
+ * remembered, and nothing older is read for them: day files are deleted at the server's start only.
  */
 public final class DiaryReader {
     static final int BLOCK = 64 * 1024;
@@ -30,6 +32,7 @@ public final class DiaryReader {
 
     private final Path folder;
     private final Function<String, Object> json;
+    private final Map<String, LocalDate> firstDays = new ConcurrentHashMap<>();
 
     /**
      * @param folder the log's own ({@link DecisionLogFile#folder}); it may not be there yet
@@ -44,7 +47,14 @@ public final class DiaryReader {
     public List<Map<String, Object>> newest(String companion, Predicate<Map<String, Object>> wanted, int most)
             throws IOException {
         List<Map<String, Object>> found = new ArrayList<>();
+        Optional<LocalDate> first = firstDay(companion);
+        if (first.isEmpty()) {
+            return found;
+        }
         for (Path file : dayFilesNewestFirst()) {
+            if (dayOf(file).isBefore(first.get())) {
+                break;
+            }
             boolean readToItsStart = backwards(file, text -> {
                 if (text.contains(companion)) {
                     parsed(text).filter(line -> companion.equals(line.get("companion"))).filter(wanted)
@@ -61,12 +71,22 @@ public final class DiaryReader {
 
     /** The day of the oldest file that names this companion; empty if none does. */
     public Optional<LocalDate> firstDay(String companion) throws IOException {
+        LocalDate known = firstDays.get(companion);
+        if (known != null) {
+            return Optional.of(known);
+        }
         for (Path file : dayFilesNewestFirst().reversed()) {
             if (!backwards(file, text -> !text.contains(companion))) {
-                return LogKeeping.dayOf(file.getFileName().toString());
+                firstDays.put(companion, dayOf(file));
+                return Optional.of(dayOf(file));
             }
         }
         return Optional.empty();
+    }
+
+    /** Of one of {@link #dayFilesNewestFirst}, which all have a day. */
+    private static LocalDate dayOf(Path file) {
+        return LogKeeping.dayOf(file.getFileName().toString()).orElseThrow();
     }
 
     private List<Path> dayFilesNewestFirst() throws IOException {

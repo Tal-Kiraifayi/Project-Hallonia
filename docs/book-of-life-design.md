@@ -64,11 +64,16 @@ it has enough. Hypothesis: about a second for each 100 MB when someone was away 
 **As built on Paper (not run yet; the choices are Proposed).**
 
 - `/companion book` tells the newest 10 entries in chat, the newest last: jobs that ended, deaths, returns, errors and
-  what the owner asked the AI. It works while the companion is dead or away. One read at a time for each owner.
-- Day 1 is the UTC day of the oldest file that names the companion, looked up by reading from the oldest file on. The
+  what the owner asked the AI. It works while the companion is dead or away, and if nobody came. One read at a time
+  for each owner, and a pause of 3 seconds after each answer; what is typed meanwhile is not answered.
+- Day 1 is the UTC day of the oldest file that names the companion, looked up by reading from the oldest file on, once
+  for each owner between two starts; nothing older is read for them. With fewer than 10 entries each request still
+  reads back to that day. The
   visit's number and the first day on each `companion_made` line, which page 1 and 2 need, are left to delivery 3.
 - A job dropped with all the companion's work has no `job_ended` line: a death's line names the job, and a leave's or a
   fresh start's own line says why.
+- A death is written at the companion's first dead tick, or just before its end is told if a quit, the server's stop or
+  `/companion fresh` comes first.
 - An error is written for the companion's owner when nobody came, when a body was refused or its making threw, and when
   the saved pack could not be read. What only throws in a tick has no row in the table of errors and no line here.
 - The mod keeps no log: not built there.

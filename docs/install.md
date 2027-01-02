@@ -61,7 +61,11 @@ players.** It stays on your server; the plugin sends it nowhere. For each owner 
 - their player ID (not their name), and when they came and left;
 - where their companion died and came back, what killed it, its jobs, and the orders they gave it;
 - with an AI attached: where they and the companion stood, what the pack held, and the words they typed after
-  `/companion ask`.
+  `/companion ask`;
+- the errors that kept their companion away or its saved pack from being read, as a code.
+
+**How much it grows (estimates, not measured):** about 6 MB a year for one busy player without the AI, about 50 MB
+with it.
 
 **Set a limit.** In `plugins/Hallonia/config.yml`; files older than this are deleted at each start. 0 keeps all.
 
