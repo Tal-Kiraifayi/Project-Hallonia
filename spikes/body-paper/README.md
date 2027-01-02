@@ -460,7 +460,7 @@ The checks of story S0.2.5, the decision log (`DecisionLogChecks`, and through t
 | `decision_log_death_just_before_it_leaves` | The same in the tick it leaves by itself. Not run yet |
 | `decision_log_death_just_before_a_hold` | Killed, then `/companion hold` before its first tick dead, which sets the job aside: the line names the job all the same. Not run yet |
 | `decision_log_death_just_before_a_new_job` | The same with another job given: the line names the one it died at. Not run yet |
-| `decision_log_follow_and_hold_typed_quickly_are_counted` | LIM-36: follow and hold typed 30 times at once, then another owner's join fails and the owner quits: 10 `order_typed` lines with their `table_row` lines, and one more with `times` 20 before the other owner's `error` line. Not run yet |
+| `decision_log_follow_and_hold_typed_quickly_are_counted` | LIM-36: follow and hold typed 30 times at once, then another owner's join fails and the owner quits: 10 `order_typed` lines with their `table_row` lines, and one more with `times` 20 before the other owner's `error` line. Ran in server run 200 (2027-01-02, 51e2226a), passed; this head needs its own run. |
 | `decision_log_death_told_at_its_tick_is_not_told_at_the_quit` | Killed, ticked once dead, then its owner quits: one `companion_died` line, not two. Not run yet |
 | `decision_log_job_that_ends_by_itself` | One `job_ended` line with the job's name, reason and tally. Not run yet |
 | `decision_log_join_that_throws_and_the_book` | The welcome line throws, so nobody came: one `error` line with the code `unknown`, and `/companion book` tells the owner, who has no companion, "Day 1: Ranger met an error: unknown." Not run yet |
@@ -470,7 +470,7 @@ The checks of story S0.2.5, the decision log (`DecisionLogChecks`, and through t
 | `job_after_death_goes_on_once_near_its_owner` | P-09: killed after 5 of 20 steps, its bed 20 blocks from its owner: back, it walks to its owner and does the 15 left by itself, none of them far from its owner, who hears "Ranger is back to ..." once. The log has the death with its job, the return and one `job_ended`. Not run yet |
 | `job_after_death_goes_on_after_two_deaths_in_a_row` | The same, killed again as it comes back; each death's line names the job. Not run yet |
 | `job_after_death_goes_on_also_if_it_was_on_hold_before` | Told to hold, then given the job and killed at it, its bed 20 blocks from its owner: back, it walks to its owner, does the steps that were left, and is on hold still. Not run yet |
-| `job_after_death_dropped_while_dead_leaves_it_on_hold` | The same, with `/companion drop` typed while it is dead: back, it holds where it came back and does not walk to its owner. Not run yet |
+| `job_after_death_dropped_while_dead_leaves_it_on_hold` | The same, with `/companion drop` typed while it is dead: back, it holds where it came back and does not walk to its owner. Ran in server run 200 (2027-01-02, 51e2226a), passed; this head needs its own run. |
 | `job_after_death_ends_by_itself_if_its_tree_is_gone` | Killed with a tree part cut, which is taken away while it is dead: back, it finds no tree and stops, told once, one `job_ended`. Not run yet |
 | `job_after_death_waits_if_its_owner_says_hold_while_it_is_dead` | It comes back, holds and does no step until `/companion resume`. Not run yet |
 | `job_after_death_is_over_once_its_owner_leaves` | The owner quits while it is dead and joins again: no job, no step, one `companion_died`. Not run yet |
@@ -750,8 +750,9 @@ Thirteen checks more, the job after a death (the eight `job_after_death_` rows) 
 tick): 868 in all, 864 expected to pass, the same 4 known gaps. Not compiled and not run yet.
 
 Two checks more, `job_after_death_dropped_while_dead_leaves_it_on_hold` and
-`decision_log_follow_and_hold_typed_quickly_are_counted`: 870 in all, 866 expected to pass, the same 4 known gaps. Not
-compiled and not run yet.
+`decision_log_follow_and_hold_typed_quickly_are_counted`: 870 in all, 866 expected to pass, the same 4 known gaps.
+Tested on Paper: server run 200 (2027-01-02, head 51e2226a): 866 of 870 passed, only the four known gaps failed; the run
+was marked red only because the expected total was 868. This head needs its own run.
 
 | Check | What it shows |
 |---|---|
