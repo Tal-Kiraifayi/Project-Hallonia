@@ -9,6 +9,7 @@ import dev.hallonia.spike.core.PutBack;
 import dev.hallonia.spike.core.TickParts;
 import dev.hallonia.spike.paper.items.ItemPlaces;
 import dev.hallonia.spike.paper.owner.Owner;
+import dev.hallonia.spike.paper.owner.ProtectedPlaces;
 import dev.hallonia.spike.paper.pack.CompanionPack;
 import dev.hallonia.spike.paper.pack.PackStore;
 import dev.hallonia.spike.paper.work.Toolbelt;
@@ -24,6 +25,7 @@ import java.util.function.ObjIntConsumer;
 import java.util.function.Predicate;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.block.Block;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.Mannequin;
@@ -275,13 +277,19 @@ public final class Pickup {
     /**
      * The question, only when it comes first: a refusal is told to the job, an owner who could not be asked too, and
      * neither is remembered as more than it was. After the job's last refusal nothing more is asked, and the answer is
-     * none: the item stays, and nothing is remembered of it.
+     * none: the item stays, and nothing is remembered of it. So too while the owner is dead, and after a no they died
+     * inside ({@link ProtectedPlaces#mustWaitToAskAbout}): the job waits, and is not told of it.
      */
     private Answer askOwner(Worker worker, Item item) {
-        if (asksNoMore()) {
+        ProtectedPlaces owners = worker.owner().protectedPlaces();
+        Block lyingIn = item.getLocation().getBlock();
+        if (asksNoMore() || owners.mustWaitToAskAbout(lyingIn)) {
             return Answer.NO_ANSWER;
         }
-        Answer answer = worker.owner().protectedPlaces().mayTake(item);
+        Answer answer = owners.mayTake(item);
+        if (answer == Answer.NO && owners.mustWaitToAskAbout(lyingIn)) {
+            return Answer.NO_ANSWER;
+        }
         if (answer == Answer.NO) {
             refusedWork.refused(RefusedWork.PICK_UP);
         } else if (answer == Answer.NO_ANSWER) {

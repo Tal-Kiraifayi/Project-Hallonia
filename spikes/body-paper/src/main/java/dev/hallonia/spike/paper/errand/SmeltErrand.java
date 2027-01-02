@@ -216,14 +216,21 @@ public final class SmeltErrand implements Errand {
         return true;
     }
 
-    /** One tick at the furnace: take out what is done, feed the fire if it is about to go out, put more in. */
+    /**
+     * One tick at the furnace: take out what is done, feed the fire if it is about to go out, put more in. While its
+     * owner is dead it waits with the question and touches nothing; a yes it holds already asks nobody, and goes on.
+     */
     private boolean tend(Worker worker) {
-        if (!worker.owner().protectedPlaces().mayGoOnUsing(furnace.block())) {
+        ProtectedPlaces owners = worker.owner().protectedPlaces();
+        if (!owners.mayGoOnUsing(furnace.block())) {
             arrival.forget();
         }
-        switch (arrival.allows(() -> worker.owner().protectedPlaces().mayUse(furnace.block()))) {
+        if (!arrival.holdsAYes() && owners.mustWaitToAskAbout(furnace.block())) {
+            return true;
+        }
+        switch (arrival.allows(() -> owners.mayUse(furnace.block()))) {
             case NO -> {
-                return refuseProtectedPlace(worker);
+                return owners.mustWaitToAskAbout(furnace.block()) || refuseProtectedPlace(worker);
             }
             case CANCELLED -> {
                 // A listener set the errand aside inside the question: this tick moves nothing, and the next asks again.

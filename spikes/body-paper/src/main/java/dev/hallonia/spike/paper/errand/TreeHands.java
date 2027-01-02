@@ -52,7 +52,8 @@ final class TreeHands {
     private boolean refused;
 
     /**
-     * {@code onHeadway} is run on the tick a leaf breaks, {@code onRefused} once for a tree at which a log or a leaf
+     * {@code onHeadway} is run on the tick a leaf breaks, and on each tick the hand waits for a dead owner, so that no
+     * time allowed for a walk or a drop runs out on it; {@code onRefused} once for a tree at which a log or a leaf
      * would not break.
      */
     TreeHands(Runnable onHeadway, Consumer<Refusal> onRefused) {
@@ -132,7 +133,12 @@ final class TreeHands {
                 onRefused.accept(new Refusal(result, breakingLog, cutFromTree));
             }
             case GONE_AGAIN -> goneAgain.add(inHand);
-            case WORKING, RESTING, GONE, CANCELLED -> { }
+            case WORKING -> {
+                if (breaker.waitsForTheOwner()) {
+                    onHeadway.run();
+                }
+            }
+            case RESTING, GONE, CANCELLED -> { }
         }
     }
 

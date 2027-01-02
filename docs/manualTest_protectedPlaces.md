@@ -18,16 +18,16 @@ what its owner may do there (issue [#511](https://github.com/Tal-Kiraifayi/Proje
 ## Where it stands
 
 **Round 3, 2026-12-30: 12 of 23 cases passed (PP-09 on its second try), 1 is inconclusive and 10 were not run.** PP-24
-to PP-30 were added on 2026-12-31 and have not been run. No person has played this plan. Round 3 was played in the rig
-described below, which differs from the plan's rig.
+to PP-30 were added on 2026-12-31 and PP-31 on 2027-01-02; they have not been run. No person has played this plan.
+Round 3 was played in the rig described below, which differs from the plan's rig.
 
 | Result | Cases |
 |---|---|
 | Pass | 11 |
 | Pass on the retry, after a failed first try | 1 (PP-09) |
 | Inconclusive | 1 (PP-13) |
-| Not run | 17 (PP-04, PP-05, PP-14, PP-16, and PP-18 to PP-30) |
-| **Total** | **30** |
+| Not run | 18 (PP-04, PP-05, PP-14, PP-16, and PP-18 to PP-31) |
+| **Total** | **31** |
 
 **Round 3.** Played by an AI agent at the screen on the owner's word; no person has played it. Build: `main` at
 949ebda8. Paper 26.3 build 273, GriefPrevention 16.18.8 (the one protection plugin), an unmodded 26.3 client on the same
@@ -316,4 +316,13 @@ The "Result" line of PP-01 to PP-23 below is what round 3 showed.
 
 - **Steps:** With BlockLocker: a wooden door locked to you, with its sign. Stand inside, Ranger outside, following you.
 - **Expected:** Ranger comes in, the door is shut behind them, and no refusal is told.
+- **Result:** Not run.
+
+### PP-31 You are dead while Ranger works
+
+- **Steps:** In the open, one oak and, apart from it, one ripe plot near your bed. Type `/companion gather wood 4`, and
+  die before Ranger has cut a log. Stay on the respawn screen for 30 seconds, then respawn. Do the same with
+  `/companion gather crops 1`, and with `/companion smelt charcoal` at a furnace, Ranger holding 8 oak logs.
+- **Expected:** While you are dead Ranger stands at the log, the plant or the furnace; nothing breaks or goes in, and no
+  line comes from Ranger or the protection plugin about the place. Once you are back the job goes on to its end.
 - **Result:** Not run.

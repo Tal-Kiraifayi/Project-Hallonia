@@ -201,6 +201,16 @@ final class Arena {
         }
     }
 
+    /**
+     * Whether a place in the world is nearer to this arena than to any other, along the row they stand in. Checks run
+     * side by side and a listener hears the whole server: this tells what happened at a check's own place, or to a
+     * companion that walked off it, from what the others do.
+     */
+    boolean isNearestTo(Block block) {
+        int dx = block.getX() - centerX;
+        return block.getWorld().equals(world) && dx >= -SPACING / 2 && dx < SPACING / 2;
+    }
+
     /** Whether a block is the arena's own: its floor, its roof, or in the room between them. */
     static boolean isItsOwn(int dx, int dy, int dz) {
         return Math.abs(dx) <= HALF_LENGTH && dy >= 0 && dy <= ROOF_DY && Math.abs(dz) <= HALF_WIDTH;

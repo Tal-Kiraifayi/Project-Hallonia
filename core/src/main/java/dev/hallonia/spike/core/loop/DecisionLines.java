@@ -195,9 +195,17 @@ public final class DecisionLines {
 
     /** A row of the events table decided, without asking anyone; its tier is the table's, 1 (spike E-06, section 5). */
     public static LogLine tableRow(Instant t, String companion, TableRow row) {
+        return tableRow(t, companion, row, 1);
+    }
+
+    /** @param times how many refused orders the line stands for, this one the newest: written only if more than one */
+    static LogLine tableRow(Instant t, String companion, TableRow row, int times) {
         Map<String, Object> fields = new LinkedHashMap<>();
         fields.put("row", row.row());
         fields.put("decision", row.decision());
+        if (times > 1) {
+            fields.put("times", times);
+        }
         return new LogLine(t, LogLine.Kind.TABLE_ROW, companion, LogLine.Tier.TABLE, fields);
     }
 

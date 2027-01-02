@@ -123,6 +123,8 @@ public final class GatherWood implements Errand {
     private final Set<Block> skippedFeet = new HashSet<>();
     /** The trees of which the owner has been told that they kept changing, by foot. */
     private final Set<Block> toldKeptChanging = new HashSet<>();
+    /** True from the log's line that it waits for a dead owner to replant until that wait is over. */
+    private boolean waitsToReplant;
     /** Sentences for the owner's last line, about trees it could not finish as it should. */
     private final List<String> notesForOwner = new ArrayList<>();
     private int logsLeftStanding;
@@ -335,7 +337,7 @@ public final class GatherWood implements Errand {
         int standing = logsLeftInTreeInHand();
         // After the last refusal of a tree, a plot or a planting nothing more is asked of blocks, so nothing is planted
         // either; refused items alone do not stop it, and a planting is still asked.
-        if (!tree.footStands() && !refusedWork.blocksAreTooMuch() && replant(worker) == Planting.Result.CANCELLED) {
+        if (!tree.footStands() && !refusedWork.blocksAreTooMuch() && isStillToPlant(replant(worker))) {
             return true;
         }
         worker.say().accept(String.format(Locale.ROOT, "finished the %s: cut %s, left %d out of reach",
@@ -352,6 +354,11 @@ public final class GatherWood implements Errand {
         // not of whatever tree might be next.
         boolean packFull = logLeftForWantOfRoom || !Pickup.hasRoomFor(worker.pack(), cut, 1);
         return !packFull || stop(worker, Stop.PACK_FULL);
+    }
+
+    /** Set aside inside the question, or its owner dead: the sapling is in the pack, and it plants once it goes on. */
+    private static boolean isStillToPlant(Planting.Result planted) {
+        return planted == Planting.Result.CANCELLED || planted == Planting.Result.OWNER_DEAD;
     }
 
     /** A tree left with its foot standing is not tried again in this errand. */
@@ -445,11 +452,20 @@ public final class GatherWood implements Errand {
         Block foot = tree.foot();
         String name = Toolbelt.name(new ItemStack(sapling));
         Planting.Result planted = Planting.plant(worker, foot, sapling, sapling.createBlockData(), pauses);
+        if (planted == Planting.Result.OWNER_DEAD) {
+            // Comes back on each tick until they are alive: nothing to tell, and one line in the log as it begins.
+            if (!waitsToReplant) {
+                waitsToReplant = true;
+                worker.say().accept("waits to replant where the trunk stood: " + ProtectedPlaces.WHY_IT_WAITS);
+            }
+            return planted;
+        }
+        waitsToReplant = false;
         worker.say().accept(switch (planted) {
             case NOTHING_TO_PLANT -> "no " + name + " to replant";
             case CANNOT_GROW_THERE -> "could not replant where the trunk stood";
             case PROTECTED, OWNER_AWAY -> "not allowed to replant where the trunk stood";
-            case CANCELLED -> "set aside before it replanted";
+            case CANCELLED, OWNER_DEAD -> "set aside before it replanted";
             case SEED_SPENT -> "another plugin changed the " + name + " as it was planted";
             case PLANTED -> REPLANTED_PREFIX + name + " at " + foot.getX() + " " + foot.getY() + " " + foot.getZ();
         });
@@ -537,7 +553,10 @@ public final class GatherWood implements Errand {
         return pickup.taken(Tree::isTrunk);
     }
 
-    /** A leaf broken out of the way: the time allowed for the walk or for the drop starts again. */
+    /**
+     * A leaf broken out of the way, or the hand waiting for a dead owner: the time allowed for the walk or for the drop
+     * starts again.
+     */
     private void madeHeadway() {
         walk.restartClock();
         drops.restartClock();

@@ -80,6 +80,8 @@ gives no token figure; the other three then end at the log's last line, and the 
   a minute of the words that give no job ([LIM-36](known-issues.md)). It counts once in `O`, as the orders it stands for
   came one after another with no line of `D` of that companion between them, and only the first after a decision counts.
   A count of typed orders adds `times`, or 1 without it; `decision_log_measures.py` counts lines.
+- **A `table_row` line of row 1 with `times`** stands for that many refused orders in the same way: a count of refusals
+  adds `times`, or 1 without it.
 - **A merged timer** writes no line (contract, section 5), so it is in no count.
 
 ## 3. Where each field comes from

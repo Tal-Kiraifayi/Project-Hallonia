@@ -636,6 +636,76 @@ class DecisionLogTest {
         assertEquals(List.of("table_row", "order_received"), kinds());
     }
 
+    private void refused(int orders) {
+        for (int order = 1; order <= orders; order++) {
+            loop.triagedAndRefused(KEY, Triage.Decision.START_NOW_SHELVING_JOB);
+        }
+    }
+
+    /** LIM-36: clicks on the request screen are no commands, so the game doesn't bound how many are refused. */
+    @Test
+    void ofRefusedOrdersTenAMinuteAreWritten_andTheRestCountedInOneLine() {
+        companionHere();
+        game.logged.clear();
+        refused(1000);
+        assertEquals(10, linesOf("table_row").size());
+        linesOf("table_row").forEach(line -> assertKeys(line, "row", "decision"));
+        moveClock(Duration.ofMinutes(1));
+        refused(1);
+        List<Map<String, Object>> rows = linesOf("table_row");
+        assertEquals(12, rows.size());
+        assertKeys(rows.get(10), "row", "decision", "times");
+        assertEquals(List.of(T0, "1", "start_now_shelving_job", 990),
+                List.of(rows.get(10).get("t"), rows.get(10).get("row"), rows.get(10).get("decision"),
+                        rows.get(10).get("times")));
+        assertKeys(rows.get(11), "row", "decision");
+    }
+
+    /** A click that led to work keeps its lines, and the count of those refused before it comes first. */
+    @Test
+    void aJobTakenOnAfterManyRefusedHasItsLines() {
+        companionHere();
+        refused(12);
+        game.logged.clear();
+        loop.triaged(KEY, Triage.Decision.START_NOW);
+        loop.typedOrderRaisedVersion(KEY, new TypedOrder("craft", Map.of("item", "stick"), Outcome.STARTED));
+        assertEquals(List.of("table_row", "table_row", "order_typed"), kinds());
+        assertEquals(2, lines().getFirst().get("times"));
+    }
+
+    /** Each has its own count: clicks refused don't use up the lines of follow and hold, nor the other way round. */
+    @Test
+    void refusedOrdersAndFollowAndHoldAreCountedApart() {
+        companionHere();
+        refused(10);
+        game.logged.clear();
+        typed("follow");
+        assertEquals(List.of("table_row", "order_typed"), kinds());
+        followAndHold(20);
+        refused(1);
+        game.logged.clear();
+        loop.companionEnded(KEY, DecisionLines.Ended.LEFT);
+        assertEquals(Set.of("table_row", "order_typed", "companion_ended"), Set.copyOf(kinds()));
+        assertEquals(3, kinds().size());
+        assertEquals("companion_ended", kinds().getLast());
+    }
+
+    /** The limit is for what a player gives: a refused order of the AI's has its line. */
+    @Test
+    void anAisRefusedOrderHasItsTableRow_alsoWhileItsOwnersAreOnlyCounted() {
+        companionHere();
+        refused(10);
+        request("get some wood");
+        Object eventId = delivered().get("event_id");
+        game.entryPoint = word -> {
+            loop.triagedAndRefused(KEY, Triage.Decision.START_NOW_SHELVING_JOB);
+            return FakeGame.passing(word);
+        };
+        game.logged.clear();
+        order(eventId, "follow");
+        assertEquals(List.of("table_row", "order_received"), kinds());
+    }
+
     /** A clock set back does not silence the log until it has caught up. */
     @Test
     void aClockSetBackBeginsANewMinute() {

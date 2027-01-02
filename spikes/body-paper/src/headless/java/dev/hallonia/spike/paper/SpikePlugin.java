@@ -70,7 +70,7 @@ public final class SpikePlugin extends CompanionPlugin {
             return;
         }
         startAiLoop(StartMode.DEMO);
-        refuseUnheldBodies();
+        registerBodyRules();
         giveBedsBack();
         Bukkit.getPluginManager().registerEvents(new RecipeBook.Reloads(), this);
         Bukkit.getPluginManager().registerEvents(new ShieldRule((body, damage) -> { }), this);
@@ -83,7 +83,7 @@ public final class SpikePlugin extends CompanionPlugin {
      * Bodies are still held and marked beds still given back, as in the checks.
      */
     private void startServerTime(int job) {
-        refuseUnheldBodies();
+        registerBodyRules();
         giveBedsBack();
         Bukkit.getPluginManager().registerEvents(new ShieldRule((body, damage) -> { }), this);
         ServerTimeRun run = new ServerTimeRun(getLogger(), Bukkit.getWorlds().getFirst(), heldBodies(), bedMarks(),

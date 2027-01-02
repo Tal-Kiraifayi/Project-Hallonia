@@ -459,9 +459,14 @@ public final class Sleep {
      * gets to a bed, as a yes is not kept and a bed that is refused is not walked to again tonight. Other plugins'
      * listeners run inside the question and may end this sleep, kill or move the body, or change the bed, so all that
      * is looked at again ({@link BedVerdict}). False if it does not lie down now. The bed is then left out already,
-     * unless the sleep was ended inside the question without a no: then nothing is done with the answer.
+     * unless the sleep was ended inside the question without a no: then nothing is done with the answer. While the
+     * owner is dead nobody is asked: it stands beside the bed, which is not left out.
      */
     private boolean ownerMayUseTheBed(Mannequin body, FollowSteering steering) {
+        if (places.get().mustWaitToAskAbout(bed)) {
+            steering.stop();
+            return false;
+        }
         Block asked = bed;
         Location stood = body.getLocation();
         Answer answer = askedOfTheOwner(asked);
@@ -494,7 +499,8 @@ public final class Sleep {
         if (owners.mayUse(head)) {
             return Answer.YES;
         }
-        return owners.canBeAskedAbout(head) ? Answer.NO : Answer.NO_ANSWER;
+        // Gone, or dead by the end of the question: no refusal of theirs, so the bed is not closed for the night.
+        return owners.canBeAskedAbout(head) && !owners.ignoresClicks() ? Answer.NO : Answer.NO_ANSWER;
     }
 
     /** The bed it went to failed it: the next step chooses among the others, unless enough have failed. */

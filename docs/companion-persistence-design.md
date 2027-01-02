@@ -58,8 +58,9 @@ After a loss, the next join makes a new companion: full health, new hunger, a ne
 - [f] `DemoMode.java:387-389`; `CompanionSession.java:159-173`. Since slice 1c the pack goes along (section 7).
 - [r] `BodyPresence.java:242` (`remakeInPlace`); the companion object stays, so all it has stays.
 - [x] `CompanionSession.java:289-312`; `CompanionReplacement.java:34-45`; `DemoCompanion.java:185` and 198-206. This
-  is the one path today that moves a pack; what the new pack does not take is dropped beside the owner. Its rule
-  is the one to keep: nothing lost, nothing doubled, the owner told.
+  is the one path today that moves a pack. Nothing is dropped: if a slot is not surely in the new pack, the new
+  companion has the old one's pack itself (TD-40). Its rule is the one to keep: nothing lost, nothing doubled, the
+  owner told.
 - [d] `DemoCompanion.java:724-734` (`lettingGo`) leaves the pack as it is, but for a meal's piece, which it puts
   back (731). That the dead body drops nothing of what
   it wears is read for the mod (`IronKit.java:114-115`) and Tested on it (`pack_kept_over_its_death`, GitHub run 53094152712: no item lying in the arena), and a Hypothesis on Paper; if it did, the next body,
@@ -167,14 +168,15 @@ it is not in the session the stored copy has the word, and a companion is made f
    attachment is marked to be copied on death (S6).
 9. **The companion picks up, breaks, crafts or smelts, then a crash.** Open, as for any player: the chunk and the
    player's file are saved at different moments (S4), so an item can be in both or in neither.
-10. **Overflow dropped beside the owner at a replacement.** Open, as window 9; it also despawns after 5 minutes.
+10. **A replacement whose new pack does not take an item.** Closed: nothing is dropped beside the owner any more; the
+    new companion then has the old one's pack itself (TD-40; its checks have not run yet).
 11. **An operator copies, resets or edits a player's file,** or has the saving of players off (S3). The pack
     follows the file, as the ender chest does; a reset player gets a new kit.
 12. **Until slice 2: a log-out, a stop or a crash, also while a companion is put away.** A loss, as LIM-5 today.
 13. **A companion put away in the middle of a meal.** The piece in its hand goes with the body unless the meal
     is ended first (slice 1a, T1); with a full pack the piece falls at its feet (`Meal.java:241-262`).
 
-Windows 9 and 10 are the game's own; a player and an operator know them from their own inventory.
+Window 9 is the game's own; a player and an operator know it from their own inventory.
 
 ## 5. As a player and as a server operator
 
@@ -271,10 +273,12 @@ the rule of section 6. 1c is the replacement's hand-over (`CompanionReplacement`
   untouched), the new one is put in the session and has the word, and only then is the old pack retired and the meal's
   leftovers moved (`MemberMaker.Staged.handOver`, the answer of `stage`: nothing is retired that was not staged, and a maker that forgot `stage` stops fresh, the old one stays with its pack; a maker that keeps nothing says `nothingToKeep`). What a stopped or refused fresh has already done is what ends before the
   pack is tried: the meal in hand is settled, the jobs are forgotten and the screens are closed.
-- **The same hole in the replacement.** `SlotHandOver`, which hands over the pack of a companion replaced after its
-  tick kept throwing (`CompanionReplacement`), cannot say no: a write that landed and threw, with a look that threw,
-  is held and dropped both (doubled); a write that never landed with both drops refused leaves the item in the
-  retired pack (lost). Not changed here; the staging could serve it too (known issue TD-40).
+- **The same hole in the replacement, closed** (known issue TD-40). The hand-over of the pack of a companion replaced
+  after its tick kept throwing (`CompanionReplacement`) could not say no: a write that landed and threw, with a look that
+  threw, was held and dropped both (doubled); a write that never landed with both drops refused left the item in the
+  retired pack (lost). It now uses the same staging. On a no it can't stop as `fresh` does, since the old body is gone
+  by then, so the staged copies are thrown away and the new companion has the old one's pack itself, as with items in
+  doubt. Nothing is dropped. Two checks stage the double faults (Hypothesis: not run yet).
 - **With slice 1b.** `fresh` while put away ends that putting away: a return an AI app's contact asked for just
   before names its number, which the session no longer has, so nobody is brought back and no second body is made.
   The loop is told the old one ended and a new one made, so the new one is here and no `returned` event is told for

@@ -1,5 +1,6 @@
 package dev.hallonia.spike.core.loop;
 
+import dev.hallonia.spike.core.Backlog;
 import dev.hallonia.spike.core.Presence;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -64,8 +65,8 @@ public record Snapshot(Companion companion, Owner owner) {
     public record Companion(String name, Presence presence, Place at, Double health, Double maxHealth, int food,
                             HungerState hungerState, Order order, Walking walking, Job job, List<WaitingJob> waitingJobs,
                             Map<String, Integer> pack, String held, String fighting) {
-        /** The backlog holds at most 8 (contract, section 2; {@code Backlog.MOST_WAITING}). */
-        public static final int MOST_WAITING_JOBS = 8;
+        /** What the backlog holds, and the job kept over a death with a full one (contract, section 2). */
+        public static final int MOST_WAITING_JOBS = Backlog.MOST_WAITING + 1;
 
         Map<String, Object> toMap() {
             Map<String, Object> map = new LinkedHashMap<>();

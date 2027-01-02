@@ -43,7 +43,7 @@ final class ProtectedFurnaceChecks {
                 new FurnaceTakenAwayDuringTheAsk(), new ChestOpenedDuringTheAsk(false),
                 new ChestOpenedDuringTheAsk(true), new PauseDuringTheAsk(),
                 new RefusalThatCannotBeToldIsAskedAgain(), new YesEndsWhenTheJobIsSetAside(),
-                new AdventurerUsesAndSpectatorDoesNot());
+                new AdventurerUsesAndSpectatorDoesNot(), new FurnaceWaitsForADeadOwner());
     }
 
     /** A scene with a furnace in reach, logs in the pack, and a plugin that refuses what the owner clicks on. */
@@ -98,8 +98,8 @@ final class ProtectedFurnaceChecks {
             return ProtectedPlaces.refusal(companion.name(), "the furnace", put);
         }
 
-        /** Everything the refusal leaves alone: the three slots, the pack, and what the owner was told. */
-        final void expectLeftAloneAndToldOnce() {
+        /** The three slots and the pack are as they were staged. */
+        final void expectLeftAlone() {
             FurnaceInventory slots = slots();
             expect(Items.isNothing(slots.getSmelting()), "the furnace's input slot is not empty: " + slots.getSmelting());
             expect(slots.getFuel() != null && slots.getFuel().getType() == Material.COAL
@@ -108,6 +108,11 @@ final class ProtectedFurnaceChecks {
                     && slots.getResult().getAmount() == DONE, "the furnace's result changed: " + slots.getResult());
             expectEqual(LOGS, inPack(Material.OAK_LOG), "logs in the pack");
             expectEqual(0, inPack(Material.CHARCOAL), "charcoal in the pack");
+        }
+
+        /** Everything the refusal leaves alone: the three slots, the pack, and what the owner was told. */
+        final void expectLeftAloneAndToldOnce() {
+            expectLeftAlone();
             List<String> told = heardSince(heard);
             String sentence = refusal();
             expectEqual(1L, told.stream().filter(sentence::equals).count(), "times the owner was told \"" + sentence
@@ -389,6 +394,86 @@ final class ProtectedFurnaceChecks {
         private int input() {
             ItemStack smelting = slots().getSmelting();
             return Items.isNothing(smelting) ? 0 : smelting.getAmount();
+        }
+    }
+
+    /**
+     * HAL-DEF-38: the game ignores a dead player's clicks, so nobody is asked for one. Written to fail on the code
+     * before the change, which asks for a dead owner, is refused and ends the smelt. Hypothesis: not run yet.
+     */
+    private static final class FurnaceWaitsForADeadOwner extends RefusedScene {
+        private static final int DEAD_FOR = 80;
+        private int deadSince = -1;
+        private int waits;
+
+        @Override
+        public String id() {
+            return "furnace_waits_while_its_owner_is_dead_and_is_used_once_they_are_alive";
+        }
+
+        @Override
+        public String claim() {
+            return "A smelt at a furnace whose owner is dead for 80 ticks, where a plugin would refuse: no question is"
+                    + " raised, the furnace and the pack are as they were, no refusal is told and the smelt is still in"
+                    + " hand. Alive, they are asked for once, die inside the question and are refused: that no is none,"
+                    + " and it waits again. Alive again, and now allowed, they are asked for once more, and the 3 logs"
+                    + " go into the furnace";
+        }
+
+        @Override
+        Outcome play(int tick) {
+            if (tick < START_AT) {
+                // The scene plays from one tick before: its owner is alive then, and no smelt is in hand yet.
+                return null;
+            }
+            if (tick == START_AT) {
+                heard = heard();
+                player.die();
+                expect(companion.start(new SmeltErrand("charcoal", SmeltErrand.ALL, RecipeBook.ofServer(),
+                        FuelRule.withPlanksBeforeLogs())), "cannot stage: the smelt was not taken on");
+                return null;
+            }
+            if (player.asPlayer().isDead()) {
+                endTheWaitWhenItIsLongEnough(tick);
+                return null;
+            }
+            expect(companion.workload().hasErrand(), "the smelt ended");
+            if (companion.workload().hasErrand()
+                    && log.stream().noneMatch(line -> line.startsWith(SmeltErrand.PUT_PREFIX))) {
+                return null;
+            }
+            expectEqual(2, waits, "waits for a dead owner");
+            expectEqual(1, plugin.refusals(), "times the plugin refused");
+            expectEqual(1, plugin.allowed(), "times the plugin allowed");
+            expectEqual(List.of(), plugin.strays(), "other events of the owner");
+            expectEqual(0, inPack(Material.OAK_LOG), "logs in the pack");
+            expectNoRefusalTold();
+            return finish();
+        }
+
+        private void endTheWaitWhenItIsLongEnough(int tick) {
+            deadSince = deadSince < 0 ? tick : deadSince;
+            if (tick < deadSince + DEAD_FOR) {
+                return;
+            }
+            expectEqual(waits, plugin.refusals() + plugin.allowed(), "questions by the end of wait " + (waits + 1));
+            expectLeftAlone();
+            expect(companion.workload().hasErrand(), "the smelt ended while its owner was dead");
+            expectNoRefusalTold();
+            waits++;
+            deadSince = -1;
+            if (waits == 1) {
+                plugin.duringTheNextAsk(player::die);
+            } else {
+                plugin.allow();
+            }
+            player.revive();
+        }
+
+        /** The line at the start, "Ranger will smelt all the charcoal they can.", is as ever. */
+        private void expectNoRefusalTold() {
+            expect(heardSince(heard).stream().noneMatch(line -> line.contains("furnace") || line.contains("cannot")),
+                    "the owner was told " + heardSince(heard));
         }
     }
 

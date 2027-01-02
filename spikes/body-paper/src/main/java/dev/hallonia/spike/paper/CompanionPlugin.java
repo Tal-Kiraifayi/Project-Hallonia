@@ -9,6 +9,7 @@ import dev.hallonia.spike.core.StartMode;
 import dev.hallonia.spike.core.TickParts;
 import dev.hallonia.spike.core.loop.LoopSettings;
 import dev.hallonia.spike.paper.body.BodyEntry;
+import dev.hallonia.spike.paper.body.FarmlandRule;
 import dev.hallonia.spike.paper.body.SavedBodies;
 import dev.hallonia.spike.paper.body.SummonRefusal;
 import dev.hallonia.spike.paper.errand.RecipeBook;
@@ -130,7 +131,7 @@ public class CompanionPlugin extends JavaPlugin {
         EarlierDataFolder.leftBehind(recordFolder, DemoMode.RIGHTS_RECORD, getLogger()::info)
                 .ifPresent(this::takeBackRightsIn);
         startAiLoop(mode);
-        refuseUnheldBodies();
+        registerBodyRules();
         giveBedsBack();
         Bukkit.getPluginManager().registerEvents(new RecipeBook.Reloads(), this);
         RecordUse use = RecordUse.LIVE;
@@ -190,12 +191,14 @@ public class CompanionPlugin extends JavaPlugin {
     /**
      * In every mode: a mannequin with the companion's tag enters only if its id is held ({@link BodyEntry}), and one
      * that came back from a save is removed and logged ({@link SavedBodies}). A command that would summon one is
-     * refused before it runs, with a line ({@link SummonRefusal}).
+     * refused before it runs, with a line ({@link SummonRefusal}). A companion's body tramples no farmland
+     * ({@link FarmlandRule}).
      */
-    final void refuseUnheldBodies() {
+    final void registerBodyRules() {
         Bukkit.getPluginManager().registerEvents(new BodyEntry(heldBodies), this);
         Bukkit.getPluginManager().registerEvents(savedBodies, this);
         Bukkit.getPluginManager().registerEvents(new SummonRefusal(), this);
+        Bukkit.getPluginManager().registerEvents(new FarmlandRule(), this);
         savedBodies.atStart(Bukkit.getWorlds());
     }
 

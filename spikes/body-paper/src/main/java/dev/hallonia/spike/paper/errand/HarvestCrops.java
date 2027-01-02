@@ -41,10 +41,13 @@ import org.bukkit.inventory.ItemStack;
  *
  * <p>It harvests and plants only what its owner may (issue 511). A refused plot is left and another tried; the third
  * refusal, of a harvest or of a planting, ends the errand ({@link RefusedWork}). With only refused crops left ripe it
- * does not say that there is none.
+ * does not say that there is none. While its owner is dead it asks nobody: it waits at the plot, without end, until
+ * they are alive or gone.
  *
- * <p>Known limits: it walks in a straight line across the field; a jump onto farmland can trample it, as
- * any mob's can. Wheat sometimes drops no seed, and then that plot stays empty unless the pack had a seed.
+ * <p>It walks in a straight line across the field. A jump or a drop onto farmland does not trample it
+ * ({@link dev.hallonia.spike.paper.body.FarmlandRule}).
+ *
+ * <p>Known limit: wheat sometimes drops no seed, and then that plot stays empty unless the pack had a seed.
  * The planting itself, and its platform notes, are in {@link Planting}.
  */
 public final class HarvestCrops implements Errand {
@@ -112,6 +115,8 @@ public final class HarvestCrops implements Errand {
     private WalkToSpot walk;
     private Material crop;
     private int harvested;
+    /** True from the log's line that it waits for a dead owner to replant until that wait is over. */
+    private boolean waitsToReplant;
     /** Set when it stops; null until then. */
     private ErrandEnding ending;
 
@@ -303,6 +308,10 @@ public final class HarvestCrops implements Errand {
 
     /** Walks to what dropped, nearest first, then plants the plot again and looks for the next plant. */
     private boolean collect(Worker worker) {
+        if (worker.owner().protectedPlaces().mustWaitToAskAbout(plot)) {
+            // What dropped may not be picked up while its owner is dead, so the time for it does not run.
+            stepTicks--;
+        }
         List<Item> lying = drops.lyingNear(worker, Workplaces.middleOf(plot));
         if (!lying.isEmpty() && stepTicks > COLLECT_BUDGET) {
             lying.forEach(drops::giveUp);
@@ -313,22 +322,35 @@ public final class HarvestCrops implements Errand {
             worker.steering().closeIn(lying.getFirst().getLocation(), PICKUP_DISTANCE);
             return true;
         }
-        // Set aside inside the question: the seed is back in the pack, and it plants when it is taken up again.
-        if (replant(worker) != Planting.Result.CANCELLED) {
+        // Set aside inside the question, or its owner dead: the seed is in the pack, and it plants once it goes on.
+        if (!isStillToPlant(replant(worker))) {
             go(Step.SEEK);
         }
         return true;
+    }
+
+    private static boolean isStillToPlant(Planting.Result planted) {
+        return planted == Planting.Result.CANCELLED || planted == Planting.Result.OWNER_DEAD;
     }
 
     /** The same crop goes back on the plot, if the pack has its seed and the game lets it grow there. */
     private Planting.Result replant(Worker worker) {
         Material seed = Crops.seedFor(crop);
         Planting.Result planted = Planting.plant(worker, plot, seed, crop.createBlockData(), pauses);
+        if (planted == Planting.Result.OWNER_DEAD) {
+            // Comes back on each tick until they are alive: nothing to tell, and one line in the log as it begins.
+            if (!waitsToReplant) {
+                waitsToReplant = true;
+                worker.say().accept("waits to replant the " + describe() + ": " + ProtectedPlaces.WHY_IT_WAITS);
+            }
+            return planted;
+        }
+        waitsToReplant = false;
         worker.say().accept(switch (planted) {
             case NOTHING_TO_PLANT -> "no " + Toolbelt.name(new ItemStack(seed)) + " to replant the " + describe();
             case CANNOT_GROW_THERE -> "could not replant the " + describe();
             case PROTECTED, OWNER_AWAY -> "not allowed to replant the " + describe();
-            case CANCELLED -> "set aside before it replanted the " + describe();
+            case CANCELLED, OWNER_DEAD -> "set aside before it replanted the " + describe();
             case SEED_SPENT -> "another plugin changed what was planted: the " + describe();
             case PLANTED -> "replanted the " + describe();
         });
