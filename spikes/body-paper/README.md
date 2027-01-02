@@ -479,6 +479,9 @@ The checks of story S0.2.5, the decision log (`DecisionLogChecks`, and through t
 | `life_book_pages_after_a_death_a_login_and_a_restart` | The pages are there while the companion is dead, after the next login, after the plugin's stop and start, and after `/companion fresh`. Fails on pages not in the record, or not handed over. Not run yet |
 | `life_book_takes_nothing_from_another_players_or_a_forged_copy` | A player who writes in somebody else's copy, in a book of the same name and pages without our mark, or in one whose mark is no text, changes no stored page, and no such book is renewed. Fails if the writer is not compared with the mark. Not run yet |
 | `life_book_stale_copy_puts_no_old_page_back` | An old copy is opened, renewed in the hand, and page 5 is written: it is kept, and page 4 stays as written since. Fails if all six pages are taken. Not run yet |
+| `life_book_opened_as_it_is_renewed_puts_no_old_page_back` | The same copy opened just after its renewal, by a client that still shows the old pages. Fails if only the server's pages count as opened. Not run yet |
+| `life_book_signed_copy_empties_no_page` | "Sign" in a copy: the stored pages stay, the writer is told once, the item in hand is not signed, and what it would have become is not known for ours. Fails if the new data are read without asking whether they have writable pages. Not run yet |
+| `life_book_page_is_emptied_by_its_owner_alone` | A book sent without page 6 and with nothing but codes on page 4 changes neither, and both are named to the owner; after that, a page 4 sent blank is blank, though an older renewal had it blank too. Not run yet |
 | `life_book_slot_gives_copies_and_never_empties` | In the pack's window a left click gives a copy, one a second, that doesn't stack; a right click closes the window and shows the book; shift-click, number key and drop key take nothing; the book stays. Not run yet |
 | `life_book_in_hand_is_renewed_once_a_second` | With a page that changes each tick, the copies in both hands are renewed with at least a second between two renewals, and one elsewhere in the inventory stays as it was. Not run yet |
 | `life_book_keeps_nothing_while_the_companion_stands_still` | While the pack can't be saved, the writer is told that nothing could be kept, and no page is changed. Not run yet |
@@ -758,8 +761,8 @@ Thirteen checks more, the job after a death (the eight `job_after_death_` rows) 
 (the five `decision_log_death_` rows before fresh, before it leaves, before a hold, before a new job, and told at its
 tick): 868 in all, 864 expected to pass, the same 4 known gaps. Not compiled and not run yet.
 
-Eleven checks more, the Book of Life as an item (the `life_book_` rows in the table of the loop's checks): 879 in all,
-875 expected to pass, the same 4 known gaps. Not compiled and not run yet.
+Fourteen checks more, the Book of Life as an item (the `life_book_` rows in the table of the loop's checks): 882 in
+all, 878 expected to pass, the same 4 known gaps. Not run yet.
 
 | Check | What it shows |
 |---|---|

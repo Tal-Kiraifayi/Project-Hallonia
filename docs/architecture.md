@@ -200,7 +200,7 @@ keeps what one owner's book needs of it and reads only what is new;
 [LifeBook](../core/src/main/java/dev/hallonia/spike/core/loop/LifeBook.java) makes the pages, all of them plain text; and
 [OwnerPages](../core/src/main/java/dev/hallonia/spike/core/OwnerPages.java) holds the six the owner writes, with their
 limits, in the pack's stored record. On Paper `LifeBookItem` is the item and how it is known for ours, and `LifeBooks` its
-clicks, the copies, their renewal and its owner's edits. Not compiled and not run yet.
+clicks, the copies, their renewal and its owner's edits. Not run yet.
 
 A companion whose tick still throws after its new body is replaced (`CompanionReplacement`, made by `CompanionMaker` for
 the session). The new `DemoCompanion` takes the old one's place through the core's `BodyPresence.takeThePlaceOf`, goes

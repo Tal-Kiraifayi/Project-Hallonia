@@ -19,8 +19,8 @@ New on 2027-01-01. Nobody has played it, and the server checks that back it have
 
 | Result | Cases |
 |---|---|
-| Not run | 16 |
-| **Total** | **16** |
+| Not run | 17 |
+| **Total** | **17** |
 
 ## Cases
 
@@ -45,3 +45,4 @@ Ranger. Times are real seconds. `<place>` is three numbers, as in "120, 64, -310
 | BOK-14 | Somebody else with your copy | A second player holds a copy of yours, reads it, writes on page 4, "Done", and opens it again | They can read all of it. What they wrote is gone, in the copy and in your book | P-08 | Not run | | Needs two clients. Backed by `life_book_takes_nothing_from_another_players_or_a_forged_copy`. |
 | BOK-15 | Nobody buys it | With copies in your inventory, open the window of a librarian of the highest level and of a wandering trader. Put a copy and an empty book and quill in a crafting grid | No trade takes the copy, and the grid makes nothing | P-08 | Not run | | Backed by `life_book_is_wanted_by_nobody`. |
 | BOK-16 | The book with places and words off | As BOK-07, then read the book in the pack and hold an old copy | No place and nothing that you asked the AI in the book, nor in the old copy a second or two after you hold it | P-08 | Not run | | |
+| BOK-17 | Signing a copy | With text on pages 4 and 5, hold a copy and right-click. Write on page 6, press "Sign", give a title and sign. Look at the copy in your hand, open it, then read the book in the pack | You are told: "The Book of Life can't be signed, so nothing of this was kept. Write again, and press \"Done\"." Pages 4 and 5 are as they were, page 6 is blank, and the copy can still be written in | P-08 | Not run | | Backed by `life_book_signed_copy_empties_no_page`. |

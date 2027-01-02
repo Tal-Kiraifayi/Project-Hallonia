@@ -2,7 +2,7 @@
 
 Status: the layout, the free copies, the kept log and the job after a death are **Confirmed** (the owner, 2027-01-01,
 section 1). How they are built, sections 3 to 7, and what section 2 marks so are **Proposed**. Nothing on this page is Tested but delivery 1
-(section 7); deliveries 2 and 3 are written and not run, delivery 3 not compiled either. Statements about the game's or
+(section 7); deliveries 2 and 3 are written, compile and pass their unit tests, and have had no server run. Statements about the game's or
 our own code were read by a design spike on 2027-01-01 and not run, sizes were computed by its script.
 
 Every companion gets a book: name and first day, every visit, facts about them, six pages for its owner to write on,
@@ -124,7 +124,15 @@ do nothing in V1.
 
 - Plain text only: formatting codes, control characters and halves of characters are left out, and blanks at the end.
 - A page is changed only if it differs from what its writer had opened. So "Done" in an old copy changes the page
-  written there and puts no older page back.
+  written there and puts no older page back. Opened within a second after a renewal, the client may still show the
+  older pages, so those count as opened too. The price: a page put back to its older text in that second is not taken.
+- **A page that had text becomes blank only if its owner sent it blank.** One that is missing from what was sent (the
+  client leaves out blank pages at a book's end), or has nothing in it that can be kept, stays as it was, and the writer
+  is told. One case can't be told apart: on a server with the game's text filter on, a page that the filter blocks whole
+  comes as a blank one.
+- **A copy can't be signed.** "Sign" sends all pages, but in the event's new data the game has taken out the writable
+  ones: nothing is kept, and the writer is told. Paper changes the item only for a book and quill, so no signed copy
+  comes to be; if one did, it would have no writable pages and not count as the Book of Life. Read in the code, not run.
 - Another player's "Done" changes nothing, and neither does a book without our mark, whatever its name. Someone who can
   make items with any data could give one our mark with their own id: it does no more than a copy they could take.
 - Nothing is kept while the companion stands still because its pack can't be saved, or is not there; the writer is told.
@@ -193,7 +201,7 @@ outcome. Proposed:
 |---|---|---|
 | 1 | The error table; codes to the log and the AI. Built; Tested on Paper in server run 193 at 2f4ab26c (GitHub run 53217059412), 2027-01-01, and its lines on the mod | 200 to 300 lines |
 | 2 | The log: always on, the four kinds, the backward read, `/companion book`. The job after a death (put here by this page, Proposed), a step of its own. Written for Paper, not run | 250 to 400 lines, without the job; written: about 600 with comments, 420 without; the job about 100 more |
-| 3 | The book, its guards, its [played cases](manualTest_companionBook.md). Written for Paper, not compiled and not run | 400 to 600 lines; written: about 790 with comments, 520 without |
+| 3 | The book, its guards, its [played cases](manualTest_companionBook.md). Written for Paper, no server run yet | 400 to 600 lines; written: about 850 with comments, 560 without |
 
 Undone by one revert for each. Server checks for delivery 3 cover at least: the page limits, an edit by the owner and
 by another, the pages after a restart and after a death, no trade that wants the book, and the fullest chest and pack
