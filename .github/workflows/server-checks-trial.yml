@@ -13,10 +13,10 @@ permissions:
   contents: read
 
 env:
-  # small fixes: farmland, pack hand-over, dead owner, three bounds, at be7bc2edd5b2d21e8ca9497ba03152aad25c35c2. Five passes of Paper, five of NeoForge and five of the normal start.
-  BASELINE: be7bc2edd5b2d21e8ca9497ba03152aad25c35c2
+  # small fixes again: tests no longer hear each other, at ed81da5663dcd5ed71c584fb5e0472805aa30b10. Five passes of Paper, five of NeoForge and five of the normal start.
+  BASELINE: ed81da5663dcd5ed71c584fb5e0472805aa30b10
   # The data reload check runs alone, four times, on the same commit.
-  RELOAD_COMMIT: be7bc2edd5b2d21e8ca9497ba03152aad25c35c2
+  RELOAD_COMMIT: ed81da5663dcd5ed71c584fb5e0472805aa30b10
   PAPER_JAR: paper-26.3-273.jar
   PAPER_SHA256: 2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364
 
