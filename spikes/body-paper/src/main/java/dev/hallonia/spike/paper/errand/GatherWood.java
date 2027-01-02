@@ -123,6 +123,8 @@ public final class GatherWood implements Errand {
     private final Set<Block> skippedFeet = new HashSet<>();
     /** The trees of which the owner has been told that they kept changing, by foot. */
     private final Set<Block> toldKeptChanging = new HashSet<>();
+    /** True from the log's line that it waits for a dead owner to replant until that wait is over. */
+    private boolean waitsToReplant;
     /** Sentences for the owner's last line, about trees it could not finish as it should. */
     private final List<String> notesForOwner = new ArrayList<>();
     private int logsLeftStanding;
@@ -451,9 +453,14 @@ public final class GatherWood implements Errand {
         String name = Toolbelt.name(new ItemStack(sapling));
         Planting.Result planted = Planting.plant(worker, foot, sapling, sapling.createBlockData(), pauses);
         if (planted == Planting.Result.OWNER_DEAD) {
-            // Comes back on each tick until they are alive: nothing to tell or to log.
+            // Comes back on each tick until they are alive: nothing to tell, and one line in the log as it begins.
+            if (!waitsToReplant) {
+                waitsToReplant = true;
+                worker.say().accept("waits to replant where the trunk stood: " + ProtectedPlaces.WHY_IT_WAITS);
+            }
             return planted;
         }
+        waitsToReplant = false;
         worker.say().accept(switch (planted) {
             case NOTHING_TO_PLANT -> "no " + name + " to replant";
             case CANNOT_GROW_THERE -> "could not replant where the trunk stood";

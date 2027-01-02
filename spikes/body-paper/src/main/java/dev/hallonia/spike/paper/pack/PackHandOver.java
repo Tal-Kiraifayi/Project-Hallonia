@@ -105,8 +105,9 @@ public final class PackHandOver {
 
     /**
      * Second half, once the swap is done: from now the NEW pack has the word, and the old pack is retired. No click or
-     * tidying writes to it again, and its items are cleared, each slot on its own, a throw logged: they are copies of what the new pack holds, so what stays behind in a slot that would not clear is not
-     * a second item anybody can reach (its screens are closed and its companion is out of the session).
+     * tidying writes to it again, and its items are cleared, each slot on its own, a throw logged: they are copies of
+     * what the new pack holds, so what stays behind in a slot that would not clear is not a second item anybody can
+     * reach (its screens are closed and its companion is out of the session).
      *
      * @param write how a slot is cleared, by putting nothing in it; the checks give one that throws
      */

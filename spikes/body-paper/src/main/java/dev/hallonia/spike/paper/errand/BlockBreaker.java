@@ -205,7 +205,7 @@ public final class BlockBreaker {
         ProtectedPlaces owners = worker.owner().protectedPlaces();
         BlockData before = asked.getBlockData();
         if (owners.mustWaitToAskAbout(asked)) {
-            return waitForTheOwner(asked, before, restAfter);
+            return waitForTheOwner(worker, asked, before, restAfter);
         }
         int took = ticks;
         letGo(worker);
@@ -216,7 +216,7 @@ public final class BlockBreaker {
         }
         // The no before the look: a listener that refuses and turns the block each time would else never be heard.
         if (answer == BreakAnswer.NO && owners.mustWaitToAskAbout(asked)) {
-            return waitForTheOwner(asked, before, restAfter);
+            return waitForTheOwner(worker, asked, before, restAfter);
         }
         if (answer == BreakAnswer.NO) {
             return owners.canBeAskedAbout(asked) ? Result.PROTECTED : Result.OWNER_AWAY;
@@ -229,7 +229,12 @@ public final class BlockBreaker {
         return breakAllowed(worker, asked, answer == BreakAnswer.YES, took, restAfter);
     }
 
-    private Result waitForTheOwner(Block waitedAt, BlockData as, int restAfter) {
+    /** Comes back on each tick until they are alive; only the first of them, as the wait begins, is logged. */
+    private Result waitForTheOwner(Worker worker, Block waitedAt, BlockData as, int restAfter) {
+        if (due == null) {
+            worker.say().accept("waits to break " + name(kind) + " at " + waitedAt.getX() + " " + waitedAt.getY() + " "
+                    + waitedAt.getZ() + ": " + ProtectedPlaces.WHY_IT_WAITS);
+        }
         block = waitedAt;
         due = as;
         restWhenDue = restAfter;

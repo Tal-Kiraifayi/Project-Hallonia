@@ -113,6 +113,8 @@ public final class HarvestCrops implements Errand {
     private WalkToSpot walk;
     private Material crop;
     private int harvested;
+    /** True from the log's line that it waits for a dead owner to replant until that wait is over. */
+    private boolean waitsToReplant;
     /** Set when it stops; null until then. */
     private ErrandEnding ending;
 
@@ -334,9 +336,14 @@ public final class HarvestCrops implements Errand {
         Material seed = Crops.seedFor(crop);
         Planting.Result planted = Planting.plant(worker, plot, seed, crop.createBlockData(), pauses);
         if (planted == Planting.Result.OWNER_DEAD) {
-            // Comes back on each tick until they are alive: nothing to tell or to log.
+            // Comes back on each tick until they are alive: nothing to tell, and one line in the log as it begins.
+            if (!waitsToReplant) {
+                waitsToReplant = true;
+                worker.say().accept("waits to replant the " + describe() + ": " + ProtectedPlaces.WHY_IT_WAITS);
+            }
             return planted;
         }
+        waitsToReplant = false;
         worker.say().accept(switch (planted) {
             case NOTHING_TO_PLANT -> "no " + Toolbelt.name(new ItemStack(seed)) + " to replant the " + describe();
             case CANNOT_GROW_THERE -> "could not replant the " + describe();

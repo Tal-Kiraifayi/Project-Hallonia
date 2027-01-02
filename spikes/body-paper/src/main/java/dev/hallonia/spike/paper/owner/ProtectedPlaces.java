@@ -40,6 +40,9 @@ public interface ProtectedPlaces {
     /** Why a place is refused, as far as an event tells: it does not say which plugin refused. */
     String WHY_REFUSED = NoWayNotice.WHY_REFUSED;
 
+    /** Why a companion waits ({@link #mustWaitToAskAbout}): the end of the one line in its log as a wait begins. */
+    String WHY_IT_WAITS = "its owner is dead, and nobody is asked until they are alive";
+
     /**
      * False while the owner cannot be asked about this block: they are offline or in another world. Every question
      * below is then answered no, also if they went while it was asked, as a listener may have judged the place they
