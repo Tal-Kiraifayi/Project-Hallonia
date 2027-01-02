@@ -254,13 +254,14 @@ public final class Workload implements WorkView {
 
     /**
      * Whether the backlog has room for what a new errand would set aside: the job in hand, and one that waits for the
-     * unit in hand. With neither there is room, also when more wait than the backlog holds, as after a death. The one
-     * rule of that room, asked by {@link #takeOn} and by {@link #roomBeforeMovingFor}. It tells and logs nothing:
-     * whoever refuses tells.
+     * unit in hand. With neither there is room, but not while more wait than the backlog holds, as after a death: the
+     * next death would put the new errand on it too. So never more than one over the most wait, however often they die.
+     * The one rule of that room, asked by {@link #takeOn} and by {@link #roomBeforeMovingFor}. It tells and logs
+     * nothing: whoever refuses tells.
      */
     private boolean hasRoomForANewErrand() {
         int toSetAside = (hasErrand() ? 1 : 0) + (next == null ? 0 : 1);
-        return toSetAside == 0 || backlog.hasRoomFor(toSetAside);
+        return backlog.hasRoomFor(toSetAside);
     }
 
     /**

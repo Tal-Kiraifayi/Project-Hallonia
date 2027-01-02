@@ -77,7 +77,7 @@ it has enough. Hypothesis: about a second for each 100 MB when someone was away 
   on, once for all companions between two starts; nothing older is read for them. Each request reads back until the
   entries it tells have their whole count, or to that day, but 200 entries at most: a count cut off there says so,
   "(at least 100 times)". One read goes back 64 MB at most and one book is read at a time on the server, in chat or in
-  the pack ([LIM-37](known-issues.md)).
+  the pack, with 8 reads in line at most; one whose owner has left is dropped in its turn ([LIM-37](known-issues.md)).
   Pages 1 and 2 have the first day and the logins from the log in the same way, so no line has a visit's number: a
   login is a `companion_made` line with the reason `joined`. If a limit of days deletes old files, both begin later. If
   the bound ends the count of the logins, page 2 says "Logins: at least 20".
@@ -106,8 +106,9 @@ it has enough. Hypothesis: about a second for each 100 MB when someone was away 
   is far off. It walks there also if it was on hold before the job; the hold stands, and it holds where the job ends.
   If the job's place is too far from the owner it waits, and the owner is told where, once.
 - The jobs that waited are kept too. The job in hand comes first, before older ones. It always finds room, so the
-  backlog can hold 9 or 10 for a while; nothing new goes on it meanwhile. A new job is taken on all the same if the
-  companion has none in hand.
+  backlog of 8 can hold 9 for a while, never more, however often the companion dies: until the kept job is taken up
+  again or dropped, a new job is refused as with any full backlog, also with none in hand. That refusal has unit tests
+  and was not run on a server yet.
 - A job put aside for a follow or hold stays aside after a death, until `/companion resume`. A follow or hold that
   waited for a seed is obeyed at the death; an errand that waited for the tree or plot in hand goes first.
 - An order typed while it is dead counts as in life: after `follow` or `hold` the job waits for `/companion resume`, a

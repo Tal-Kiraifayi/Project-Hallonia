@@ -422,20 +422,36 @@ class WorkloadTest {
         assertFalse(work.walksBackToItsOwner());
     }
 
-    /** Nine wait after a death with a full backlog: with the hand empty a new job sets nothing aside. */
+    /** Nine wait after a death with a full backlog: a new job would be a tenth after the next death. */
     @Test
-    void aNewJobIsTakenOnWithTheHandEmptyHoweverManyWait() {
+    void aNewJobIsRefusedWithTheHandEmptyWhileTheKeptJobIsOverAFullBacklog() {
         fillTheBacklog();
         harvestAPlot();
         work.died();
         assertEquals(Backlog.MOST_WAITING + 1, work.waitingJobs());
         owner.told.clear();
 
-        assertTrue(work.roomBeforeMovingFor("gather"));
-        assertEquals(Outcome.STARTED, work.schedule(new Job("new job")).orElseThrow().outcome());
-        assertEquals(List.of("new job"), inHand());
-        assertEquals(Backlog.MOST_WAITING + 1, work.waitingJobs());
-        assertEquals(Outcome.REFUSED_BACKLOG_FULL, work.schedule(new Job("one too many")).orElseThrow().outcome());
+        assertFalse(work.roomBeforeMovingFor("gather"));
+        assertEquals(Outcome.REFUSED_BACKLOG_FULL, work.schedule(new Job("new job")).orElseThrow().outcome());
+        assertEquals(2, owner.told.size());
+        assertTrue(owner.told.stream().allMatch(line -> line.contains("already has 8 jobs")), owner.told.toString());
+        assertEquals(List.of(), inHand());
+        work.idle();
+        assertEquals(List.of("gather crops"), inHand());
+        assertEquals(Backlog.MOST_WAITING, work.waitingJobs());
+    }
+
+    /** Issue 579: a new job asked for after every death, before the kept one goes on, makes the backlog no longer. */
+    @Test
+    void theBacklogIsNeverLongerThanItsMostAndTheKeptJobHoweverOftenItDies() {
+        fillTheBacklog();
+        harvestAPlot();
+        for (int death = 1; death <= 5; death++) {
+            work.died();
+            assertEquals(Backlog.MOST_WAITING + 1, work.waitingJobs());
+            assertEquals("gather crops", waiting().getFirst());
+            work.schedule(new Job("new job " + death));
+        }
     }
 
     /** Killed again before it was back at its job: that job still goes on first. */

@@ -33,6 +33,7 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Future;
 import java.util.function.BiPredicate;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import org.bukkit.Bukkit;
@@ -187,8 +188,9 @@ final class PaperLoopGame implements LoopGame, LoopCompanions {
     }
 
     @Override
-    public void tellBook(UUID ownerId, String name, boolean placesAndWords, Consumer<String> owner) {
-        books.tell(ownerId, name, placesAndWords, owner);
+    public void tellBook(UUID ownerId, String name, boolean placesAndWords, BooleanSupplier isHere,
+                         Consumer<String> owner) {
+        books.tell(ownerId, name, placesAndWords, isHere, owner);
     }
 
     @Override
