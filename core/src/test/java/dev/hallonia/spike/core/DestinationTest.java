@@ -4,6 +4,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 /** Expectations: {@link Destination#near}, measured across from the cell's middle, with whole blocks of height. */
@@ -84,5 +87,31 @@ class DestinationTest {
                 }
             }
         }
+    }
+
+    /** The cells it lists are the cells it is reached at, each once, also round a point that is no cell's middle. */
+    @Test
+    void theCellsAreAllThoseItIsReachedAt() {
+        for (Destination there : List.of(nearLeader, Destination.near(0.5, 1.0, 0.5, 0.0, 0),
+                Destination.near(-3.2, 1.9, 2.05, 2.5, 1), Destination.near(0.0, -1.0, 0.0, 0.8, 2))) {
+            List<Cell> expected = new ArrayList<>();
+            for (int x = -10; x <= 10; x++) {
+                for (int y = -6; y <= 6; y++) {
+                    for (int z = -10; z <= 10; z++) {
+                        Cell cell = new Cell(x, y, z);
+                        if (there.isReachedAt(cell)) {
+                            expected.add(cell);
+                        }
+                    }
+                }
+            }
+            assertFalse(expected.isEmpty());
+            assertEquals(expected, there.cells().orElseThrow());
+        }
+    }
+
+    @Test
+    void tooManyCellsAreNotListed() {
+        assertEquals(Optional.empty(), Destination.near(0.5, 1.0, 0.5, 30.0, 1).cells());
     }
 }

@@ -10,8 +10,9 @@ import java.util.Set;
  * when the destination is beyond the search's reach: a leg of the way, never passed off as the way. Anything else
  * carries no cells at all: a search that ran out never hands over the part it had, as if it were a way.
  *
- * @param expanded how many cells the search looked beyond, for the log and the checks
- * @param lookedAt those cells, for one with no steps to walk: where it could get to; else empty
+ * @param expanded how many cells the search looked beyond, from the goal's side too, for the log and the checks
+ * @param lookedAt the cells it looked beyond from the start, for one with no steps to walk: where it could get to; else
+ *                 empty. Not all it could get to when the search gave up early ({@link WayFinder#findUnlessShutIn})
  */
 public record Route(Outcome outcome, List<Cell> steps, int expanded, Set<Cell> lookedAt) {
     public enum Outcome {
@@ -22,7 +23,7 @@ public record Route(Outcome outcome, List<Cell> steps, int expanded, Set<Cell> l
          * Empty when no cell it could reach is nearer than the start.
          */
         TOWARDS,
-        /** Every cell within reach was looked at, and none is the destination. */
+        /** No cell it could get to within reach is the destination: it looked at them all, or the goal is shut in. */
         NO_ROUTE,
         /** It stopped at its budget of cells before it could tell. */
         OUT_OF_BUDGET
@@ -48,8 +49,8 @@ public record Route(Outcome outcome, List<Cell> steps, int expanded, Set<Cell> l
                 steps.isEmpty() ? Collections.unmodifiableSet(lookedAt) : Set.of());
     }
 
-    static Route none(Outcome outcome, Set<Cell> lookedAt) {
-        return new Route(outcome, List.of(), lookedAt.size(), Collections.unmodifiableSet(lookedAt));
+    static Route none(Outcome outcome, int expanded, Set<Cell> lookedAt) {
+        return new Route(outcome, List.of(), expanded, Collections.unmodifiableSet(lookedAt));
     }
 
     /** True only for a way to the destination itself; a route towards it is not one. */

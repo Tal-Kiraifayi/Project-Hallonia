@@ -1,7 +1,8 @@
 # What a search for a way costs, and how to bound it
 
 - **Status:** Proposed. Slice 1 is built (#463) and measured: KEEP (section 4); slice 3 is built to the owner's ruling
-  (section 6), Tested on a server (GitHub run 104). Issue
+  (section 6), Tested on a server (GitHub run 104). Giving up early on a goal that is shut in is written (section 9),
+  not run. Issue
   [#458](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/458).
 - **Why:** 25 companions that search in one tick for a way that doesn't exist take 423 to 704 ms (**Tested**: [the
   server-time measurement](server-time-measurement-design.md), section 5b; HAL-DEF-24 in
@@ -50,7 +51,7 @@ If each cost what the scene's did, 102 to 169 ms (Hypothesis).
 |---|---|---|
 | Remember answers: memoisation, a caching Proxy (GoF) | [1], 17.10, is close; the game's `WalkNodeEvaluator` does it | **Slice 1** |
 | Limit searches in a tick: admission control, FIFO queue | [1], 17.11.1: a queue for short ones, one for long | Slice 2 (no queue), slice 3 (five a tick) |
-| See early that the goal is shut in: a flood from it, or zones | [1], 17.11: prefers zones | Later: 99 cells in the scene, not 1,989 |
+| See early that the goal is shut in: a flood from it, or zones | [1], 17.11: prefers zones | A flood from it: section 9. 143 cells in the scene (99 inside, 44 on its walls), not 1,989 |
 | A budget of cells a tick: time slicing | Unity: 100 nodes a frame by default [2] | Later: answers can be stale |
 | Fewer cells | The game: 256 for a usual mob (`PathNavigation`) | No: longer ways are lost |
 | Another thread, from a snapshot | `ChunkSnapshot` has no collision shapes [3]; reading the world from async tasks is unsafe [4] | No: main thread (G-08; no decision record) |
@@ -214,6 +215,100 @@ waits up to four ticks (25 at once) with no stride.
 
 None for slices 1 and 2. Slice 3 is decided by the owner's ruling (section 6). Left: which mark holds once searches
 are spread, 25 ms a tick or five searches a tick?
+
+## 9. A goal that is shut in
+
+**Written a second time, not run (Hypothesis):** `WayFinder.findUnlessShutIn`, which `WayRound` calls. Its first form was
+measured and not kept (the table "Time" below); the second starts later and ends sooner. `find` is
+unchanged, and so are the frozen counts of the cost run (section 4), which therefore doesn't measure this.
+
+- **The look:** once the search has looked at 384 cells, it also looks backwards from the goal, once. When no cell is left
+  there and the search has reached none of them, the goal is shut in: no route.
+- **Its limit counts the cells found:** with more than 150 found the look ends. In a closed place each cell found is looked
+  beyond in the end, so one with more could not be seen to be shut by looking beyond 150 either.
+- **A step back is no second rule.** For each cell a step could come from (one below to three above, eight directions)
+  `Steps.next` is asked from there, and it counts if it lands here and isn't left out. So drops, climbs, corners, edges
+  and doors are as they are for the search.
+- **Why no answer changes:** a way's cells, from the first after the start, can each be stood in, lie within reach and
+  lead to the next. So the look back meets them, up to one the search has reached; only with none met and none left does
+  it give up. Otherwise (more found than the limit, a goal that doesn't list its cells, a goal beyond reach) the
+  search goes on. It isn't steered by the look, so its route is the same.
+- **Why not before the search, or from its first cell:** most searches are short, and would pay for a look they don't
+  need. This way one within 384 cells looks at none more, and a longer one at no more than 150 more.
+- **With a door refused** the whole search runs: the words about a door its owner may not open need all its cells.
+- **What differs without a way:** the log's count is smaller, and "out of budget" can become "no route". What a player
+  reads doesn't change.
+
+**Cells looked at, before and after (expected, Hypothesis:** from a copy of the search outside the build, which gives
+section 4's counted 1,496 cells, 24,813, 2,081, 2,068 and 11,820 questions exactly; `ShutInGoalTest` holds them):
+
+| Scene | Before | After |
+|---|---|---|
+| The closed box of section 4, its leader inside | 1,496 | 527 |
+| A goal of one cell, walled in | 2,000 | 393 |
+| A goal inside a block, or in the air | 2,000 | 384 |
+| A shut pen of fences, 7 by 7 | 2,000 | 433 (on Paper 409: no body stands on a fence post there) |
+| A goal on a ledge two up, or in a pit four down | 532 | 393 |
+| A goal in a pit three down: a way | 533 | 582 |
+| An open way | 46 | 46 |
+| A start that is shut in | 9 | 9 |
+| The long way of section 4: a way | 565 | 692 |
+| A shut-in goal of 150 cells | 2,000 | 534 |
+| One of 151 cells | 2,000 | 2,141 |
+| One of 441 cells | 2,000 | 2,105 |
+
+- **Questions to the world, with the memory (expected):** the closed box 15,969 before, 5,586 after; the long way 6,125
+  before, 7,023 after.
+- **The price:** a way longer than 384 cells costs up to 150 cells more. Section 4's rule (at most 5% slower) was for the
+  memory; this has its own, in pull request #582, fixed before any time was taken and
+  narrowed once since (below).
+- **Answers compared (by the copy, Hypothesis for the Java):** 14,400 made-up worlds from six seeds, 12,610 of them with the
+  goal within reach, each of these again with a step of its way left out: the same outcome and the same steps every time,
+  and none called shut in that has a way. It gave up early in 775 and found a way after a look in 1,675.
+- **Not measured: time** of 25 or five searches at once. The "No way" scene needs a new run.
+
+**Time of the first form,** from 64 cells on and at most 200 looked beyond **(Tested:** GitHub run 53272287988 on
+409d75e4, 12 valid jobs, Paper; intervals over the jobs, third lowest to third highest). Verdict by the rule: **NOT KEPT**. Every route was the same.
+
+| Scene | Cells before, after | Time, after to before | More for one search, ms | Limit | Holds |
+|---|---|---|---|---|---|
+| Closed box | 1,496, 286 | 0.138 to 0.143 | less | 0.5 | yes |
+| One walled-in cell | 2,000, 73 | 0.035 to 0.036 | less | 0.5 | yes |
+| Goal in the air | 2,000, 64 | 0.034 to 0.035 | less | 0.5 | yes |
+| Pen of fences | 2,000, 89 | 0.039 to 0.040 | less | 0.5 | yes |
+| Long way | 565, 765 | 1.152 to 1.158 | 0.505 to 0.764 | 1.25 and 1.0 ms | yes |
+| Uneven ground | 204, 303 | 1.256 to 1.298 | 0.343 to 0.488 | 1.25 and 1.0 ms | **no** |
+| Shut-in goal of 441 cells | 2,000, 2,200 | 1.072 to 1.078 | 0.901 to 1.349 | 1.25 and 1.0 ms | **no** |
+| Open way | 46, 46 | 0.967 to 1.019 | -0.013 to 0.010 | 1.05 | yes |
+
+**Why 150 found and 384 (Hypothesis:** calculated from these times with a copy of the search that gives all the counts of
+this table). No other pair of the two numbers met the rule with a margin as long as the limit counted cells looked beyond:
+
+- **The closed box needs a limit of at least 143:** it has 99 cells inside and 44 on its walls.
+- **The goal of 441 cells pays for the whole limit,** whenever the look starts. At 143 looked beyond that is about 1 ms. With
+  150 found the look ends there after 105.
+- **A way a little longer than the start pays most.** By what a cell cost on the uneven ground, the start has to be about
+  2.5 times the limit to keep every such way within 1.25: 384 for 150.
+
+**The rule was changed after the first measurement** (run 53272287988, NOT KEPT; PO Winterqueen, 2027-01-02): point 1 speaks
+of a shut-in goal of up to 150 cells, where it said 200, and point 2 of one of more than 150. This narrows what is promised
+and loosens no limit on time: every ratio and the 1 ms stay. A room of 150 to 200 cells is no longer seen early (exactly: of
+151 or more, wall tops counted where a body can drop in from them).
+
+**Predicted for the second run, before it runs (Hypothesis):** every point holds, KEEP.
+
+| Scene | Cells before, after | Time, after to before | More for one search, ms |
+|---|---|---|---|
+| Closed box | 1,496, 527 | about 0.36 | less |
+| One walled-in cell | 2,000, 393 | about 0.20 | less |
+| Goal in the air | 2,000, 384 | about 0.19 | less |
+| Pen of fences | 2,000, 409 | about 0.20 | less |
+| Long way | 565, 692 | about 1.10 | 0.32 to 0.51 |
+| Uneven ground | 204, 204 | about 1.0 | about 0 |
+| Shut-in goal of 441 cells | 2,000, 2,105 | about 1.04 | 0.47 to 0.78; 0.92 in the slowest job |
+| Open way | 46, 46 | about 1.0 | about 0 |
+
+The goal of 441 cells has the thinnest margin: 0.92 of 1.0 ms in the slowest job. **Measured again: not run yet.**
 
 ## Sources, read on 2026-12-27
 
