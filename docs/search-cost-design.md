@@ -219,8 +219,8 @@ are spread, 25 ms a tick or five searches a tick?
 ## 9. A goal that is shut in
 
 **Written a second time, not run (Hypothesis):** `WayFinder.findUnlessShutIn`, which `WayRound` calls. Its first form was
-measured and not kept (the table "Time" below); the second starts later and ends sooner. `find` is unchanged, and so are the frozen counts of the cost run (section 4), which therefore
-doesn't measure this.
+measured and not kept (the table "Time" below); the second starts later and ends sooner. `find` is
+unchanged, and so are the frozen counts of the cost run (section 4), which therefore doesn't measure this.
 
 - **The look:** once the search has looked at 384 cells, it also looks backwards from the goal, once. When no cell is left
   there and the search has reached none of them, the goal is shut in: no route.
@@ -231,8 +231,8 @@ doesn't measure this.
   and doors are as they are for the search.
 - **Why no answer changes:** a way's cells, from the first after the start, can each be stood in, lie within reach and
   lead to the next. So the look back meets them, up to one the search has reached; only with none met and none left does
-  it give up. Otherwise (more found than the limit, a goal that doesn't list its cells, a goal beyond reach) the search goes on. It
-  isn't steered by the look, so its route is the same.
+  it give up. Otherwise (more found than the limit, a goal that doesn't list its cells, a goal beyond reach) the
+  search goes on. It isn't steered by the look, so its route is the same.
 - **Why not before the search, or from its first cell:** most searches are short, and would pay for a look they don't
   need. This way one within 384 cells looks at none more, and a longer one at no more than 150 more.
 - **With a door refused** the whole search runs: the words about a door its owner may not open need all its cells.
@@ -260,13 +260,15 @@ section 4's counted 1,496 cells, 24,813, 2,081, 2,068 and 11,820 questions exact
 - **Questions to the world, with the memory (expected):** the closed box 15,969 before, 5,586 after; the long way 6,125
   before, 7,023 after.
 - **The price:** a way longer than 384 cells costs up to 150 cells more. Section 4's rule (at most 5% slower) was for the
-  memory; this has its own, in pull request #582, fixed before any time was taken.
-- **Answers compared (by the copy, Hypothesis for the Java):** 14,400 made-up worlds from six seeds, each again with a step
-  of its way left out: the same outcome and the same steps every time, and none called shut in that has a way.
+  memory; this has its own, in pull request #582, fixed before any time was taken and
+  narrowed once since (below).
+- **Answers compared (by the copy, Hypothesis for the Java):** 14,400 made-up worlds from six seeds, 12,610 of them with the
+  goal within reach, each of these again with a step of its way left out: the same outcome and the same steps every time,
+  and none called shut in that has a way. It gave up early in 775 and found a way after a look in 1,675.
 - **Not measured: time** of 25 or five searches at once. The "No way" scene needs a new run.
 
-**Time of the first form,** from 64 cells on and at most 200 looked beyond **(Tested:** GitHub run 53272287988 on 409d75e4, 12 valid jobs, Paper; intervals over the jobs, third lowest to third
-highest). Verdict by the rule: **NOT KEPT**. Every route was the same.
+**Time of the first form,** from 64 cells on and at most 200 looked beyond **(Tested:** GitHub run 53272287988 on
+409d75e4, 12 valid jobs, Paper; intervals over the jobs, third lowest to third highest). Verdict by the rule: **NOT KEPT**. Every route was the same.
 
 | Scene | Cells before, after | Time, after to before | More for one search, ms | Limit | Holds |
 |---|---|---|---|---|---|
