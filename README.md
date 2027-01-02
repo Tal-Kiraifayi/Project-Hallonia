@@ -67,6 +67,7 @@ CI runs `spikes/verified_versions.py`, which fails when the build files, the Pap
 - [The body on NeoForge: design (Proposed)](docs/neoforge-body-design.md)
 - [The AI loop on NeoForge: design (Proposed)](docs/neoforge-ai-loop-design.md)
 - [The Book of Life: design](docs/book-of-life-design.md): each companion's own book and the one log behind it
+- [Several companions for one owner: design (Proposed)](docs/several-companions-design.md): the key, the order of the steps, the stored record
 - [Standards alignment](docs/standards-alignment.md)
 - [Epic 0 gate: the reviews on record](docs/epic-0-gate-reviews.md)
 - [Epic 0: gate results](docs/epic-0-gate-results.md): every criterion of the gate, its state and its proof
