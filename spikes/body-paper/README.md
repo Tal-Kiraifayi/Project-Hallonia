@@ -775,19 +775,23 @@ Two checks more, `job_after_death_dropped_while_dead_leaves_it_on_hold` and
 `decision_log_follow_and_hold_typed_quickly_are_counted`: 884 in all, 880 expected to pass, the same 4 known gaps.
 The two checks ran on Paper: server run 200 (2027-01-02, head 51e2226a, before the merge with the book): 866 of 870
 passed, only the four known gaps failed; the run was marked red only because the expected total was 868. The merged
-head needs its own run, and so do the book's checks: the merge changed how the book reads the log.
+head, the book's checks with it, ran in server run 204 (GitHub run 53274067930, head ed81da56, 2027-01-02).
 
 Two checks more for TD-40, the pack of a replaced companion after a double fault
 (`demo_replacement_whose_write_lands_and_throws_and_cannot_be_read_back_has_each_item_once` and
 `demo_replacement_whose_write_never_lands_and_nothing_can_be_dropped_loses_no_item`), and one renamed with what it
 expects (`demo_replacement_that_cannot_take_an_item_keeps_the_old_pack` for
 `demo_replacement_that_cannot_take_an_item_drops_it_beside_the_owner`): 886 in all, 882 expected to pass, the same 4
-known gaps. Hypothesis: no server has run them yet.
+known gaps. Tested in server run 204 (below).
 
 Three checks more for HAL-DEF-38, an errand whose owner is dead: 889 in all, 885 expected to pass, the same 4 known
-gaps. Hypothesis: no server has run them yet. In each the owner is dead for 80 ticks or more, more than once, and each
+gaps. Tested in server run 204 (below). In each the owner is dead for 80 ticks or more, more than once, and each
 time no question is raised, nothing is moved or given up, no refusal is told and the errand is still in hand. Once they
 are alive it goes on to its usual end. A plugin's no to a question inside which the owner dies counts as no refusal.
+
+Two checks more for HAL-DEF-45, farmland under a companion ([movement](#movement)): 891 in all, 887 expected to pass, the
+same 4 known gaps. Tested: server run 204 (GitHub run 53274067930, head ed81da56, 2027-01-02), all five
+Paper passes 887 of 891 with only the known gaps failing; 16 of 16 planted faults were shown on both platforms together.
 
 | Check | Where the errand waits |
 |---|---|
@@ -964,8 +968,8 @@ The mannequin is walked by adding to its velocity each tick (`setVelocity`), the
 | `sprint_afloat_over_deep_water_is_faster_than_a_walk_and_not_faster_than_a_player`, the mean speed across ticks 30 to 70 over water three deep, kept afloat | Hypothesis (not run): under open sky, the body dropped in; more than 0.15 (a walk afloat is under 0.138) and at most 0.283 (a sprint's top in the air), from the rule; every tick that began out of the water, told by the share of the speed kept (above 0.855), adds only its push (0.0196 in water, 0.02548 in the air), at least one such tick | Not built |
 | `step_up_slab` | PASS, crossed at tick 41 | tick 41 |
 | `jump_full_block` | PASS, crossed at tick 50 | tick 49 |
-| `farmland_and_crop_stay_when_a_companion_drops_on_them` | Hypothesis (not run): dropped 2 blocks onto damp farmland with ripe wheat, both are as they were ([FarmlandRule.java](src/main/java/dev/hallonia/spike/paper/body/FarmlandRule.java), HAL-DEF-45) | The same check, not run |
-| `farmland_is_trampled_by_a_mannequin_that_is_no_companion` | Hypothesis (not run): the same scene and drop without the companion's tag: dirt, and the wheat is gone. It shows that the scene tramples, and that the rule is for companions only | The same check, not run |
+| `farmland_and_crop_stay_when_a_companion_drops_on_them` | Tested in server run 204: dropped 2 blocks onto damp farmland with ripe wheat, both are as they were ([FarmlandRule.java](src/main/java/dev/hallonia/spike/paper/body/FarmlandRule.java), HAL-DEF-45) | The same check passed in server run 204 |
+| `farmland_is_trampled_by_a_mannequin_that_is_no_companion` | Tested in server run 204: the same scene and drop without the companion's tag: dirt, and the wheat is gone. It shows that the scene tramples, and that the rule is for companions only | The same check passed in server run 204 |
 
 ### Combat and items
 

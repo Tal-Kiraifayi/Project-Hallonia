@@ -232,8 +232,8 @@ each, and all four results of planted faults shown: a hit's push in a fight, and
 threw, of a login that waits for an earlier body and of a pack that can't be read.
 
 179 checks (177 expected to pass, 2 known gaps) since `farmland_and_crop_stay_when_a_companion_drops_on_them` and
-`farmland_is_trampled_by_a_mannequin_that_is_no_companion` ([movement](#movement), HAL-DEF-45) came. Not compiled and not
-run yet. Before them:
+`farmland_is_trampled_by_a_mannequin_that_is_no_companion` ([movement](#movement), HAL-DEF-45) came. Tested:
+server run 204 (GitHub run 53274067930, head ed81da56, 2027-01-02), all five NeoForge passes. Before them:
 
 177 checks (175 expected to pass, 2 known gaps) since `fight_a_hit_in_a_fight_pushes_as_the_rule` and
 `fight_a_hit_right_after_a_blocked_one_hurts_and_does_not_push` ([the fight](#the-fight)) came. Tested on NeoForge: GitHub run 53119749371 (server run 182, commit 419045c6, 2027-01-01), all five NeoForge passes; the planted fault of the first was shown, none was planted for the second. Before them:
@@ -745,8 +745,8 @@ the rules are the core's, with unit tests, and the body's part in them has only 
 | `jump_full_block` | PASS | Clears a full block when told to jump on collision |
 | `knockback_input` | PASS | A knockback while walking pushed it 5.17 blocks sideways |
 | `knockback_velocity` | PASS | Identical: 5.17 blocks |
-| `farmland_and_crop_stay_when_a_companion_drops_on_them` | Hypothesis (not run) | Dropped 2 blocks onto damp farmland with ripe wheat, both are as they were ([FarmlandRule.java](src/main/java/dev/hallonia/spike/FarmlandRule.java), registered in both modes) |
-| `farmland_is_trampled_by_a_mannequin_that_is_no_companion` | Hypothesis (not run) | The same scene and drop without the companion's tag: dirt, and the wheat is gone |
+| `farmland_and_crop_stay_when_a_companion_drops_on_them` | PASS | Dropped 2 blocks onto damp farmland with ripe wheat, both are as they were ([FarmlandRule.java](src/main/java/dev/hallonia/spike/FarmlandRule.java), registered in both modes) |
+| `farmland_is_trampled_by_a_mannequin_that_is_no_companion` | PASS | The same scene and drop without the companion's tag: dirt, and the wheat is gone |
 
 ### Combat, items and brain
 
