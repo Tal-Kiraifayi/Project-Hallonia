@@ -188,6 +188,13 @@ on both platforms, and what was thrown goes there as an error with its stack tra
 [LevelledLog](../core/src/main/java/dev/hallonia/spike/core/LevelledLog.java), given each platform's logger (the warning Tested on Paper in server run 193; on the mod unit tests only). `CompanionSession` tells its listener of a login
 that got no companion (`didNotCome`), and that its owner left (`leftWithNobody`).
 
+On Paper the loop's core and its decision log are made in every start, and only the endpoint depends on
+`ai-loop.enabled` and the port (`AiLoop.Started`). What happens to a companion goes into the log as one
+[LifeEvent](../core/src/main/java/dev/hallonia/spike/core/loop/LifeEvent.java) each: a job's end, a death, a return, a
+known error. `/companion book` reads them back:
+[DiaryReader](../core/src/main/java/dev/hallonia/spike/core/loop/DiaryReader.java) from the newest line on, off the main
+thread, and [Diary](../core/src/main/java/dev/hallonia/spike/core/loop/Diary.java) makes the sentences. Not run yet.
+
 A companion whose tick still throws after its new body is replaced (`CompanionReplacement`, made by `CompanionMaker` for
 the session). The new `DemoCompanion` takes the old one's place through the core's `BodyPresence.takeThePlaceOf`, goes
 on with its `BodyTrouble`, and gets no starting kit. What the old one has is handed over in `DemoCompanion.takeOver`,
@@ -2224,7 +2231,7 @@ Classes that sit in no diagram of their own, or are used by many:
 | [Cell](../core/src/main/java/dev/hallonia/spike/core/Cell.java) | core | the block a body's feet are in, by whole-block coordinates; the unit the way-finding works in (used by `WayFinder`, `Steps`, `Terrain`, `Destination`, `Route`, `Step`, `LastStanding`, `NearbyCells`, `WayRound`, `StandingPlace`) |
 | [NearbyCells](../core/src/main/java/dev/hallonia/spike/core/NearbyCells.java) | core | the cells round a spot, or within a reach of where one stands, nearest first, for finding the nearest place a body can stand (used by `StandingPlace`) |
 | [JoinRule](../core/src/main/java/dev/hallonia/spike/core/JoinRule.java) | core | where a joining companion is aimed: the rule of decision 38, its table and its clock (used by `DemoMode`, `CompanionSession`, `Arrival`) |
-| [CompanionSettings](../core/src/main/java/dev/hallonia/spike/core/CompanionSettings.java) | core | the `companion` section of the settings file: `kept-place-minutes` (used by `JoinRule`) and `second-login-wait-seconds` (0 to 600, default 120; given to the session as how long a second login's leave keeps the companion) |
+| [CompanionSettings](../core/src/main/java/dev/hallonia/spike/core/CompanionSettings.java) | core | the `companion` section of the settings file: `kept-place-minutes` (used by `JoinRule`) and `second-login-wait-seconds` (0 to 600, default 120; given to the session as how long a second login's leave keeps the companion), and `book-shows-places-and-words` (default true; used by `/companion book`) |
 | [HorizontalDistance](../core/src/main/java/dev/hallonia/spike/core/HorizontalDistance.java) | core | distance straight across, which following, the work area's leash, the join rule and `NearbyCells` measure with (`Tree` and `Crops` take their columns from `DiscColumns`, by the same measure) |
 | [WholeNumbers](../core/src/main/java/dev/hallonia/spike/core/WholeNumbers.java) | core | a whole number in a range, for both settings readers |
 | [LogText](../core/src/main/java/dev/hallonia/spike/core/LogText.java) | core | text from outside made safe for the server's log, for both settings readers and the loop's lines |

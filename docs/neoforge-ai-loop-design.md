@@ -239,7 +239,7 @@ and 7 at once, though both change `CompanionCommands`, so the second to merge ta
 
 **Step 5's checks.** The same ids as Paper's where the claim is the same, so the two result lists can be compared:
 
-- `loop_normal_start_with_no_setting_opens_no_port`, `loop_off_opens_no_port`, `decision_log_loop_off_makes_no_folder`
+- `loop_normal_start_with_no_setting_opens_no_port`, `loop_off_opens_no_port`, `decision_log_is_on_without_the_endpoint`
 - `loop_endpoint_on_loopback_only`, `loop_endpoint_refuses_foreign_origin`, `loop_port_taken_server_runs_on`
 - `loop_setting_out_of_range_logged`, `loop_tools_list_matches_the_file`, `loop_snapshot_reads_the_live_companion`
 - `loop_ai_order_same_as_typed` (for `follow` and `hold`), `loop_typed_hold_while_the_ai_waits`,

@@ -81,15 +81,15 @@ gives no token figure; the other three then end at the log's last line, and the 
 ## 3. Where each field comes from
 
 The decision log is `decision-log/<yyyy-mm-dd>.jsonl`. Every line has `t`, `line`, `companion` and `tier`
-(`LogLine.java:68`). Java files are in `core/src/main/java/dev/hallonia/spike/core/loop/`.
+(`LogLine.java:69`). Java files are in `core/src/main/java/dev/hallonia/spike/core/loop/`.
 
 | For | Line | Fields read | Written at | Read by |
 |---|---|---|---|---|
-| The run, `H` | `attached`, `gone` | `t`, `companion` | `DecisionLines.java:73`, `:78` | `runs_and_stretches`, `decision_log_measures.py:204` |
+| The run, `H` | `attached`, `gone` | `t`, `companion` | `DecisionLines.java:73`, `:78` | `runs_and_stretches`, `decision_log_measures.py:208` |
 | `H` | `companion_made`, `companion_ended` | `t`, `companion`, `why` | `DecisionLines.java:59`, `:63` | The same |
 | `T`, `D` table | `table_row` | `row`, `decision` | `DecisionLines.java:192`; which rows: `TableRow.java:46` | By hand (gap 5) |
-| `E` | `event_made` | `tier`, `kind`, `event_id` | `DecisionLines.java:92` (the tier: `:99`) | `measures`, `decision_log_measures.py:394` |
-| `G` | `event_made` | `kind`, `errand`, `reason_code` | `EventDetail.java:50` | `goals_reached`, `decision_log_measures.py:434`; the errands, `:104` |
+| `E` | `event_made` | `tier`, `kind`, `event_id` | `DecisionLines.java:92` (the tier: `:99`) | `measures`, `decision_log_measures.py:398` |
+| `G` | `event_made` | `kind`, `errand`, `reason_code` | `EventDetail.java:50` | `goals_reached`, `decision_log_measures.py:438`; the errands, `:108` |
 | `D` AI, the usual answer | `order_received` | `event_id`, `word`, `outcome` | `DecisionLines.java:141`; which outcomes: `Outcome.java:72` | By hand (gap 5) |
 | `O` | `order_typed` | `t`, `word`, `companion` | `DecisionLines.java:182` | By hand (gap 5) |
 | Overtaken, lost | `event_dropped` | `event_id`, `why` | `DecisionLines.java:126` | By hand |

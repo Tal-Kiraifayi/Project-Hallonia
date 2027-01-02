@@ -1,8 +1,8 @@
 # The Book of Life: design
 
 Status: the layout, the free copies, the kept log and the job after a death are **Confirmed** (the owner, 2027-01-01,
-section 1). How they are built, sections 3 to 7, and what section 2 marks so are **Proposed**. Nothing on this page is Tested but delivery 1 (section 7): statements about the game's
-or our own code were read by a design spike on 2027-01-01 and not run, sizes were computed by its script.
+section 1). How they are built, sections 3 to 7, and what section 2 marks so are **Proposed**. Nothing on this page is Tested but delivery 1
+(section 7); the log's part of delivery 2 is written and not run. Statements about the game's or our own code were read by a design spike on 2027-01-01 and not run, sizes were computed by its script.
 
 Every companion gets a book: name and first day, every visit, facts about them, six pages for its owner to write on,
 then a diary of jobs, deaths and errors. Requirements: [P-03, P-08, P-09, X-03](hallonia-refined-requirements.md).
@@ -22,8 +22,10 @@ Each answer is quoted here only. Words in quotation marks after an option's name
 | A7 | The job after a death, typed | "Their cause of death goes in book of life and a note of their current task for rezz and resume" |
 | A8 | A stop after two deaths at the same job, typed | "No. What you can do is it will keep going, and then the person will tell the companion to stop and go to something new if they actually want that. There may be cases where you just end up dying a lot, and that goes for the player as much as the companion. That's part of playing Minecraft on something other than peaceful or easy." |
 | A9 | May it be built, in three steps, with plain facts on page 3 (what the companion does, when it comes back, how long it waits for you) | "Yes, all three steps (Recommended)": "Each step merges after review and all tests, and is listed for you. You see the finished book in a recording." |
+| A10 | Whether the diary shows places and the owner's words | "Yes, as in the log (Recommended)": "Day 12: Ranger died at 120, 64, -310 by a creeper, while mining iron." And: "A settings switch turns places and words off." |
 
-Errors in the book: the answer on X-03, in the [requirements](hallonia-refined-requirements.md), section 5.11.
+Errors in the book, and when the owner hears of an order of the AI's that was refused: the answers on X-03, in the
+[requirements](hallonia-refined-requirements.md), section 5.11.
 
 ## 2. The template (A4)
 
@@ -41,23 +43,35 @@ Older days leave the book, not the log.
 
 **Proposed by the design spike, not the owner's words:**
 
-- The same result of the same job in a row is one line with a count.
+- The same result of the same job in a row is one line with a count. As built, so is any sentence that comes again.
 - A second login within 120 seconds is the same visit. The owner asked for all logins: section 8, question 1.
-- The diary shows no places, chat or player names. This conflicts with the owner's answer on what the diary keeps:
-  section 8, question 6.
+- The spike's diary without places or the owner's words is replaced by A10. The switch is
+  `companion.book-shows-places-and-words`, on by default; off, a sentence has no place, a job's end only its code, and
+  what the owner asked the AI is left out. It changes what is shown, not what the log keeps.
 
 ## 3. One log, and the book is drawn from it
 
 The [decision log](epic-0-loop-contract.md#5-the-decision-log) is the closest record there is. It changes in three ways:
 
-1. **Always on.** The plugin's start opens it; today the AI port's start does.
+1. **Always on.** The plugin's start opens it, with the AI port off or taken too.
 2. **Four new kinds of line:** `job_ended`, `companion_died` with its cause and the job in hand, `companion_returned`
-   and `error`. The contract's section 5 and `spikes/decision_log_measures.py` change with them.
+   and `error`. Their fields: [contract, section 5](epic-0-loop-contract.md#5-the-decision-log).
 3. **Nothing deleted** by default ([decision 16](decisions/0016-the-decision-log-keeps-every-file.md)).
 
-No index, which would be a second store: each `companion_made` line also carries the visit's number and the first day,
-and the server reads backwards from the newest file, off its main thread, until the book is full. Hypothesis: about a
-second for each 100 MB when someone was away for long.
+No index, which would be a second store: the server reads backwards from the newest file, off its main thread, until
+it has enough. Hypothesis: about a second for each 100 MB when someone was away for long.
+
+**As built on Paper (not run yet; the choices are Proposed).**
+
+- `/companion book` tells the newest 10 entries in chat, the newest last: jobs that ended, deaths, returns, errors and
+  what the owner asked the AI. It works while the companion is dead or away. One read at a time for each owner.
+- Day 1 is the UTC day of the oldest file that names the companion, looked up by reading from the oldest file on. The
+  visit's number and the first day on each `companion_made` line, which page 1 and 2 need, are left to delivery 3.
+- A job dropped with all the companion's work has no `job_ended` line: a death's line names the job, and a leave's or a
+  fresh start's own line says why.
+- An error is written for the companion's owner when nobody came, when a body was refused or its making threw, and when
+  the saved pack could not be read. What only throws in a tick has no row in the table of errors and no line here.
+- The mod keeps no log: not built there.
 
 ## 4. The job after a death (A7, A8)
 
@@ -67,7 +81,7 @@ second for each 100 MB when someone was away for long.
 - Proposed: the companion itself keeps the job over its return; it is not read back from the book. The rules on how far
   from its owner a companion works stay as they are.
 - This changes the line "Bot dies" of [spike E-06](spike-e06-decision-events.md), by which the job and the backlog are
-  forgotten, as the code still does.
+  forgotten, as the code still does: **not built**; the log's part of delivery 2 came first, to keep the step small.
 
 ## 5. The owner's pages
 
@@ -109,10 +123,22 @@ One table in the core, a row for each known error: code, cause, where, what to d
 [known-issues](known-issues.md) row. The player sees the sentence, the AI the code and what to do, the log one line;
 an unknown error also logs its stack trace. Counting a code over all books shows a pattern.
 
+**When the AI gives up (Proposed, not built).** By the owner's answer on X-03, a refused order of the AI's is told in
+chat only if what the owner asked is not being done. Every refusal is in the log today, as `order_received` with its
+outcome. Proposed:
+
+- **When:** the AI's order for a `request` was refused, no later order for that request was taken on, and then the
+  first of these comes: the AI makes its next wait call; it goes away (contract, section 4); 120 seconds pass.
+- **Not** for an event that is no request, nor if the owner gave an order of their own since. Once for each request.
+- **The line:** "Ranger isn't doing what you asked: <why>." By outcome: `refused_unknown_word`, "the AI gave an order
+  they don't know"; `refused_bad_argument`, "the AI's order was not complete"; `refused_not_arrived`, "they are not here
+  yet"; `refused_unloaded`, "they are too far away"; any other, "the AI's order came too late or didn't fit".
+- It would change the contract's N8 and the Epic 0 design's open point c, which say that the owner is not told.
+
 | # | Delivery | Size (estimate) |
 |---|---|---|
 | 1 | The error table; codes to the log and the AI. Built; Tested on Paper in server run 193 at 2f4ab26c (GitHub run 53217059412), 2027-01-01, and its lines on the mod | 200 to 300 lines |
-| 2 | The log: always on, the four kinds, the backward read, `/companion book`; the job after a death (put here by this page, Proposed) | 250 to 400 lines, without the job |
+| 2 | The log: always on, the four kinds, the backward read, `/companion book`. Written for Paper, not run. The job after a death (put here by this page, Proposed): not built, a step of its own | 250 to 400 lines, without the job; written: about 600 with comments, 420 without |
 | 3 | The book, its guards, one played case | 400 to 600 lines |
 
 Undone by one revert for each. Server checks for delivery 3 cover at least: the page limits, an edit by the owner and
@@ -129,9 +155,9 @@ under the limit.
 3. **The backlog after a death:** A7 names the current job only. Today the jobs that wait are forgotten too.
 4. **A log-out between a death and the return:** a job in hand is lost at a log-out (LIM-5).
 5. **Copies to page 30:** set by the size guard after A5; the owner was told and has not answered.
-6. **Places and the owner's words in the diary:** the owner chose the option by which both stay
-   ([decision 16](decisions/0016-the-decision-log-keeps-every-file.md)); the spike's line in section 2 leaves them out
-   of the book. Open whether the book shows them or only the log keeps them. Whoever holds a copy can read it.
+6. **When the AI gives up,** and the line's words: section 7, Proposed.
+
+Settled on 2027-01-01: places and the owner's words in the diary (A10). Whoever holds a copy of the book can read them.
 
 **Later, ideas of the owner:** a bookshelf that its owner marks as the home of their books, kept up to date by the
 server (A6, version 3 or later); the owner's pages as user instructions with limits (A4, version 5).

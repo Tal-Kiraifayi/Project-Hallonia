@@ -222,7 +222,7 @@ The settings (the Epic 0 design, the table under S0.2.1; the owner's decision 22
 
 | Key under `ai-loop` | Default | Accepted |
 |---|---|---|
-| `enabled` | false in a normal start, true in the demo and the checks | true or false. False: no port is opened and nothing of the loop runs. A missing or a wrong value gives the start's default |
+| `enabled` | false in a normal start, true in the demo and the checks | true or false. False: no port is opened and no AI can attach; the decision log is written all the same. A missing or a wrong value gives the start's default |
 | `port` | 25580 | 1024 to 65535 |
 | `wait-seconds` | 45 | 5 to 45 |
 | `nudge-minutes` | 5 | 1 to 60: the interval of E-06 row 13, after which an attached AI is sent `timer` |
@@ -716,6 +716,11 @@ expected to pass, the same 4 known gaps. Tested on Paper: server run 193 at 2f4a
 nobody came, or of a refused body; the reason kept after the owner left; a held call's time taken for silence; and the
 log without the code of a refused body (two checks), of a join that threw and of a login that waits for an earlier body.
 The line must be a warning. Server run 192 at 21162c50 passed the same two checks before that.
+
+Three checks more, the decision log as the Book of Life's source (`decision_log_death_and_return`,
+`companion_book_tells_a_death_and_a_return`, `companion_book_with_places_off`), and one replaced by another
+(`decision_log_is_on_without_the_endpoint` for `decision_log_loop_off_makes_no_folder`): 848 in all, 844 expected to
+pass, the same 4 known gaps. Not compiled and not run yet.
 
 | Check | What it shows |
 |---|---|
