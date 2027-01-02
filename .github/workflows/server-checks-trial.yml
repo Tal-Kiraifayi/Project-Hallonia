@@ -13,10 +13,10 @@ permissions:
   contents: read
 
 env:
-  # the diary log and the job that goes on after a death, at d1367a9c1baf1658aeb5a1bec073cc0b1e6f1820. Five passes of Paper, five of NeoForge and five of the normal start.
-  BASELINE: d1367a9c1baf1658aeb5a1bec073cc0b1e6f1820
+  # the diary log and the job that goes on after a death, at 38c1f5469af5829b3d912ce25042ada9ac9f71f8. Five passes of Paper, five of NeoForge and five of the normal start.
+  BASELINE: 38c1f5469af5829b3d912ce25042ada9ac9f71f8
   # The data reload check runs alone, four times, on the same commit.
-  RELOAD_COMMIT: d1367a9c1baf1658aeb5a1bec073cc0b1e6f1820
+  RELOAD_COMMIT: 38c1f5469af5829b3d912ce25042ada9ac9f71f8
   PAPER_JAR: paper-26.3-273.jar
   PAPER_SHA256: 2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364
 
