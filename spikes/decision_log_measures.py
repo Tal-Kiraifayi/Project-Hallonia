@@ -42,8 +42,8 @@ The measures, by the contract's section 10 and its "As built" readings:
 - The share of lines at each tier the log can count (section 5, "Tiers"): 1 from `table_row` and `event_made` lines;
   `ai` from `order_received` lines only, the contract's decisions; `owner` from `order_typed` and the `event_made` lines
   of tier `owner` (a request); 0 from the lines of game code: `companion_made`, `companion_ended`, `client_connected`,
-  `wait_replaced`, `event_dropped` and `server_busy`, and the `event_made` lines of tier 0 (a `returned` event, which the
-  game makes itself and which is no escalation).
+  `wait_replaced`, `event_dropped`, `server_busy`, `job_ended`, `companion_died`, `companion_returned` and `error`, and
+  the `event_made` lines of tier 0 (a `returned` event, which the game makes itself and which is no escalation).
 - Server busy: the `server_busy` lines (section 6: each answer writes one, so a slow server shows here), counted in all
   and by the tool that was busy.
 - Completed goal (N12): a `goal_finished` event whose `reason_code` is `count_reached`, counted from its `event_made`
@@ -79,11 +79,15 @@ FIELDS = {
     'server_busy': ('tool',),
     'order_typed': ('word', 'outcome', 'version'),
     'table_row': ('row', 'decision'),
+    'job_ended': ('errand', 'reason_code', 'reason', 'tally'),
+    'companion_died': ('at', 'cause', 'by', 'job'),
+    'companion_returned': ('at',),
+    'error': ('code',),
 }
 TIERS = {
     'companion_made': 0, 'companion_ended': 0, 'client_connected': 0, 'attached': 'ai', 'gone': 'ai',
     'wait_replaced': 0, 'event_sent': 'ai', 'event_dropped': 0, 'order_received': 'ai', 'server_busy': 0,
-    'order_typed': 'owner', 'table_row': 1,
+    'order_typed': 'owner', 'table_row': 1, 'job_ended': 0, 'companion_died': 0, 'companion_returned': 0, 'error': 0,
 }
 # The one place the tier 0 kinds are named: the lines of game code (contract, section 5). The count and the report's
 # sentence both come from here, so a kind added to TIERS as 0 is counted and named, and the two cannot disagree.
