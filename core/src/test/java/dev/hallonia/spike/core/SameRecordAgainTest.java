@@ -15,7 +15,8 @@ class SameRecordAgainTest {
 
     private static SameRecordAgain.Signs signs(boolean slots, boolean beside, List<Integer> failed, int food,
             double saturation, OptionalDouble health) {
-        return new SameRecordAgain.Signs(slots, beside, failed, List.of(), food, saturation, health);
+        return new SameRecordAgain.Signs(slots, beside, failed, List.of(), food, saturation, health,
+                OwnerPages.BLANK);
     }
 
     private static SameRecordAgain.Signs idle() {
@@ -69,12 +70,23 @@ class SameRecordAgainTest {
         assertNotSame(failing, look(idle()));
     }
 
+    /** Fails if what the owner wrote in the book is left out of the signs: it would wait for another change. */
+    @Test
+    void aPageTheOwnerWroteMakesANewRecord() {
+        Object first = look(idle());
+        SameRecordAgain.Signs written = new SameRecordAgain.Signs(false, false, List.of(), List.of(), 20, 5.0,
+                OptionalDouble.of(20.0), OwnerPages.in(List.of("", "", "", "Hello")));
+        Object second = look(written);
+        assertNotSame(first, second);
+        assertSame(second, look(written));
+    }
+
     /** Fails if the pieces beside the pack that could not be made into bytes are left out of the signs. */
     @Test
     void aPieceBesideThePackThatFailedMakesANewRecordWhenItAppearsAndWhenItGoes() {
         Object first = look(idle());
         SameRecordAgain.Signs failing = new SameRecordAgain.Signs(false, false, List.of(), List.of(2), 20, 5.0,
-                OptionalDouble.of(20.0));
+                OptionalDouble.of(20.0), OwnerPages.BLANK);
         Object second = look(failing);
         assertNotSame(first, second);
         assertSame(second, look(failing));

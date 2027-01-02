@@ -128,14 +128,16 @@ public final class SpikeMod {
     }
 
     /**
-     * The entry rule, the summon's refusal, the session's four handlers, the owners' clicks on doors and on their
-     * companions, their two commands, what a dispenser puts on a companion, what of a saved pack could not be read, the
-     * monsters' hunting goal and the mannequin's attack damage, which a companion's strike reads, and nothing else. It
-     * says that it has started once the server has, as only then the attack damage can be read back.
+     * The entry rule, the summon's refusal, the rule that a companion tramples no farmland, the session's four
+     * handlers, the owners' clicks on doors and on their companions, their two commands, what a dispenser puts on a
+     * companion, what of a saved pack could not be read, the monsters' hunting goal and the mannequin's attack damage,
+     * which a companion's strike reads, and nothing else. It says that it has started once the server has, as only then
+     * the attack damage can be read back.
      */
     private static void startDemo(IEventBus modBus) {
         registerBodyEntry();
         registerSummonRefusal();
+        registerFarmlandRule();
         SessionWords words = new SessionWords(COMPANION_NAME, DEMO_LINE_PREFIX, JoinLines::welcome);
         CompanionDoors doors = RunningServer.doors(LOG);
         CompanionPacks packs = new CompanionPacks(COMPANION_NAME, LOG);
@@ -168,7 +170,8 @@ public final class SpikeMod {
                 + " that has monsters hunt a companion), command (a summon with the companion's tag refused before it"
                 + " runs), player logged in, player logged out, server tick post, server stopping, right click block"
                 + " (which doors an owner opens), entity interact (an owner opens their companion's pack), vanilla game"
-                + " event (armour a dispenser puts on a companion goes into its pack) and register commands (/companion"
+                + " event (armour a dispenser puts on a companion goes into its pack), farmland trample (a companion"
+                + " tramples none) and register commands (/companion"
                 + " follow and /companion hold);"
                 + " a player who joins gets one companion, Ranger; {}",
                 attackDamageReadBack());
@@ -185,6 +188,7 @@ public final class SpikeMod {
     private static void startChecks(IEventBus modBus) {
         registerBodyEntry();
         registerSummonRefusal();
+        registerFarmlandRule();
         modBus.addListener(SpikeMod::giveMannequinAttackDamage);
         modBus.addListener(SpikeMod::giveMannequinFollowRange);
         NeoForge.EVENT_BUS.addListener(SpikeMod::onServerTick);
@@ -213,6 +217,11 @@ public final class SpikeMod {
     /** A summon of a mannequin with the companion's tag, refused before it runs ({@link SummonRefusal}). */
     private static void registerSummonRefusal() {
         NeoForge.EVENT_BUS.addListener(SummonRefusal::onCommand);
+    }
+
+    /** A companion's body tramples no farmland ({@link FarmlandRule}). */
+    private static void registerFarmlandRule() {
+        NeoForge.EVENT_BUS.addListener(FarmlandRule::onTrample);
     }
 
     /**

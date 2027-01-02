@@ -9,6 +9,7 @@ import dev.hallonia.spike.core.loop.AskRule;
 import dev.hallonia.spike.core.loop.DecisionLines;
 import dev.hallonia.spike.core.loop.DecisionLogFile;
 import dev.hallonia.spike.core.loop.Escalation;
+import dev.hallonia.spike.core.loop.LifeBook;
 import dev.hallonia.spike.core.loop.LifeEvent;
 import dev.hallonia.spike.core.loop.LogLine;
 import dev.hallonia.spike.core.loop.Loop;
@@ -93,6 +94,7 @@ final class PaperLoopGame implements LoopGame, LoopCompanions {
     @Override
     public void ended(UUID ownerId, DecisionLines.Ended why) {
         loop.companionEnded(ownerId.toString(), why);
+        books.ended(ownerId);
         companions.remove(ownerId.toString());
         waiting.ended(ownerId.toString());
     }
@@ -187,6 +189,11 @@ final class PaperLoopGame implements LoopGame, LoopCompanions {
     @Override
     public void tellBook(UUID ownerId, String name, boolean placesAndWords, Consumer<String> owner) {
         books.tell(ownerId, name, placesAndWords, owner);
+    }
+
+    @Override
+    public Optional<LifeBook.FromLog> lifeBook(UUID ownerId, String name, boolean placesAndWords) {
+        return books.forTheItem(ownerId, name, placesAndWords);
     }
 
     /**
@@ -339,5 +346,6 @@ final class PaperLoopGame implements LoopGame, LoopCompanions {
     @Override
     public void log(LogLine line) {
         logFile.append(line);
+        books.heard(line);
     }
 }

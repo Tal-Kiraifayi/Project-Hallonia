@@ -11,7 +11,8 @@ import org.bukkit.event.entity.EntityDamageEvent;
  * hand, or the one it was on its way back to.
  *
  * @platform.paper death-cause: Entity#getLastDamageCause, its DamageSource's type and causing entity, read on the first
- *     tick dead; a body killed with no damage has none. Not run yet (decision_log_death_and_return).
+ *     tick dead; a body killed with no damage has none. Tested on Paper in server run 199 at a0906d39
+ *     (decision_log_death_and_return).
  * @platform.neoforge death-cause: LivingEntity#getLastDamageSource would give the same. Not built: the mod keeps no
  *     decision log.
  */

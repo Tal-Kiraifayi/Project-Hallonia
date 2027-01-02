@@ -3,6 +3,7 @@ package dev.hallonia.spike.paper;
 import dev.hallonia.spike.core.BedMarks;
 import dev.hallonia.spike.core.HeldBodies;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -139,9 +140,14 @@ final class SpikeRun {
         }
     }
 
-    /** A cell holds one line and no tab: an item's text with line breaks would break its row in the results file. */
+    /**
+     * A cell holds one line and no tab: an item's text with line breaks would break its row in the results file. It holds
+     * whole characters only: half a surrogate pair can't be written in UTF-8, so the file would end there. There the
+     * encoder of {@link String#getBytes} puts "?".
+     */
     static String inOneCell(String text) {
-        return String.valueOf(text).replaceAll("\\r\\n|[\\r\\n]", " / ").replace('\t', ' ');
+        String whole = new String(String.valueOf(text).getBytes(StandardCharsets.UTF_8), StandardCharsets.UTF_8);
+        return whole.replaceAll("\\r\\n|[\\r\\n]", " / ").replace('\t', ' ');
     }
 
     private void finish() {

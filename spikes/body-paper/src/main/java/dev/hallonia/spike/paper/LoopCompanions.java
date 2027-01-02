@@ -7,11 +7,13 @@ import dev.hallonia.spike.core.Triage;
 import dev.hallonia.spike.core.loop.AskRule;
 import dev.hallonia.spike.core.loop.DecisionLines;
 import dev.hallonia.spike.core.loop.Escalation;
+import dev.hallonia.spike.core.loop.LifeBook;
 import dev.hallonia.spike.core.loop.LifeEvent;
 import dev.hallonia.spike.core.loop.TypedOrder;
 import dev.hallonia.spike.core.loop.TypedWords;
 import dev.hallonia.spike.paper.owner.Owner;
 import dev.hallonia.spike.paper.workload.EscalationRoute;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.BiPredicate;
@@ -143,6 +145,11 @@ interface LoopCompanions {
      * default nothing is done: there is no log to read.
      */
     default void tellBook(UUID ownerId, String name, boolean placesAndWords, Consumer<String> owner) {
+    }
+
+    /** What the log says for this owner's companion's Book of Life; empty until it was read. By default: nothing. */
+    default Optional<LifeBook.FromLog> lifeBook(UUID ownerId, String name, boolean placesAndWords) {
+        return Optional.of(LifeBook.FromLog.nothingBut(List.of()));
     }
 
     /** That owner left, and no companion had come. */

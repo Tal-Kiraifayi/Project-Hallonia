@@ -147,6 +147,10 @@ final class Checks {
         checks.addAll(AiCallLimitChecks.all());
         // The same: what the AI app is told of a companion that does not come.
         checks.addAll(AiKnownErrorChecks.all());
+        // The same: the Book of Life as an item. Eleven of them on floors 176 to 186.
+        checks.addAll(LifeBookChecks.all());
+        // After every other, so that no arena moves: a companion tramples no field (HAL-DEF-45).
+        checks.addAll(FarmlandChecks.all());
         return checks;
     }
 

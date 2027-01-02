@@ -19,7 +19,9 @@ public final class PackRules {
     /** The carried slots, every row above the bottom one. */
     public static final int STORAGE_SLOTS = 4 * SLOTS_IN_A_ROW;
     /** The slots of the bottom row that hold nothing and say what the row is. */
-    public static final List<Integer> FILLER_SLOTS = List.of(42, 43);
+    public static final List<Integer> FILLER_SLOTS = List.of(42);
+    /** Where the Book of Life is shown; a filler on a platform that has none. */
+    public static final int BOOK_SLOT = 43;
     /** The slot that shows how hungry the companion is. */
     public static final int HUNGER_GAUGE_SLOT = 44;
     /** What a filler slot says. */
