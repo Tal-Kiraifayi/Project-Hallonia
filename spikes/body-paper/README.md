@@ -784,6 +784,19 @@ expects (`demo_replacement_that_cannot_take_an_item_keeps_the_old_pack` for
 `demo_replacement_that_cannot_take_an_item_drops_it_beside_the_owner`): 886 in all, 882 expected to pass, the same 4
 known gaps. Hypothesis: no server has run them yet.
 
+Three checks more for HAL-DEF-38, an errand whose owner is dead: 889 in all, 885 expected to pass, the same 4 known
+gaps. Hypothesis: no server has run them yet. In each the owner is dead for 80 ticks or more, more than once, and each
+time no question is raised, nothing is moved or given up, no refusal is told and the errand is still in hand. Once they
+are alive it goes on to its usual end. A plugin's no to a question inside which the owner dies counts as no refusal.
+
+| Check | Where the errand waits |
+|---|---|
+| `furnace_waits_while_its_owner_is_dead_and_is_used_once_they_are_alive` | At the furnace, before the question and after a no they died inside. Then the 3 logs go in |
+| `crop_waits_while_its_owner_is_dead_at_the_harvest_the_pickup_and_the_planting` | Before the harvest, after a no they died inside, beside what dropped (90 ticks, more than the 60 it has for that), and before the planting |
+| `tree_waits_while_its_owner_is_dead_at_the_cut_and_beside_the_logs` | Before the first log, after a no they died inside, and beside the logs (160 ticks, more than the 40 and 80 it has for those). Then all 4 are picked up and the sapling is planted |
+
+The bed has no check of its own: a dead owner does not sleep, so the companion's sleep is over as well.
+
 | Check | What it shows |
 |---|---|
 | `loop_a_join_that_throws_is_told_to_the_ai_with_its_code` | The welcome line throws, so the join is undone: one line `HALLONIA\|error\|unknown\|joining\|...` in the plugin's log, the owner hears "Ranger could not join you because of a problem on the server. Leave and join again to try once more.", and `get_status`, `give_order` and `wait_for_event` carry `error` with that code. After the owner leaves, and after a sound join, none does |

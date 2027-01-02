@@ -52,7 +52,7 @@ public final class BlockBreaker {
     public static final String BROKE_PREFIX = "broke ";
 
     public enum Result {
-        /** The block is taking damage. */
+        /** The block is taking damage, or has taken enough and waits for its owner ({@link #waitsForTheOwner}). */
         WORKING,
         /** The hand is resting after the last block. */
         RESTING,
@@ -95,10 +95,22 @@ public final class BlockBreaker {
     private int ticks;
     private int rest;
     private int shownStage = NO_CRACKS;
+    /** What the block was when it had been hit enough and its owner was dead; null while it waits for nobody. */
+    private BlockData due;
+    private int restWhenDue;
 
     /** True while a block is being broken or the hand is resting; false when it is free to start another. */
     public boolean isBusy() {
         return block != null || rest > 0;
+    }
+
+    /**
+     * True while its block would break but for the question, which waits as the owner is dead
+     * ({@link ProtectedPlaces#mustWaitToAskAbout}): the hand stays at the block, and no time allowed for the work
+     * should run meanwhile.
+     */
+    boolean waitsForTheOwner() {
+        return due != null;
     }
 
     /**
@@ -132,6 +144,9 @@ public final class BlockBreaker {
             letGo(worker);
             return Result.GONE;
         }
+        if (due != null) {
+            return breakWhatIsDue(worker);
+        }
         if (ticks % TICKS_BETWEEN_SWINGS == 0) {
             worker.body().swingMainHand();
         }
@@ -147,6 +162,15 @@ public final class BlockBreaker {
             return Result.WORKING;
         }
         return finish(worker, BreakTime.REST_AFTER_BLOCK);
+    }
+
+    /** Asks once the owner is alive; a block that changed while it waited is another one, and is gone. */
+    private Result breakWhatIsDue(Worker worker) {
+        if (!block.getBlockData().equals(due)) {
+            letGo(worker);
+            return Result.GONE;
+        }
+        return finish(worker, restWhenDue);
     }
 
     /** Drops the block it was on, as a player who looks away loses their progress, and puts the tool away. */
@@ -173,20 +197,27 @@ public final class BlockBreaker {
     /**
      * The one place an errand breaks a block: ask as the owner, look again, break it, see that it is gone, wear the
      * tool, report. Nothing is charged for a block that still stands. The hand lets go before it asks, so that a pause
-     * inside the question finds nothing half done.
+     * inside the question finds nothing half done. Nobody is asked for a dead owner: the block stays in hand until
+     * they are alive, and a no that came as they died inside the question is none.
      */
     private Result finish(Worker worker, int restAfter) {
         Block asked = block;
-        int took = ticks;
-        letGo(worker);
         ProtectedPlaces owners = worker.owner().protectedPlaces();
         BlockData before = asked.getBlockData();
+        if (owners.mustWaitToAskAbout(asked)) {
+            return waitForTheOwner(asked, before, restAfter);
+        }
+        int took = ticks;
+        letGo(worker);
         BooleanSupplier paused = pauses.sinceNow();
         BreakAnswer answer = owners.mayBreak(asked);
         if (paused.getAsBoolean() || !worker.body().isValid()) {
             return Result.CANCELLED;
         }
         // The no before the look: a listener that refuses and turns the block each time would else never be heard.
+        if (answer == BreakAnswer.NO && owners.mustWaitToAskAbout(asked)) {
+            return waitForTheOwner(asked, before, restAfter);
+        }
         if (answer == BreakAnswer.NO) {
             return owners.canBeAskedAbout(asked) ? Result.PROTECTED : Result.OWNER_AWAY;
         }
@@ -196,6 +227,13 @@ public final class BlockBreaker {
             return changedDuringTheAsk(stands, !changedOnce.add(asked));
         }
         return breakAllowed(worker, asked, answer == BreakAnswer.YES, took, restAfter);
+    }
+
+    private Result waitForTheOwner(Block waitedAt, BlockData as, int restAfter) {
+        block = waitedAt;
+        due = as;
+        restWhenDue = restAfter;
+        return Result.WORKING;
     }
 
     /**
@@ -255,6 +293,7 @@ public final class BlockBreaker {
     private void letGo(Worker worker) {
         clearCracks(worker);
         block = null;
+        due = null;
     }
 
     /** The game shows stage {@code damage * 10 - 1}: nothing for the first tenth, then ten steps of cracks. */

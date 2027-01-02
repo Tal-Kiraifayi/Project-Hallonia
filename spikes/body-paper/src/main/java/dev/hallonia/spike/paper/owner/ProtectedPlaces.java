@@ -61,11 +61,21 @@ public interface ProtectedPlaces {
 
     /**
      * True while the game ignores the owner's clicks, as it does a dead player's. Another plugin asked by then judges
-     * a click that cannot happen, so a companion at a door waits. The errands do not look at this: they ask for a dead
-     * owner as for a living one.
+     * a click that cannot happen, so a companion at a door waits, and an errand too ({@link #mustWaitToAskAbout}).
      */
     default boolean ignoresClicks() {
         return false;
+    }
+
+    /**
+     * True while the owner is there to be asked about this block but dead. Whoever works there then raises no question
+     * and waits where it stands, with nothing ended, told or remembered (HAL-DEF-38). To be looked at right before a
+     * question, and again after a no: a listener may have killed the owner inside it, and that no is none. False for an
+     * owner who left the server or is in another world, dead or not: for them the rule of {@link #canBeAskedAbout}
+     * holds.
+     */
+    default boolean mustWaitToAskAbout(Block block) {
+        return canBeAskedAbout(block) && ignoresClicks();
     }
 
     /**

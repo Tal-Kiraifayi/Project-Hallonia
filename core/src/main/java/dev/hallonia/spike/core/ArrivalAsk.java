@@ -35,6 +35,11 @@ public final class ArrivalAsk {
         return answer ? Answer.YES : Answer.NO;
     }
 
+    /** True while a yes is held, so that {@link #allows} would answer without asking. */
+    public boolean holdsAYes() {
+        return granted;
+    }
+
     /** The stay is over (paused, set aside, walked away): the next arrival asks again, and a question out is cancelled. */
     public void forget() {
         granted = false;

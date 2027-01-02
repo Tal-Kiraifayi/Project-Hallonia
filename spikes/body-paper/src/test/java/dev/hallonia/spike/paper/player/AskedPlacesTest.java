@@ -83,6 +83,19 @@ class AskedPlacesTest {
         }
     }
 
+    /**
+     * HAL-DEF-38: an errand waits for a dead owner who is here, and for nobody else. One who is offline or in another
+     * world is away, dead or not, and the rule for an owner who is away holds.
+     */
+    @Test
+    void aQuestionWaitsOnlyForADeadOwnerWhoIsHere() {
+        Block log = block(here, Material.OAK_LOG);
+        assertTrue(new AskedPlaces(player(true, here, true)).mustWaitToAskAbout(log), "dead and here");
+        assertFalse(new AskedPlaces(player(true, here, false)).mustWaitToAskAbout(log), "alive and here");
+        assertFalse(new AskedPlaces(player(true, elsewhere, true)).mustWaitToAskAbout(log), "dead in another world");
+        assertFalse(new AskedPlaces(player(false, here, true)).mustWaitToAskAbout(log), "dead and offline");
+    }
+
     /** Control: a break by an owner who can be asked does reach the event. */
     @Test
     void aBreakOfAnOwnerWhoCanBeAskedIsAskedOfTheServer() {
@@ -266,12 +279,21 @@ class AskedPlacesTest {
         return player(online, in, GameMode.SURVIVAL);
     }
 
+    private static Player player(boolean online, World in, boolean dead) {
+        return player(online, in, GameMode.SURVIVAL, dead);
+    }
+
     private static Player player(boolean online, World in, GameMode mode) {
+        return player(online, in, mode, false);
+    }
+
+    private static Player player(boolean online, World in, GameMode mode, boolean dead) {
         return (Player) Proxy.newProxyInstance(Player.class.getClassLoader(), new Class<?>[] {Player.class},
                 (proxy, method, args) -> switch (method.getName()) {
                     case "isOnline" -> online;
                     case "getWorld" -> in;
                     case "getGameMode" -> mode;
+                    case "isDead" -> dead;
                     case "getServer" -> SPAWN_IS_IN_ANOTHER_WORLD;
                     case "equals" -> proxy == args[0];
                     case "hashCode" -> System.identityHashCode(proxy);
