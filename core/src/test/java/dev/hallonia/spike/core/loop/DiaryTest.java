@@ -5,12 +5,18 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.hallonia.spike.core.KnownError;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
@@ -24,6 +30,9 @@ class DiaryTest {
     private static final LocalDate FIRST_DAY = LocalDate.of(2026, 12, 21);
     private static final Snapshot.Place PLACE = new Snapshot.Place("world", 120, 64, -310);
     private static final Snapshot.Job MINING = new Snapshot.Job("gather iron", "mining iron", "3 of 8");
+
+    @TempDir
+    private Path folder;
 
     private final Diary diary = new Diary("Ranger", FIRST_DAY, true);
     private final Diary bare = new Diary("Ranger", FIRST_DAY, false);
@@ -161,6 +170,89 @@ class DiaryTest {
                 told.getFirst());
         assertFalse(diary.isEnough(deathsAndReturns(Diary.MOST_READ / 2 - 1)));
         assertTrue(diary.isEnough(deathsAndReturns(Diary.MOST_READ / 2)));
+    }
+
+    /** As {@code /companion book} does it: the log's own reader, line by line, until the diary has enough. */
+    private List<String> toldFromTheLog(List<Map<String, Object>> newestFirst) throws IOException {
+        Files.writeString(folder.resolve("2027-01-01.jsonl"), IntStream.range(0, newestFirst.size())
+                .mapToObj(at -> "key " + (newestFirst.size() - 1 - at) + "\n").collect(Collectors.joining()));
+        DiaryReader reader = new DiaryReader(folder, text -> newestFirst.get(Integer.parseInt(text.substring(4))));
+        return diary.sentences(reader.newest("key", line -> Diary.isEntry(line, true), diary::isEnough));
+    }
+
+    private static List<Map<String, Object>> otherJobs(int count) {
+        return IntStream.range(0, count)
+                .mapToObj(job -> jobEnded(EventDetail.ReasonCode.OTHER, "job " + job, "")).toList();
+    }
+
+    private static List<Map<String, Object>> joined(List<Map<String, Object>> newer, List<Map<String, Object>> older) {
+        List<Map<String, Object>> lines = new ArrayList<>(newer);
+        lines.addAll(older);
+        return lines;
+    }
+
+    @Test
+    void theOldestEntryToldHasItsWholeCount() throws IOException {
+        List<String> withThePair = toldFromTheLog(joined(otherJobs(8), deathsAndReturns(20)));
+        assertEquals(10, withThePair.size());
+        assertEquals(List.of(
+                "Day 12: Ranger died at 20, 64, 0 by a zombie, while mining iron. (20 times, the last one there)",
+                "Day 12: Ranger came back at 120, 64, -310. (20 times)"), withThePair.subList(0, 2));
+
+        List<String> withTheReturnOnly = toldFromTheLog(joined(otherJobs(9), deathsAndReturns(20)));
+        assertEquals(10, withTheReturnOnly.size());
+        assertEquals("Day 12: Ranger came back at 120, 64, -310. (20 times)", withTheReturnOnly.getFirst());
+    }
+
+    /** Every mix of five older lines behind seven to ten other entries: what is told is what the whole log would tell. */
+    @Test
+    void nothingOlderThanWhatWasReadChangesWhatIsTold() {
+        List<Map<String, Object>> kinds = List.of(diedAt(1, "minecraft:zombie"), diedAt(1, "minecraft:skeleton"),
+                line(LifeEvent.returned(PLACE)), jobEnded(EventDetail.ReasonCode.PACK_FULL, "", ""));
+        int mixes = (int) Math.pow(kinds.size(), 5);
+        for (int newer = 7; newer <= Diary.NEWEST_TOLD; newer++) {
+            for (int mix = 0; mix < mixes; mix++) {
+                List<Map<String, Object>> lines = new ArrayList<>(otherJobs(newer));
+                for (int left = mix, older = 0; older < 5; older++, left /= kinds.size()) {
+                    lines.add(kinds.get(left % kinds.size()));
+                }
+                int read = 1;
+                while (read < lines.size() && !diary.isEnough(lines.subList(0, read))) {
+                    read++;
+                }
+                assertEquals(diary.sentences(lines), diary.sentences(lines.subList(0, read)),
+                        newer + " newer, mix " + mix + ", read " + read);
+            }
+        }
+    }
+
+    /** 300 deaths, of which the limit lets 100 be read: the count says that there may be more (Proposed). */
+    @Test
+    void aCountThatTheLimitCutSaysAtLeast() throws IOException {
+        assertEquals(List.of("Day 12: Ranger died at 300, 64, 0 by a zombie, while mining iron."
+                + " (at least 100 times, the last one there)",
+                "Day 12: Ranger came back at 120, 64, -310. (at least 100 times)"),
+                toldFromTheLog(deathsAndReturns(300)));
+        List<Map<String, Object>> deadNow = deathsAndReturns(300);
+        deadNow.removeFirst();
+        assertEquals(List.of("Day 12: Ranger came back at 120, 64, -310.",
+                "Day 12: Ranger died at 299, 64, 0 by a zombie, while mining iron."
+                        + " (at least 99 times, the last one there)",
+                "Day 12: Ranger came back at 120, 64, -310. (at least 99 times)",
+                "Day 12: Ranger died at 300, 64, 0 by a zombie, while mining iron."), toldFromTheLog(deadNow));
+    }
+
+    /** An entry with others older than it among the lines read is whole, also if the limit ended the reading. */
+    @Test
+    void aCountThatTheLimitDidNotCutIsExact() throws IOException {
+        List<Map<String, Object>> full = new ArrayList<>();
+        for (int times = 0; times < Diary.MOST_READ; times++) {
+            full.add(jobEnded(EventDetail.ReasonCode.PACK_FULL, "", ""));
+        }
+        assertEquals(List.of("Day 12: Ranger's job ended, gather wood: pack full. (at least 160 times)",
+                "Day 12: Ranger died at 20, 64, 0 by a zombie, while mining iron. (20 times, the last one there)",
+                "Day 12: Ranger came back at 120, 64, -310. (20 times)"),
+                toldFromTheLog(joined(deathsAndReturns(20), full)));
     }
 
     @Test
