@@ -3,6 +3,7 @@ package dev.hallonia.spike.paper;
 import dev.hallonia.spike.paper.body.Companions;
 import dev.hallonia.spike.paper.body.FarmlandRule;
 import java.util.List;
+import java.util.UUID;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
@@ -11,7 +12,8 @@ import org.bukkit.entity.Mannequin;
 
 /**
  * A companion that drops onto a field leaves it a field ({@link FarmlandRule}); a mannequin that is no companion still
- * tramples the same field from the same height, which shows that the scene would.
+ * tramples the same field from the same height, which shows that the scene would. Both show too that the stand-in
+ * plugin of the gathering checks ({@link JudgesOwnersBlocks}) hears a block change in a mannequin's name at its place.
  */
 final class FarmlandChecks {
     private FarmlandChecks() {
@@ -36,6 +38,7 @@ final class FarmlandChecks {
         private Mannequin body;
         private Block plot;
         private Block crop;
+        private JudgesOwnersBlocks plugin;
 
         DropOntoAField(boolean ofACompanion) {
             this.ofACompanion = ofACompanion;
@@ -66,6 +69,7 @@ final class FarmlandChecks {
             arena.blockWithoutUpdates(0, 0, -1, Material.WATER.createBlockData());
             plot = arena.blockWithoutUpdates(0, 0, 0, Material.FARMLAND.createBlockData("[moisture=7]"));
             crop = arena.blockWithoutUpdates(0, 1, 0, RIPE_WHEAT);
+            plugin = new JudgesOwnersBlocks(UUID.randomUUID(), arena).listen();
             body = arena.mannequin(0, 0);
             if (!ofACompanion) {
                 Companions.unmark(body);
@@ -85,10 +89,21 @@ final class FarmlandChecks {
             boolean landed = body.isValid() && feet < LANDED_UNDER;
             boolean fieldStays = plot.getType() == Material.FARMLAND && crop.getBlockData().equals(RIPE_WHEAT);
             boolean trampled = plot.getType() == Material.DIRT && crop.getType() == Material.AIR;
-            String detail = Checks.fmt("companion %s; landed %s, feet at %.4f; plot %s, above it %s", ofACompanion,
-                    landed, feet, plot.getBlockData().getAsString(), crop.getBlockData().getAsString());
+            boolean heard = !plugin.strays().isEmpty();
+            String detail = Checks.fmt("companion %s; landed %s, feet at %.4f; plot %s, above it %s; the plugin"
+                    + " heard %s", ofACompanion, landed, feet, plot.getBlockData().getAsString(),
+                    crop.getBlockData().getAsString(), plugin.strays());
+            plugin.stop();
             takeTheFieldAway(arena);
-            return landed && (ofACompanion ? fieldStays : trampled) ? Outcome.pass(detail) : Outcome.fail(detail);
+            return landed && heard && (ofACompanion ? fieldStays : trampled) ? Outcome.pass(detail)
+                    : Outcome.fail(detail);
+        }
+
+        @Override
+        public void onThrow(Arena arena) {
+            if (plugin != null) {
+                plugin.stop();
+            }
         }
 
         /** So that no water is left to flow, and no wheat to drop, when the arena is next rebuilt. */

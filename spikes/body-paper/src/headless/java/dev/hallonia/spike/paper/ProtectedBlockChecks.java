@@ -120,7 +120,7 @@ final class ProtectedBlockChecks {
             startCompanion(arena, OWNER_DX, 0);
             player = new StandInPlayer(owner.location());
             owner.asksAs(player.asPlayer());
-            plugin = new JudgesOwnersBlocks(player.id()).listen();
+            plugin = new JudgesOwnersBlocks(player.id(), arena).listen();
         }
 
         @Override

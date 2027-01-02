@@ -20,7 +20,9 @@ import org.bukkit.inventory.ItemStack;
  * A stand-in for a protection plugin that judges a player's breaking and placing and does not judge a mob, as
  * GriefPrevention and Towny do (design of 2026-12-29, section 6). It answers for one owner as a check scripts it, block
  * by block, and writes down what it was asked. An owner's break that is not of a marked class, an event with
- * experience, and any block change raised in a mannequin's name are strays: wrong questions, which it leaves alone.
+ * experience, and any block change raised in a mannequin's name at the check's own place are strays: wrong questions,
+ * which it leaves alone. A change elsewhere is another check's: the listener hears the whole server, and checks run side
+ * by side.
  */
 final class JudgesOwnersBlocks implements Listener {
     enum Verdict {
@@ -38,6 +40,7 @@ final class JudgesOwnersBlocks implements Listener {
     }
 
     private final UUID owner;
+    private final Arena place;
     private Function<Block, Verdict> breaks = block -> Verdict.ALLOW;
     private Function<Block, Verdict> places = block -> Verdict.ALLOW;
     private Runnable duringBreak = () -> { };
@@ -46,9 +49,10 @@ final class JudgesOwnersBlocks implements Listener {
     private final List<Placing> placesAsked = new ArrayList<>();
     private final List<String> strays = new ArrayList<>();
 
-    /** Hears nothing until {@link #listen}. */
-    JudgesOwnersBlocks(UUID owner) {
+    /** Hears nothing until {@link #listen}. The place is the check's own arena. */
+    JudgesOwnersBlocks(UUID owner, Arena place) {
         this.owner = owner;
+        this.place = place;
     }
 
     JudgesOwnersBlocks listen() {
@@ -126,8 +130,10 @@ final class JudgesOwnersBlocks implements Listener {
 
     @EventHandler
     public void onChange(EntityChangeBlockEvent event) {
-        if (event.getEntity() instanceof Mannequin) {
-            strays.add("EntityChangeBlockEvent in a mannequin's name");
+        Block changed = event.getBlock();
+        if (event.getEntity() instanceof Mannequin && place.isNearestTo(changed)) {
+            strays.add(Checks.fmt("EntityChangeBlockEvent in a mannequin's name, %s at %d %d %d", changed.getType(),
+                    changed.getX(), changed.getY(), changed.getZ()));
         }
     }
 }

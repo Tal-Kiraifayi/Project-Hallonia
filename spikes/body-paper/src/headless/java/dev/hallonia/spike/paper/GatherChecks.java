@@ -133,10 +133,10 @@ final class GatherChecks {
      * From now on what this stand-in owner may do is asked of the server in a player's name, standing where the owner
      * stands, and a plugin that lets it all through listens. The check stops it.
      */
-    private static JudgesOwnersBlocks askedAsAPlayer(StandInOwner owner) {
+    private static JudgesOwnersBlocks askedAsAPlayer(Arena arena, StandInOwner owner) {
         StandInPlayer player = new StandInPlayer(owner.location());
         owner.asksAs(player.asPlayer());
-        return new JudgesOwnersBlocks(player.id()).listen();
+        return new JudgesOwnersBlocks(player.id(), arena).listen();
     }
 
     /**
@@ -2337,7 +2337,7 @@ final class GatherChecks {
             startCompanion(arena, OWNER_DX, 0);
             give(Material.IRON_AXE, 1);
             give(Material.OAK_SAPLING, 1);
-            plugin = askedAsAPlayer(owner).breaks(block -> inColumn(block, refusedFoot)
+            plugin = askedAsAPlayer(arena, owner).breaks(block -> inColumn(block, refusedFoot)
                     ? JudgesOwnersBlocks.Verdict.CANCEL : JudgesOwnersBlocks.Verdict.ALLOW);
             Checks.listen(this);
         }
@@ -2662,7 +2662,7 @@ final class GatherChecks {
             startCompanion(arena, OWNER_DX, 0);
             give(Material.IRON_AXE, 1);
             give(Material.OAK_SAPLING, 1);
-            plugin = askedAsAPlayer(owner).breaks(block -> block.equals(top) ? JudgesOwnersBlocks.Verdict.CANCEL
+            plugin = askedAsAPlayer(arena, owner).breaks(block -> block.equals(top) ? JudgesOwnersBlocks.Verdict.CANCEL
                     : JudgesOwnersBlocks.Verdict.ALLOW);
         }
 
@@ -3242,7 +3242,7 @@ final class GatherChecks {
             plots = plantWheat(arena, RIPE, RIPE, RIPE, YOUNG);
             startCompanion(arena, OWNER_DX, 0);
             give(Material.WHEAT_SEEDS, 3);
-            plugin = askedAsAPlayer(owner);
+            plugin = askedAsAPlayer(arena, owner);
         }
 
         @Override

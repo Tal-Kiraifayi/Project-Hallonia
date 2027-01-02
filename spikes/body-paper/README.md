@@ -799,7 +799,12 @@ The bed has no check of its own: a dead owner does not sleep, so the companion's
 
 Two checks more, `farmland_and_crop_stay_when_a_companion_drops_on_them` and
 `farmland_is_trampled_by_a_mannequin_that_is_no_companion` (HAL-DEF-45): 891 in all, 887 expected to pass, the same 4
-known gaps. Not compiled and not run yet.
+known gaps. Their first server run
+([53271082963](https://github.com/Tal-Kiraifayi/Project-Hallonia/actions/runs/53271082963)) passed both, but 11 to 14
+other checks failed in each start: the stand-in plugin of the gathering checks (`JudgesOwnersBlocks`) took any block
+change in a mannequin's name on the server for a wrong question, these two fields' among them. It now counts only those
+at its check's own place, and both farmland checks fail if it misses the one at theirs. The furnace check above failed in
+all five starts because it judged one tick before its own start. Hypothesis: neither mend has run yet.
 
 | Check | What it shows |
 |---|---|
