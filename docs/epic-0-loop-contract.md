@@ -69,7 +69,7 @@ The snapshot holds only what the game holds or reads today, through the public P
 | `companion.order` | `follow` or `hold` | `DemoCompanion.order()`, which is `Stance`'s standing order |
 | `companion.walking` | `following`, `no_way`, `left_behind`, `going_round`, `walking_back`, or absent | `FollowSteering` |
 | `companion.job` | `name`, `doing`, `progress` (the words the owner is told), or absent | `CurrentErrand`, `Errand` |
-| `companion.waiting_jobs` | Up to 8: `name`, `blocks_from_owner` | The backlog (`Backlog`, `WaitingJob`) |
+| `companion.waiting_jobs` | Up to 8 (Proposed: 9 after a death with a full backlog): `name`, `blocks_from_owner` | The backlog (`Backlog`, `WaitingJob`) |
 | `companion.pack` | Item id to count, storage slots only; `held`: the item id in its hand | `CompanionPack`, `CompanionPack.stockOf` |
 | `companion.fighting` | The attacker's entity type, or absent | `Fight` |
 | `owner.at` | `world`, `x`, `y`, `z` | `Owner.location()` |

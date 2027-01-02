@@ -436,7 +436,7 @@ class WorkloadTest {
         assertFalse(work.roomBeforeMovingFor("gather"));
         assertEquals(Outcome.REFUSED_BACKLOG_FULL, work.schedule(new Job("new job")).orElseThrow().outcome());
         assertEquals(2, owner.told.size());
-        assertTrue(owner.told.stream().allMatch(line -> line.contains("already has 8 jobs")), owner.told.toString());
+        assertTrue(owner.told.stream().allMatch(line -> line.contains("already has 9 jobs")), owner.told.toString());
         assertEquals(List.of(), inHand());
         work.idle();
         assertEquals(List.of("gather crops"), inHand());

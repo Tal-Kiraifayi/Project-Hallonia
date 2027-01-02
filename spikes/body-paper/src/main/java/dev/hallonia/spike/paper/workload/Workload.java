@@ -285,15 +285,20 @@ public final class Workload implements WorkView {
         if (!takesOn(triage(orderWord))) {
             return true;
         }
-        tellOwner(lines.backlogFull());
+        tellOwner(lines.backlogFull(allThatWait()));
         return false;
+    }
+
+    /** The jobs on the backlog, and the errand that waits for the unit in hand, if there is one. */
+    private int allThatWait() {
+        return backlog.size() + (next == null ? 0 : 1);
     }
 
     /** Carries out the triage table's answer for a new errand, one of the three that take it on, if there is room. */
     private WorkOutcome takeOn(Errand errand, Decision decision) {
         Worker worker = currentWorker.get();
         if (!hasRoomForANewErrand()) {
-            tellOwner(lines.backlogFull());
+            tellOwner(lines.backlogFull(allThatWait()));
             return WorkOutcome.of(Outcome.REFUSED_BACKLOG_FULL);
         }
         List<Effect> effects = new ArrayList<>();
@@ -741,7 +746,7 @@ public final class Workload implements WorkView {
             return Optional.of(Effect.WAITING_ERRAND_SET_ASIDE);
         }
         say.accept("errand dropped: " + waiting.name());
-        tellOwner(lines.backlogFull());
+        tellOwner(lines.backlogFull(allThatWait()));
         return Optional.of(Effect.WAITING_ERRAND_DROPPED);
     }
 }
