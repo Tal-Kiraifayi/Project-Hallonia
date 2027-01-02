@@ -18,8 +18,8 @@ import org.bukkit.inventory.EquipmentSlot;
  * owner, and a job is given the new body and its steering. Then it dies again, in the middle of that job, and all of
  * it is asked once more: the whole wait, the line that it was killed, and a third body that walks and goes on with the
  * same job, as the owner asked on 2027-01-01 (docs/book-of-life-design.md, section 4). Two
- * more throws are staged in that second round: the job throws as the death puts it down, and the third body throws as it
- * is dressed, and wears its helmet all the same by the time it has walked to its owner.
+ * more throws are staged in that second round: the job throws as the death puts it down, and the third body throws as
+ * it is dressed, and wears its helmet all the same by the time it has walked to its owner.
  */
 final class ReturnWithARefusedHealthCheck extends PutAwayChecks.Scene {
     /** The companion's own ticks from a kill to its return: the first starts a count of 100. */
