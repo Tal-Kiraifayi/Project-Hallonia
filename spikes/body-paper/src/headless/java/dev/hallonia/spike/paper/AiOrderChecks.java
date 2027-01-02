@@ -595,7 +595,7 @@ final class AiOrderChecks {
     /**
      * Contract N4: an order to a companion that is dead in its 5-second return passes the checks, as a typed command does,
      * since its body is not null; {@code follow} and {@code hold} set the order; a {@code gather} starts an errand that
-     * runs after the return; the work done before death was already forgotten on its first dead tick. The check kills the
+     * runs after the return; the work done before death was put by on its first dead tick. The check kills the
      * body directly; the errands it had before are stand-ins put in hand directly; the orders are typed, and one
      * {@code hold} is the AI's: a loop of the check's own, started as the plugin starts its own, gets the owner's typed
      * request while the body is dead, and the AI's side answers it over HTTP from a thread of its own.

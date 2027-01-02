@@ -676,7 +676,8 @@ set aside, when a fight starts and when the companion goes to bed. A meal is wai
 (`gather`, `craft`, `smelt`, `resume`, another follow or hold) waits behind it, and the owner is told so; then all of it
 is carried out in the order given, as if there had been no wait. So a follow and then a `resume` go to the oldest
 waiting job near the owner, which may be another than the one in hand. A `drop` in the wait forgets nothing, and the
-owner is told to say it again after the plot. A companion who dies, is made fresh or is removed forgets what waited.
+owner is told to say it again after the plot. At a death what waited is carried out; a companion who is made fresh or
+is removed forgets it.
 
 The set-aside jobs wait on a `Backlog` (core), oldest first, at most 8 (`Backlog.MOST_WAITING`). Each is a `WaitingJob`:
 the errand and the place it waits, which is the place of the piece of work it left half done or else where the companion
@@ -827,8 +828,12 @@ decides what is in hand.
 
 The errand lifecycle, from the `Errand` comment: a fight, a meal or the owner going to bed pauses the errand and it is
 picked up again afterwards. A new order is weighed against it (`Workload`): the errand may be set aside on the backlog,
-as it is, and taken up again later, carrying on from where it was. The companion's death ends it and forgets what
-waited.
+as it is, and taken up again later, carrying on from where it was.
+
+A death ends no work (the owner, 2027-01-01: [Book of Life](book-of-life-design.md), section 4). `Workload.died` puts
+the job in hand first on the backlog, also on a full one, and works the backlog off, so rows 5 and 5a take the job up
+after the return. The companion may return far from its owner, where row 2 would set a job aside for good, so
+`Workload.isOnTheWayBack` holds all work until it is near its owner for the first time. Not run yet.
 
 Code: [Errand](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/work/Errand.java),
 [CurrentErrand](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/workload/CurrentErrand.java),
@@ -1286,7 +1291,7 @@ Code: [Steering](../core/src/main/java/dev/hallonia/spike/core/Steering.java),
 [BodyPose](../core/src/main/java/dev/hallonia/spike/core/BodyPose.java),
 [Pose](../core/src/main/java/dev/hallonia/spike/core/Pose.java),
 [Workplaces](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/world/Workplaces.java),
-[WayRound](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/WayRound.java),
+[WayRound](../core/src/main/java/dev/hallonia/spike/core/WayRound.java),
 [BlockTerrain](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/world/BlockTerrain.java),
 [Doors](../core/src/main/java/dev/hallonia/spike/core/Doors.java),
 [DoorsOnTheWay](../core/src/main/java/dev/hallonia/spike/core/DoorsOnTheWay.java),

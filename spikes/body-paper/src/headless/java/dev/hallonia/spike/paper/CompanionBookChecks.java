@@ -12,6 +12,7 @@ import java.time.InstantSource;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Location;
 import org.bukkit.NamespacedKey;
@@ -40,20 +41,25 @@ final class CompanionBookChecks {
 
     static List<Check> all() {
         return List.of(new DeathAndReturnInTheLog(), new BookTellsADeathAndAReturn(true),
-                new BookTellsADeathAndAReturn(false), new DeathNoTickHasSeen(false), new DeathNoTickHasSeen(true),
-                new JobThatEndsByItself(), new JoinThatThrowsAndTheBook(), new RefusedBody(true),
-                new RefusedBody(false), new PackThatCannotBeRead());
+                new BookTellsADeathAndAReturn(false), new JobThatEndsByItself(), new JoinThatThrowsAndTheBook(), new RefusedBody(true),
+                new RefusedBody(false), new PackThatCannotBeRead(), new DeathATickHasSeen(),
+                new DeathNoTickHasSeen("decision_log_death_just_before_a_quit", "in the tick of its owner's quit"),
+                new DeathNoTickHasSeen("decision_log_death_during_a_second_logins_wait",
+                        "while it waits for its owner's second login, before the server stops,"),
+                new DeathNoTickHasSeen("decision_log_death_just_before_fresh", "in the tick of /companion fresh"),
+                new DeathNoTickHasSeen("decision_log_death_just_before_it_leaves", "in the tick it leaves by itself"));
     }
 
     /** An owner who joins a demo of the check's own, ticked as the plugin does, and the log of a normal start. */
-    private abstract static class Scene implements Check {
+    abstract static class Scene implements Check {
         static final int FROM = 10;
         static final String JOB = "stand-in chores";
         final List<String> wrong = new ArrayList<>();
         final LoopChecks.CheckEnd ending = new LoopChecks.CheckEnd(this);
         AiOrderChecks.TypedScene owner;
         private Path data;
-        private boolean stopped;
+        private AiLoop.Started started;
+        private boolean demoIsOver = true;
 
         /** The companion's settings of the check's own demo. */
         CompanionSettings settings() {
@@ -75,30 +81,44 @@ final class CompanionBookChecks {
         public void start(Arena arena) {
             ending.guardedStart(() -> {
                 data = CheckRecordFolders.fresh();
-                AiLoop.Started started = AiLoop.start(JavaPlugin.getPlugin(SpikePlugin.class),
-                        DecisionLogChecks.settings("ai-loop:\n  enabled: false\n"), data);
-                DemoMode demo = new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class), arena.held, arena.beds,
-                        started.companions(), settings(), InstantSource.system(), CheckRecordFolders.fresh(),
-                        CheckDemoRecord.DEFAULT);
+                ending.onEnd(this::theServerStops);
                 StandInPlayer player = new StandInPlayer(
                         arena.at(ScriptedCompanionCheck.OWNER_DX, 0, Arena.FACING_PLUS_X), StandInPlayer.NAME);
                 Location bedSide = arena.at(ScriptedCompanionCheck.OWNER_DX + 2, 0, 90.0F);
                 player.sleptIn(bedSide, bedSide);
-                owner = new AiOrderChecks.TypedScene(demo, player);
-                ending.onEnd(() -> {
-                    stopTheDemo();
-                    started.stop();
-                });
+                theServerStarts(arena, player);
                 beforeTheJoin(arena, player);
-                demo.onJoin(new PlayerJoinEvent(player.asPlayer(), Component.empty()));
+                ownerJoins();
             });
+        }
+
+        /** The plugin's side of a server's start, over the check's one data folder: the log, then the demo. */
+        final void theServerStarts(Arena arena, StandInPlayer player) {
+            started = AiLoop.start(JavaPlugin.getPlugin(SpikePlugin.class),
+                    DecisionLogChecks.settings("ai-loop:\n  enabled: false\n"), data);
+            owner = new AiOrderChecks.TypedScene(new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class), arena.held,
+                    arena.beds, started.companions(), settings(), InstantSource.system(), CheckRecordFolders.fresh(),
+                    CheckDemoRecord.DEFAULT), player);
+            demoIsOver = false;
+        }
+
+        final void ownerJoins() {
+            owner.demo.onJoin(new PlayerJoinEvent(owner.player.asPlayer(), Component.empty()));
         }
 
         /** As the plugin's stop does, before the log is closed; once. */
         final void stopTheDemo() {
-            if (!stopped) {
-                stopped = true;
+            if (!demoIsOver) {
+                demoIsOver = true;
                 owner.demo.removeAll();
+            }
+        }
+
+        final void theServerStops() {
+            stopTheDemo();
+            if (started != null) {
+                started.stop();
+                started = null;
             }
         }
 
@@ -113,7 +133,12 @@ final class CompanionBookChecks {
         @Override
         public Outcome onTimeout(Arena arena) {
             ending.end();
-            return Outcome.fail("timed out; wrong " + wrong + "; log " + lines());
+            return Outcome.fail("timed out; wrong " + wrong + "; log " + lines() + seen());
+        }
+
+        /** What a check that timed out has seen besides. */
+        String seen() {
+            return "";
         }
 
         /** This companion's lines of the kinds the book adds, in the check's own day files. */
@@ -222,18 +247,17 @@ final class CompanionBookChecks {
      * switch turns places and words off." Once it is back its owner types {@code /companion book}, twice in one tick,
      * and hears their book once: the heading, the death and the return, on day 1, with the places or, with
      * {@code companion.book-shows-places-and-words} false, without them. Asked again in the pause after the answer they
-     * hear nothing, and after the pause their book again.
+     * hear the same again, without a job that ended since; asked after the pause, with it.
      */
     private static final class BookTellsADeathAndAReturn extends KilledByACreeper {
-        /** Within the pause, which begins at the answer, after the first asking. */
-        private static final int ASKS_AGAIN_AT = (int) BookReads.PAUSE_TICKS / 2;
-        /** Long after that, so that a second answer would be heard. */
-        private static final int LISTENS_FOR = (int) BookReads.PAUSE_TICKS + 20;
-        /** The pause is over, also if the read took its time. */
-        private static final int ASKS_LAST_AT = LISTENS_FOR + 100;
+        /** After the answer, well within the pause, which begins as the book has been read. */
+        private static final int ASKS_AGAIN_AFTER = (int) BookReads.PAUSE_TICKS / 2;
+        /** After the answer: the pause is over, and a third answer would have been heard. */
+        private static final int ASKS_LAST_AFTER = (int) BookReads.PAUSE_TICKS + 20;
         private final boolean places;
         private int heardBefore;
         private int ticks;
+        private int answeredAt;
         private List<String> expected;
 
         BookTellsADeathAndAReturn(boolean places) {
@@ -248,9 +272,10 @@ final class CompanionBookChecks {
         @Override
         public String claim() {
             return "After a death by a creeper with a job in hand and the return, /companion book, typed twice in one "
-                    + "tick and again within 3 seconds, tells the owner once the heading, the death and the return, "
-                    + "oldest first, " + (places ? "with their places" : "and no place, with the book's setting off")
-                    + "; typed later, it tells them again";
+                    + "tick, tells the owner once the heading, the death and the return, oldest first, "
+                    + (places ? "with their places" : "and no place, with the book's setting off")
+                    + "; typed again within 3 seconds it tells the same again, without the job that ended meanwhile, and "
+                    + "typed later, with that job";
         }
 
         @Override
@@ -260,29 +285,48 @@ final class CompanionBookChecks {
 
         @Override
         Outcome back(Mannequin body) {
-            if (ticks++ == 0) {
+            ticks++;
+            if (ticks == 1) {
                 expected = List.of("Ranger's book, the newest last:",
                         "Day 1: Ranger died" + at(diedAt) + " by a creeper, while " + JOB + ".",
                         "Day 1: Ranger came back" + at(body.getLocation()) + ".");
                 heardBefore = owner.player.heard().size();
                 owner.type("book");
                 owner.type("book");
-            }
-            if (ticks == ASKS_AGAIN_AT) {
-                owner.type("book");
-            }
-            if (ticks == LISTENS_FOR) {
-                expectEqual(expected, owner.heardSince(heardBefore), "the owner heard");
-                heardBefore = owner.player.heard().size();
-            }
-            if (ticks == ASKS_LAST_AT) {
-                owner.type("book");
-            }
-            if (ticks < ASKS_LAST_AT + ASKS_AGAIN_AT) {
                 return null;
             }
-            expectEqual(expected, owner.heardSince(heardBefore), "the owner heard, asking after the pause");
-            return wrong.isEmpty() ? Outcome.pass("heard: " + expected) : Outcome.fail("wrong: " + wrong);
+            if (answeredAt == 0) {
+                if (!bookHeard().isEmpty()) {
+                    answeredAt = ticks;
+                    owner.companion().start(new ShortJob());
+                }
+                return null;
+            }
+            if (ticks == answeredAt + ASKS_AGAIN_AFTER) {
+                expectEqual(1, lines().stream().filter(line -> "job_ended".equals(line.get("line"))).toList().size(),
+                        "jobs that ended meanwhile");
+                owner.type("book");
+            }
+            if (ticks == answeredAt + ASKS_LAST_AFTER) {
+                expectEqual(Stream.concat(expected.stream(), expected.stream()).toList(), bookHeard(),
+                        "the owner heard");
+                heardBefore = owner.player.heard().size();
+                owner.type("book");
+            }
+            if (ticks <= answeredAt + ASKS_LAST_AFTER || bookHeard().isEmpty()) {
+                return null;
+            }
+            List<String> withTheJob = new ArrayList<>(expected);
+            withTheJob.add("Day 1: Ranger's job ended, " + JOB + ": "
+                    + (places ? "the chores are done. 1 of 1." : "other."));
+            expectEqual(withTheJob, bookHeard(), "the owner heard, asking after the pause");
+            return wrong.isEmpty() ? Outcome.pass("heard: " + withTheJob) : Outcome.fail("wrong: " + wrong);
+        }
+
+        /** What the owner heard of the book; they also hear of the jobs themselves. */
+        private List<String> bookHeard() {
+            return owner.heardSince(heardBefore).stream()
+                    .filter(line -> line.startsWith("Ranger's book") || line.startsWith("Day ")).toList();
         }
 
         private String at(Location at) {
@@ -290,27 +334,60 @@ final class CompanionBookChecks {
         }
     }
 
-    /**
-     * Killed with a job in hand, and its end comes before its next tick: its owner quits in the same tick, or it waits
-     * for their second login, unticked, as the server stops. The death is in the log once, with its job.
-     */
-    private static final class DeathNoTickHasSeen extends Scene {
-        private final boolean waiting;
-
-        DeathNoTickHasSeen(boolean waiting) {
-            this.waiting = waiting;
-        }
+    /** Killed, ticked once dead, then its owner quits: its end does not tell the death a second time. */
+    private static final class DeathATickHasSeen extends Scene {
+        private boolean killed;
 
         @Override
         public String id() {
-            return waiting ? "decision_log_death_during_a_second_logins_wait" : "decision_log_death_just_before_a_quit";
+            return "decision_log_death_told_at_its_tick_is_not_told_at_the_quit";
         }
 
         @Override
         public String claim() {
-            return "A companion killed with a job in hand " + (waiting
-                    ? "while it waits for its owner's second login, before the server stops,"
-                    : "in the tick of its owner's quit")
+            return "A companion killed, ticked once dead, and its owner then quits: the log has one companion_died line";
+        }
+
+        @Override
+        Outcome play(Arena arena, int tick) {
+            Mannequin body = owner.companion().body();
+            if (tick < FROM || body == null) {
+                return null;
+            }
+            if (!killed) {
+                killed = true;
+                body.setHealth(0.0);
+                return null;
+            }
+            expectLines("companion_died");
+            owner.quit();
+            expectLines("companion_died");
+            return verdict();
+        }
+    }
+
+    /**
+     * Killed with a job in hand, and what ends its job comes before its next tick: its owner quits; it waits for their
+     * second login, unticked, as the server stops; it is made fresh; or it leaves by itself. The death is in the log
+     * once, with its job.
+     */
+    private static final class DeathNoTickHasSeen extends Scene {
+        private final String id;
+        private final String when;
+
+        DeathNoTickHasSeen(String id, String when) {
+            this.id = id;
+            this.when = when;
+        }
+
+        @Override
+        public String id() {
+            return id;
+        }
+
+        @Override
+        public String claim() {
+            return "A companion killed with a job in hand " + when
                     + " leaves one companion_died line with the job, though no tick saw it dead";
         }
 
@@ -321,18 +398,28 @@ final class CompanionBookChecks {
                 return null;
             }
             owner.companion().start(new LoopChecks.Chores(JOB));
-            if (waiting) {
-                owner.demo.onKick(new PlayerKickEvent(owner.player.asPlayer(), Component.empty(), Component.empty(),
-                        PlayerKickEvent.Cause.DUPLICATE_LOGIN));
-                owner.quit();
-                expectEqual(true, owner.companion() != null, "it waits for the second login");
-            }
-            body.setHealth(0.0);
-            expectLines();
-            if (waiting) {
-                stopTheDemo();
-            } else {
-                owner.quit();
+            switch (id) {
+                case "decision_log_death_just_before_a_quit" -> {
+                    kill(body);
+                    owner.quit();
+                }
+                case "decision_log_death_during_a_second_logins_wait" -> {
+                    owner.demo.onKick(new PlayerKickEvent(owner.player.asPlayer(), Component.empty(),
+                            Component.empty(), PlayerKickEvent.Cause.DUPLICATE_LOGIN));
+                    owner.quit();
+                    expectEqual(true, owner.companion() != null, "it waits for the second login");
+                    kill(body);
+                    stopTheDemo();
+                }
+                case "decision_log_death_just_before_fresh" -> {
+                    owner.player.asPlayer().setOp(true);
+                    kill(body);
+                    owner.type("fresh");
+                }
+                default -> {
+                    kill(body);
+                    expectEqual(true, owner.demo.leaveFor(owner.player.id()), "it leaves");
+                }
             }
             expectLines("companion_died");
             if (wrong.isEmpty()) {
@@ -341,34 +428,39 @@ final class CompanionBookChecks {
             }
             return verdict();
         }
+
+        private void kill(Mannequin body) {
+            body.setHealth(0.0);
+            expectLines();
+        }
+    }
+
+    /** Done at its first tick. */
+    private static final class ShortJob implements Errand {
+        @Override
+        public String name() {
+            return JOB;
+        }
+
+        @Override
+        public String orderWord() {
+            return "gather";
+        }
+
+        @Override
+        public boolean tick(Worker worker) {
+            return false;
+        }
+
+        @Override
+        public ErrandEnding ending() {
+            return new ErrandEnding(EventDetail.ReasonCode.OTHER, "the chores are done", "1 of 1");
+        }
     }
 
     /** A job that ends by itself has one {@code job_ended} line, with what its owner is told. */
     private static final class JobThatEndsByItself extends Scene {
         private static final int LOOKS_AT = FROM + 20;
-
-        /** Done at its first tick. */
-        private static final class ShortJob implements Errand {
-            @Override
-            public String name() {
-                return JOB;
-            }
-
-            @Override
-            public String orderWord() {
-                return "gather";
-            }
-
-            @Override
-            public boolean tick(Worker worker) {
-                return false;
-            }
-
-            @Override
-            public ErrandEnding ending() {
-                return new ErrandEnding(EventDetail.ReasonCode.OTHER, "the chores are done", "1 of 1");
-            }
-        }
 
         @Override
         public String id() {

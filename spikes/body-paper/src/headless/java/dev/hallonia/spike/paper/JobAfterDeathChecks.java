@@ -1,22 +1,19 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.Presence;
+import dev.hallonia.spike.core.Stance;
 import dev.hallonia.spike.core.loop.EventDetail;
-import dev.hallonia.spike.core.loop.LogKeeping;
 import dev.hallonia.spike.paper.work.Errand;
 import dev.hallonia.spike.paper.work.ErrandEnding;
 import dev.hallonia.spike.paper.work.WorkArea;
 import dev.hallonia.spike.paper.work.Worker;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
-import net.kyori.adventure.text.Component;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.entity.Mannequin;
-import org.bukkit.event.player.PlayerJoinEvent;
-import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.inventory.ItemStack;
 
 /**
  * The job after a death (the Book of Life's design, section 4; requirement P-09), in a real server. The owner,
@@ -75,75 +72,27 @@ final class JobAfterDeathChecks {
         }
     }
 
-    /** An owner with a companion, and the decision log of a start with no endpoint. */
-    private abstract static class Scene implements Check {
-        static final int FROM = 10;
-        final List<String> wrong = new ArrayList<>();
+    /** The scene of the book's checks, its job of several steps, and a death. */
+    private abstract static class Scene extends CompanionBookChecks.Scene {
         final Steps job = new Steps();
-        private final LoopChecks.CheckEnd ending = new LoopChecks.CheckEnd(this);
-        AiOrderChecks.TypedScene owner;
-        private Path data;
-        /** Ends the server side that runs now: its companions, then its log. */
-        private Runnable stop = () -> { };
         private Mannequin dead;
 
-        void setUp(Arena arena) {
-        }
-
         /** Each tick from {@link #FROM} on, after the demo's own; an outcome ends the check. */
-        abstract Outcome play(Arena arena, int tick);
+        abstract Outcome goOn(Arena arena, int tick);
+
+        @Override
+        final Outcome play(Arena arena, int tick) {
+            return tick < FROM ? null : goOn(arena, tick);
+        }
 
         @Override
         public int timeoutTicks() {
-            return 800;
+            return 1000;
         }
 
         @Override
-        public void start(Arena arena) {
-            ending.guardedStart(() -> {
-                data = CheckRecordFolders.fresh();
-                ending.onEnd(() -> stop.run());
-                owner = AiOrderChecks.TypedScene.joined(arena, startedDemo(arena), StandInPlayer.NAME);
-                setUp(arena);
-            });
-        }
-
-        private DemoMode startedDemo(Arena arena) {
-            AiLoop.Started started = AiLoop.start(JavaPlugin.getPlugin(SpikePlugin.class),
-                    DecisionLogChecks.settings("ai-loop:\n  enabled: false\n"), data);
-            DemoMode demo = new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class), arena.held, arena.beds,
-                    started.companions(), CheckRecordFolders.fresh(), CheckDemoRecord.DEFAULT);
-            stop = () -> {
-                demo.removeAll();
-                started.stop();
-            };
-            return demo;
-        }
-
-        /** The server stops and starts, and the owner joins it again. */
-        void restartTheServer(Arena arena) {
-            stop.run();
-            owner = new AiOrderChecks.TypedScene(startedDemo(arena), owner.player);
-            join();
-        }
-
-        void join() {
-            owner.demo.onJoin(new PlayerJoinEvent(owner.player.asPlayer(), Component.empty()));
-        }
-
-        @Override
-        public Outcome tick(Arena arena, int tick) {
-            return ending.guarded(() -> {
-                owner.demo.tick();
-                return tick < FROM ? null : play(arena, tick);
-            });
-        }
-
-        @Override
-        public Outcome onTimeout(Arena arena) {
-            ending.end();
-            return Outcome.fail("timed out; wrong " + wrong + "; steps " + job.progress() + "; log " + lines()
-                    + "; heard " + owner.player.heard());
+        String seen() {
+            return "; steps " + job.progress() + "; heard " + owner.player.heard();
         }
 
         void kill() {
@@ -165,33 +114,8 @@ final class JobAfterDeathChecks {
             return body != null && body != dead && !body.isDead();
         }
 
-        /** This companion's lines of the Book of Life's kinds. */
-        List<Map<String, Object>> lines() {
-            return DecisionLogChecks.linesIn(data.resolve(LogKeeping.FOLDER)).stream()
-                    .filter(line -> owner.key().equals(line.get("companion")))
-                    .filter(line -> List.of("job_ended", "companion_died", "companion_returned", "error")
-                            .contains(line.get("line")))
-                    .toList();
-        }
-
-        /** Each of these lines once, in this order, and no other of the book's. */
-        void expectLines(String... kinds) {
-            expectEqual(List.of(kinds), lines().stream().map(line -> line.get("line")).toList(), "the log's lines");
-        }
-
         void expectHeard(int times, String line) {
             expectEqual(times, (int) owner.player.heard().stream().filter(line::equals).count(), "times heard: " + line);
-        }
-
-        void expectEqual(Object expected, Object found, String what) {
-            if (!Objects.equals(expected, found)) {
-                wrong.add(what + ": " + found + ", not " + expected);
-            }
-        }
-
-        Outcome verdict() {
-            String seen = "steps " + job.progress() + "; log " + lines();
-            return wrong.isEmpty() ? Outcome.pass(seen) : Outcome.fail("wrong: " + wrong + "; " + seen);
         }
     }
 
@@ -225,13 +149,13 @@ final class JobAfterDeathChecks {
         }
 
         @Override
-        void setUp(Arena arena) {
+        void beforeTheJoin(Arena arena, StandInPlayer player) {
             Location bed = arena.at(BED_DX, 0, 90.0F);
-            owner.player.sleptIn(bed, bed);
+            player.sleptIn(bed, bed);
         }
 
         @Override
-        Outcome play(Arena arena, int tick) {
+        Outcome goOn(Arena arena, int tick) {
             if (tick == FROM) {
                 owner.companion().start(job);
             }
@@ -276,12 +200,12 @@ final class JobAfterDeathChecks {
         }
 
         @Override
-        void setUp(Arena arena) {
+        void beforeTheJoin(Arena arena, StandInPlayer player) {
             GatherChecks.GatherCheck.plantTree(arena, TREE_DX, 0, LOGS);
         }
 
         @Override
-        Outcome play(Arena arena, int tick) {
+        Outcome goOn(Arena arena, int tick) {
             if (tick == FROM) {
                 owner.type("gather", "wood");
             }
@@ -294,6 +218,8 @@ final class JobAfterDeathChecks {
             if (!treeTaken) {
                 if (isDead()) {
                     takeTheTree(arena);
+                    // With none it would wait a minute for one to fall from the tree that is gone.
+                    owner.companion().pack().getInventory().addItem(new ItemStack(Material.OAK_SAPLING));
                 }
                 return null;
             }
@@ -309,13 +235,12 @@ final class JobAfterDeathChecks {
             return verdict();
         }
 
-        /** From the top down, so that nothing is left to decay or to be planted on. */
+        /** From the top down, so that no leaf is left to decay. */
         private void takeTheTree(Arena arena) {
             arena.block(TREE_DX + 1, LOGS + 1, 0, Material.AIR);
             for (int dy = LOGS + 1; dy >= 1; dy--) {
                 arena.block(TREE_DX, dy, 0, Material.AIR);
             }
-            arena.block(TREE_DX, 0, 0, Material.STONE);
             treeTaken = true;
         }
     }
@@ -338,7 +263,7 @@ final class JobAfterDeathChecks {
         }
 
         @Override
-        Outcome play(Arena arena, int tick) {
+        Outcome goOn(Arena arena, int tick) {
             if (tick == FROM) {
                 owner.companion().start(job);
                 return null;
@@ -381,14 +306,16 @@ final class JobAfterDeathChecks {
             @Override
             void happen(Scene scene, Arena arena) {
                 scene.owner.quit();
-                scene.join();
+                scene.ownerJoins();
             }
         },
         THE_SERVER_STOPS("job_after_death_is_over_once_the_server_stops",
                 "the server side stops and starts, and its owner joins it") {
             @Override
             void happen(Scene scene, Arena arena) {
-                scene.restartTheServer(arena);
+                scene.theServerStops();
+                scene.theServerStarts(arena, scene.owner.player);
+                scene.ownerJoins();
             }
         },
         FRESH("job_after_death_is_over_with_fresh", "an operator types /companion fresh") {
@@ -434,7 +361,7 @@ final class JobAfterDeathChecks {
         }
 
         @Override
-        Outcome play(Arena arena, int tick) {
+        Outcome goOn(Arena arena, int tick) {
             if (tick == FROM) {
                 owner.companion().start(job);
                 return null;

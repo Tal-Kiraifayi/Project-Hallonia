@@ -274,7 +274,7 @@ The S0.2.2 checks (`AiOrderChecks`) each start a loop of their own through `AiLo
 
 | Check | What an AI app or the owner would see |
 |---|---|
-| `loop_order_while_dead_in_return` | Contract N4, checked first: killed and in its 5-second return, the companion has already forgotten its errand and backlog, takes the AI's `give_order` `hold` as `done` with the version one higher, obeys a typed `follow`, `hold` and `follow` at once, takes a typed `gather` as started, and works that errand once it is back |
+| `loop_order_while_dead_in_return` | Contract N4, checked first: killed and in its 5-second return, the companion has its errand put by with the backlog, takes the AI's `give_order` `hold` as `done` with the version one higher, obeys a typed `follow`, `hold` and `follow` at once, takes a typed `gather` as started, and works that errand once it is back |
 | `loop_ask_reaches_the_waiting_ai` | `/companion ask` reaches a waiting AI as a `request` event with the words trimmed, as an owner's text, the version and a snapshot; the owner is told nothing; 300 characters come cut at 256 and marked cut; `/companion ask` with no words gets the usage line "/companion ask <words>" and nothing reaches the AI |
 | `loop_ask_with_no_ai_attached` | With no AI ever attached, the request gets "No AI is attached to Ranger." and is not kept: the first wait call gets nothing yet; after it, a request reaches the AI |
 | `loop_off_ask_says_no_ai_attached` | With `ai-loop.enabled` false, the request gets the same line and nothing is queued anywhere |
@@ -452,15 +452,25 @@ The checks of story S0.2.5, the decision log (`DecisionLogChecks`, and through t
 | `decision_log_row_2_once_for_a_far_owner` | Criterion 9 through the workload: a stand-in errand in the middle of a unit and the owner moved 30 blocks off for a hundred ticks: one row-2 line (`set_job_aside`) and then none. With the workload not telling the table's answers, it failed |
 | `decision_log_row_4_when_the_next_errand_starts` | Criterion 9 through the workload: an errand ending mid-unit with the next one waiting for it: one row-4 line (`start_next`), the next errand in hand. With the workload not telling the table's answers, it failed |
 | `decision_log_death_and_return` | The Book of Life's design, section 3, with the loop off: a companion with a stand-in job in hand, killed by a creeper the check placed, leaves one `companion_died` line (place, `minecraft:mob_attack`, `minecraft:creeper`, the job) and, once back, one `companion_returned` line with its new place. Not run yet |
-| `companion_book_tells_a_death_and_a_return` | After such a death and return, `/companion book`, typed twice in one tick, tells the owner once: the heading, "Day 1: Ranger died at <place> by a creeper, while stand-in chores." and "Day 1: Ranger came back at <place>." Typed again within the pause of 3 seconds it tells nothing, and after it the same again. Not run yet |
+| `companion_book_tells_a_death_and_a_return` | After such a death and return, `/companion book`, typed twice in one tick, tells the owner once: the heading, "Day 1: Ranger died at <place> by a creeper, while stand-in chores." and "Day 1: Ranger came back at <place>." Typed again within the pause of 3 seconds it tells the same again, without a job that ended meanwhile; after it, with that job. Not run yet |
 | `companion_book_with_places_off` | The same with `companion.book-shows-places-and-words: false`: the same sentences with no place. Not run yet |
 | `decision_log_death_just_before_a_quit` | Killed with a job in hand in the tick of its owner's quit: one `companion_died` line with the job, though no tick saw it dead. Not run yet |
 | `decision_log_death_during_a_second_logins_wait` | The same while it waits, unticked, for its owner's second login, and the server side stops. Not run yet |
+| `decision_log_death_just_before_fresh` | The same in the tick of `/companion fresh`, which ends the work. Not run yet |
+| `decision_log_death_just_before_it_leaves` | The same in the tick it leaves by itself. Not run yet |
+| `decision_log_death_told_at_its_tick_is_not_told_at_the_quit` | Killed, ticked once dead, then its owner quits: one `companion_died` line, not two. Not run yet |
 | `decision_log_job_that_ends_by_itself` | One `job_ended` line with the job's name, reason and tally. Not run yet |
 | `decision_log_join_that_throws_and_the_book` | The welcome line throws, so nobody came: one `error` line with the code `unknown`, and `/companion book` tells the owner, who has no companion, "Day 1: Ranger met an error: unknown." Not run yet |
 | `decision_log_body_refused_at_the_join` | A listener cancels the spawn of its first body: one `error` line with the code `body-refused`. Not run yet |
 | `decision_log_body_refused_at_the_return` | The same for the body it returns in after a death: `companion_died`, then that one `error`. Not run yet |
 | `decision_log_pack_that_cannot_be_read` | A stored pack in no known form: one `error` line with the code `not-our-shape`. Not run yet |
+| `job_after_death_goes_on_once_near_its_owner` | P-09: killed after 5 of 20 steps, its bed 20 blocks from its owner: back, it walks to its owner and does the 15 left by itself, none of them far from its owner, who hears "Ranger is back to ..." once. The log has the death with its job, the return and one `job_ended`. Not run yet |
+| `job_after_death_goes_on_after_two_deaths_in_a_row` | The same, killed again as it comes back. Not run yet |
+| `job_after_death_ends_by_itself_if_its_tree_is_gone` | Killed with a tree part cut, which is taken away while it is dead: back, it finds no tree and stops, told once, one `job_ended`. Not run yet |
+| `job_after_death_waits_if_its_owner_says_hold_while_it_is_dead` | It comes back, holds and does no step until `/companion resume`. Not run yet |
+| `job_after_death_is_over_once_its_owner_leaves` | The owner quits while it is dead and joins again: no job, no step, one `companion_died`. Not run yet |
+| `job_after_death_is_over_once_the_server_stops` | The same over a stop and start of the server side. Not run yet |
+| `job_after_death_is_over_with_fresh` | The same with `/companion fresh`. Not run yet |
 | `decision_log_line_cost_on_the_main_thread` | The design's "Cost on the server's thread": a hundred lines with a whole snapshot of a live companion, made and written on the main server thread to a log of the check's own; every line whole in the file, in order. It reports the median, the ninetieth percentile, the second worst and the worst cost of a line, and how many took over a millisecond; it judges only that the lines are whole. With lines written with no end of line, it threw on reading the file back, as the request check failed |
 
 The played case of the app closed mid-play, and the record of what it takes to get the loop back, are in the [manual test plan for the AI going away](../../docs/manualTest_aiLoopGone.md).
@@ -506,7 +516,7 @@ known gaps. 22 planted faults in runs 149 and 150 were each caught by the check 
 | `pickup_item_a_listener_removes_during_the_ask_is_not_doubled` | A listener removes the item inside the question and allows: it is nowhere |
 | `pickup_item_a_listener_changes_during_the_ask_is_taken_once_as_it_is` | A listener changes the stack inside the question and allows: the changed stack is asked about again, nothing doubled or lost |
 | `third_refused_item_ends_the_harvest_with_one_line` | Three ripe plots whose drops the owner may not take: one line, "they may not pick up 3 of the items here: ...", and the third plot stands |
-| `pickup_a_listener_kills_the_body_during_the_ask_loses_no_item` | The body killed inside the question, the pickup allowed: the wheat is neither in the dead body's pack nor gone from the ground. Judged as the death ends the job |
+| `pickup_a_listener_kills_the_body_during_the_ask_loses_no_item` | The body killed inside the question, the pickup allowed: the wheat is neither in the dead body's pack nor gone from the ground. Judged as the death puts the job by |
 | `pickup_item_a_listener_delays_during_the_ask_lies_there` | A listener allows and sets a pickup delay: the item lies there |
 | `pickup_item_a_listener_reserves_during_the_ask_lies_there` | A listener allows and reserves the item for somebody else: it lies there |
 | `pickup_item_a_listener_moves_to_a_refused_place_during_the_ask_lies_there` | A listener allows and moves the item to where pickups are refused: no yes is kept, so it is asked about once more, and lies there |
@@ -729,6 +739,10 @@ Ten checks more, the decision log as the Book of Life's source (`decision_log_de
 table of the loop's checks), and one replaced by another
 (`decision_log_is_on_without_the_endpoint` for `decision_log_loop_off_makes_no_folder`): 855 in all, 851 expected to
 pass, the same 4 known gaps. Not run yet.
+
+Ten checks more, the job after a death (the seven `job_after_death_` rows) and a death told once and with its job (the
+three `decision_log_death_` rows before fresh, before it leaves, and told at its tick): 865 in all, 861 expected to
+pass, the same 4 known gaps. Not compiled and not run yet.
 
 | Check | What it shows |
 |---|---|
@@ -2313,7 +2327,7 @@ On peaceful a companion's food level never drops, as a player's does not. To see
 | `/companion gather wood [count]` | Fells trees within 16 blocks of you until it has that many logs (8 if you give none). It takes only a tree it can take whole, leaves a trunk of 7 logs or more, and replants where the trunk stood if it has a sapling of that kind and one can grow there. |
 | `/companion gather crops [count]` | Harvests that many ripe plants within 16 blocks of you and plants each one again if it has the seed and the crop can grow there. Wheat sometimes drops no seed, and then that plot stays empty unless the pack already held a seed. |
 | `/companion ask <words>` | Puts a request in your own words to the companion's AI ([AI loop endpoint](#ai-loop-endpoint)). Taken, it is answered by the AI's order. With no AI attached, or another player's companion driven, you are told "No AI is attached to Ranger." and nothing is kept. While the companion is away or has not arrived, you are told that instead. Paper only for now. |
-| `/companion book` | Tells you the newest 10 entries of your companion's Book of Life, the newest last: jobs that ended, deaths, returns, errors and what you asked the AI. Read from the decision log; it works while they are dead or away too, and if nobody came. Asked again within 3 seconds of the answer, it tells nothing |
+| `/companion book` | Tells you the newest 10 entries of your companion's Book of Life, the newest last: jobs that ended, deaths, returns, errors and what you asked the AI. Read from the decision log; it works while they are dead or away too, and if nobody came. Asked again within 3 seconds of the answer, it tells the same answer |
 
 ### Following rules
 
@@ -2347,7 +2361,7 @@ Like the pose, nobody tells the companion to block or eat. The game side decides
 
 ### Errands
 
-Crafting, smelting and gathering are errands: work the companion does on its own. It has one in hand at a time. A fight, a meal or your bedtime pauses the work and it picks it up again afterwards. While it works it does not follow you. Its death ends it.
+Crafting, smelting and gathering are errands: work the companion does on its own. It has one in hand at a time. A fight, a meal or your bedtime pauses the work and it picks it up again afterwards. While it works it does not follow you. After a death it goes on with it by itself, once it is back near you, however often it dies; give it another order if you want something else.
 
 **A new order is weighed, not just obeyed** (the owner's rule: "If interrupted, they would use Eisenhower matrix style triage until all backlog hanging tasks are cleared"). [Triage.java](../../core/src/main/java/dev/hallonia/spike/core/Triage.java) holds the table, as data:
 
@@ -2360,7 +2374,7 @@ Crafting, smelting and gathering are errands: work the companion does on its own
 | `gather`, `craft`, `smelt` | In the middle of a tree or a plot | Finishes that tree, felled whole and replanted, or plants that plot again; then sets the job aside and starts the new errand |
 | Anything else | Any | Does nothing, and says it does not know how to weigh that order |
 
-What is set aside waits on a backlog, at most 8. An errand that would make a ninth is refused; a follow or hold with 8 waiting ends the job in hand early, as before, and says what is left unfinished. Whenever an errand ends, it takes up the oldest waiting job whose place is within 16 blocks of you, and it carries on from where it was. A job further off waits, and you are told once where it is. After `follow` or `hold` nothing is taken up until you say `/companion resume`. Walking more than 16 blocks away in the middle of a tree or a plot sets the job aside in the same way, while the backlog has room. `/companion fresh`, leaving the server and its death forget the backlog.
+What is set aside waits on a backlog, at most 8. An errand that would make a ninth is refused; a follow or hold with 8 waiting ends the job in hand early, as before, and says what is left unfinished. Whenever an errand ends, it takes up the oldest waiting job whose place is within 16 blocks of you, and it carries on from where it was. A job further off waits, and you are told once where it is. After `follow` or `hold` nothing is taken up until you say `/companion resume`. Walking more than 16 blocks away in the middle of a tree or a plot sets the job aside in the same way, while the backlog has room. `/companion fresh` and leaving the server forget the backlog; a death does not, and the job it was at then comes first.
 
 ### Crafting and smelting rules
 

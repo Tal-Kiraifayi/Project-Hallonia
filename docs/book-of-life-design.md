@@ -2,7 +2,7 @@
 
 Status: the layout, the free copies, the kept log and the job after a death are **Confirmed** (the owner, 2027-01-01,
 section 1). How they are built, sections 3 to 7, and what section 2 marks so are **Proposed**. Nothing on this page is Tested but delivery 1
-(section 7); the log's part of delivery 2 is written and not run. Statements about the game's or our own code were read by a design spike on 2027-01-01 and not run, sizes were computed by its script.
+(section 7); delivery 2 is written and not run. Statements about the game's or our own code were read by a design spike on 2027-01-01 and not run, sizes were computed by its script.
 
 Every companion gets a book: name and first day, every visit, facts about them, six pages for its owner to write on,
 then a diary of jobs, deaths and errors. Requirements: [P-03, P-08, P-09, X-03](hallonia-refined-requirements.md).
@@ -65,15 +65,15 @@ it has enough. Hypothesis: about a second for each 100 MB when someone was away 
 
 - `/companion book` tells the newest 10 entries in chat, the newest last: jobs that ended, deaths, returns, errors and
   what the owner asked the AI. It works while the companion is dead or away, and if nobody came. One read at a time
-  for each owner, and a pause of 3 seconds after each answer; what is typed meanwhile is not answered.
+  for each owner, and a pause of 3 seconds after each answer: typed in it, the same answer is told again from memory.
 - Day 1 is the UTC day of the oldest file that names the companion, looked up by reading from the oldest file on, once
   for each owner between two starts; nothing older is read for them. With fewer than 10 entries each request still
-  reads back to that day. The
-  visit's number and the first day on each `companion_made` line, which page 1 and 2 need, are left to delivery 3.
-- A job dropped with all the companion's work has no `job_ended` line: a death's line names the job, and a leave's or a
-  fresh start's own line says why.
-- A death is written at the companion's first dead tick, or just before its end is told if a quit, the server's stop or
-  `/companion fresh` comes first.
+  reads back to that day. The visit's number and the first day on each `companion_made` line, which page 1 and 2
+  need, are left to delivery 3.
+- A job that goes on after a death has no `job_ended` line then, as the death's line names it; nor has one dropped with
+  all the companion's work, as a leave's or a fresh start's own line says why.
+- A death is written at the companion's first dead tick, or before that if a quit, the server's stop,
+  `/companion fresh` or its leaving by itself comes first. Once for each death.
 - An error is written for the companion's owner when nobody came, when a body was refused or its making threw, and when
   the saved pack could not be read. What only throws in a tick has no row in the table of errors and no line here.
 - The mod keeps no log: not built there.
@@ -83,10 +83,26 @@ it has enough. Hypothesis: about a second for each 100 MB when someone was away 
 - The cause of death and the job in hand go into the log and are shown in the book.
 - After **every** return the companion goes on with that job by itself. It asks nothing, and there is no stop after a
   number of deaths. Its owner ends the job by giving another order.
-- Proposed: the companion itself keeps the job over its return; it is not read back from the book. The rules on how far
-  from its owner a companion works stay as they are.
-- This changes the line "Bot dies" of [spike E-06](spike-e06-decision-events.md), by which the job and the backlog are
-  forgotten, as the code still does: **not built**; the log's part of delivery 2 came first, to keep the step small.
+- This changes the line "Bot dies" of [spike E-06](spike-e06-decision-events.md), by which the job and the backlog were
+  forgotten.
+
+**As built on Paper (not run yet; each choice is Proposed).**
+
+- The companion itself keeps the job over its return; it is not read back from the book. The job is carried on from where
+  it was: a tree part cut is finished.
+- It goes on once it is near its owner again (16 blocks, as for all its work), not at the bed it comes back at if that
+  is far off. If the job's place is too far from the owner it waits, and the owner is told where, once.
+- The jobs that waited are kept too. The job in hand comes first, before older ones. It always finds room, so the
+  backlog can hold 9 or 10 for a while; nothing new goes on it meanwhile.
+- A job put aside for a follow or hold stays aside after a death, until `/companion resume`. A follow or hold that
+  waited for a seed is obeyed at the death; an errand that waited for the tree or plot in hand goes first.
+- An order typed while it is dead counts as in life: after `follow` or `hold` the job waits for `/companion resume`, a
+  new job comes before it, `/companion drop` forgets what waits.
+- Killed again before it has gone on, its second death's line names no job; the job goes on all the same.
+- If the job's target is gone, the job ends in its usual way: no tree in reach, and its owner is told.
+- Its owner hears no new line, only "Ranger is back to gathering wood." as after any wait.
+- A log-out, a server stop, `/companion fresh` or its leaving by itself before the return ends the job, as in life
+  ([LIM-5](known-issues.md)).
 
 ## 5. The owner's pages
 
@@ -143,7 +159,7 @@ outcome. Proposed:
 | # | Delivery | Size (estimate) |
 |---|---|---|
 | 1 | The error table; codes to the log and the AI. Built; Tested on Paper in server run 193 at 2f4ab26c (GitHub run 53217059412), 2027-01-01, and its lines on the mod | 200 to 300 lines |
-| 2 | The log: always on, the four kinds, the backward read, `/companion book`. Written for Paper, not run. The job after a death (put here by this page, Proposed): not built, a step of its own | 250 to 400 lines, without the job; written: about 600 with comments, 420 without |
+| 2 | The log: always on, the four kinds, the backward read, `/companion book`. The job after a death (put here by this page, Proposed), a step of its own. Written for Paper, not run | 250 to 400 lines, without the job; written: about 600 with comments, 420 without; the job about 100 more |
 | 3 | The book, its guards, one played case | 400 to 600 lines |
 
 Undone by one revert for each. Server checks for delivery 3 cover at least: the page limits, an edit by the owner and
@@ -157,8 +173,10 @@ under the limit.
    listed as a visit of its own.
 2. **Profiles:** A1 answers a question about profile files, and A4 says that the owner's pages do nothing yet. How a
    profile is written and loaded in V1 stays open ([requirements, open conflicts](hallonia-refined-requirements.md)).
-3. **The backlog after a death:** A7 names the current job only. Today the jobs that wait are forgotten too.
-4. **A log-out between a death and the return:** a job in hand is lost at a log-out (LIM-5).
+3. **The backlog after a death:** A7 names the current job only. Built so that the jobs that wait are kept too (section
+   4, Proposed).
+4. **A log-out between a death and the return:** the job is lost, as a job in hand is at any log-out (LIM-5). Proposed:
+   it stays so.
 5. **Copies to page 30:** set by the size guard after A5; the owner was told and has not answered.
 6. **When the AI gives up,** and the line's words: section 7, Proposed.
 

@@ -813,6 +813,8 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
 
     /** The steps of {@link #putAway} that end what its body is doing, each on its own and none to be done twice. */
     private void settleWhatItsBodyDoes(TickParts parts) {
+        // First, as its work is forgotten below: a death in this tick names the job it was at.
+        parts.run(this::beforeItsEndIsTold);
         Mannequin body = body();
         if (body != null) {
             parts.run(() -> meal.interrupt(body, this::giveWhatIsLeftOfTheMeal));

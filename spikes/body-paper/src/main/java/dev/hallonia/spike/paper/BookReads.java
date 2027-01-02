@@ -6,6 +6,7 @@ import dev.hallonia.spike.paper.transport.GsonJson;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.time.LocalDate;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -32,24 +33,36 @@ final class BookReads {
     private final DiaryReader reader;
     /** Whose book is being read, or was within the pause. */
     private final Set<UUID> underWay = ConcurrentHashMap.newKeySet();
+    /** What each of them was told last, until the pause is over; the main thread's only. */
+    private final Map<UUID, List<String>> lastTold = new HashMap<>();
 
     BookReads(Plugin plugin, Path logFolder) {
         this.plugin = plugin;
         this.reader = new DiaryReader(logFolder, new GsonJson()::parse);
     }
 
-    /** Asked again by the same owner while their book is being read, or in the pause after, nothing is begun or told. */
+    /**
+     * Asked again by the same owner in the pause after an answer, that answer is told again from memory; while their book
+     * is still being read, the one answer is on its way. Main thread only.
+     */
     void tell(UUID ownerId, String name, boolean placesAndWords, Consumer<String> owner) {
         if (!underWay.add(ownerId)) {
+            lastTold.getOrDefault(ownerId, List.of()).forEach(owner);
             return;
         }
         Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
             try {
                 List<String> lines = lines(ownerId.toString(), name, placesAndWords);
-                Bukkit.getScheduler().runTask(plugin, () -> lines.forEach(owner));
+                Bukkit.getScheduler().runTask(plugin, () -> {
+                    lastTold.put(ownerId, lines);
+                    lines.forEach(owner);
+                });
             } finally {
                 // Also after an Error, which the scheduler logs: the owner can ask again.
-                Bukkit.getScheduler().runTaskLater(plugin, () -> underWay.remove(ownerId), PAUSE_TICKS);
+                Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                    lastTold.remove(ownerId);
+                    underWay.remove(ownerId);
+                }, PAUSE_TICKS);
             }
         });
     }
