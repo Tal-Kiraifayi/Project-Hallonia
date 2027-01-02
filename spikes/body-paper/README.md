@@ -777,6 +777,10 @@ The two checks ran on Paper: server run 200 (2027-01-02, head 51e2226a, before t
 passed, only the four known gaps failed; the run was marked red only because the expected total was 868. The merged
 head needs its own run, and so do the book's checks: the merge changed how the book reads the log.
 
+Two checks more, `farmland_and_crop_stay_when_a_companion_drops_on_them` and
+`farmland_is_trampled_by_a_mannequin_that_is_no_companion` (HAL-DEF-45): 886 in all, 882 expected to pass, the same 4
+known gaps. Not compiled and not run yet.
+
 | Check | What it shows |
 |---|---|
 | `loop_a_join_that_throws_is_told_to_the_ai_with_its_code` | The welcome line throws, so the join is undone: one line `HALLONIA\|error\|unknown\|joining\|...` in the plugin's log, the owner hears "Ranger could not join you because of a problem on the server. Leave and join again to try once more.", and `get_status`, `give_order` and `wait_for_event` carry `error` with that code. After the owner leaves, and after a sound join, none does |
@@ -935,6 +939,8 @@ The mannequin is walked by adding to its velocity each tick (`setVelocity`), the
 | `sprint_afloat_over_deep_water_is_faster_than_a_walk_and_not_faster_than_a_player`, the mean speed across ticks 30 to 70 over water three deep, kept afloat | Hypothesis (not run): under open sky, the body dropped in; more than 0.15 (a walk afloat is under 0.138) and at most 0.283 (a sprint's top in the air), from the rule; every tick that began out of the water, told by the share of the speed kept (above 0.855), adds only its push (0.0196 in water, 0.02548 in the air), at least one such tick | Not built |
 | `step_up_slab` | PASS, crossed at tick 41 | tick 41 |
 | `jump_full_block` | PASS, crossed at tick 50 | tick 49 |
+| `farmland_and_crop_stay_when_a_companion_drops_on_them` | Hypothesis (not run): dropped 2 blocks onto damp farmland with ripe wheat, both are as they were ([FarmlandRule.java](src/main/java/dev/hallonia/spike/paper/body/FarmlandRule.java), HAL-DEF-45) | The same check, not run |
+| `farmland_is_trampled_by_a_mannequin_that_is_no_companion` | Hypothesis (not run): the same scene and drop without the companion's tag: dirt, and the wheat is gone. It shows that the scene tramples, and that the rule is for companions only | The same check, not run |
 
 ### Combat and items
 
@@ -2420,7 +2426,7 @@ What is set aside waits on a backlog, at most 8. An errand that would make a nin
 
 - **Wood:** it goes to the nearest tree within 16 blocks of you (one chunk) that it can take whole. A tree with a torch, lantern, sign, ladder, bee nest, beehive or item frame on a log, a tree whose trunk is 7 logs tall or more (the owner keeps the giant trees: "Wood logs for trunk height 6 ok to take 7 you leave"), or a tree with a log it cannot reach from the ground, it leaves standing, and tells you once which tree and why. It breaks the logs lowest first, in the time a player needs, with an axe from its pack in hand if it has one and an empty hand if not. It picks up what fell, the logs first; a drop on a leaf within reach is brought down by breaking the leaf, and a drop it cannot get to is left and reported. It plants one sapling where the trunk stood, and keeps the other saplings and the sticks. With no sapling it breaks leaves until one drops, then waits up to a minute at the stump for the leaves higher up to decay and drop one; if none falls, its last line tells you it could not replant. Logs someone built against the trunk below the leaves are not part of the tree and stay. With no tree it can take within 16 blocks, it tells you the way to the nearest one it sees within 48.
 - **Picking up:** as a player does, with one stricter rule: what a player other than you threw on the ground is left alone.
-- **Crops:** it harvests fully grown plants on farmland, the ones a farmer villager harvests, and plants each plot again from the seed it picked up.
+- **Crops:** it harvests fully grown plants on farmland, the ones a farmer villager harvests, and plants each plot again from the seed it picked up. A companion tramples no farmland, whatever it is doing and whoever owns the field (not run yet).
 - **Stopping:** when it has what you asked for, when its pack is full, when nothing is left in range, or when you are more than 16 blocks away. It says why in chat. When a full pack ends it, its next line is one of the owner's two (the Epic 0 design's decision 34 and the loop contract's W4, section 11; the owner, 2026-12-07): "Ranger: My inventory is full. I cannot carry anymore. Take some things from me if I need to carry something else." the first time, and again once 30 minutes have passed since it was last said; "Ranger: Aren't you gonna get that?" for every full pack in between. The 30 minutes are kept in memory with the companion for your visit, so leaving and joining again, or a restart, starts them again (Proposed in the design). Since the count is the companion's, `/companion fresh`, which makes a new companion, starts them again too: a design detail, to be recorded in the loop contract's W4. If you walk away in the middle of a tree or a plot, it sets the job aside instead, says so, and follows; `/companion resume` sends it back.
 
 ### What to look at

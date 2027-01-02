@@ -43,8 +43,10 @@ import org.bukkit.inventory.ItemStack;
  * refusal, of a harvest or of a planting, ends the errand ({@link RefusedWork}). With only refused crops left ripe it
  * does not say that there is none.
  *
- * <p>Known limits: it walks in a straight line across the field; a jump onto farmland can trample it, as
- * any mob's can. Wheat sometimes drops no seed, and then that plot stays empty unless the pack had a seed.
+ * <p>It walks in a straight line across the field. A jump or a drop onto farmland does not trample it
+ * ({@link dev.hallonia.spike.paper.body.FarmlandRule}).
+ *
+ * <p>Known limit: wheat sometimes drops no seed, and then that plot stays empty unless the pack had a seed.
  * The planting itself, and its platform notes, are in {@link Planting}.
  */
 public final class HarvestCrops implements Errand {

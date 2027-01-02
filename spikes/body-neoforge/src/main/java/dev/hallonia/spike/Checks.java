@@ -134,6 +134,8 @@ final class Checks {
                 HuntScene.OPEN_SKY_PHANTOM_IN_A_PUMPKIN));
         // The push of a hit in a running fight, last so that no arena before it moves (CMB-05).
         checks.addAll(FightChecks.pushes(held));
+        // A companion tramples no field, each in its own arena, last for the same reason (HAL-DEF-45).
+        checks.addAll(FarmlandChecks.all());
         return List.copyOf(checks);
     }
 
