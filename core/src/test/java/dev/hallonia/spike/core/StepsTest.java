@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Optional;
+import java.util.Random;
 import org.junit.jupiter.api.Test;
 
 /** Expectations: the game's numbers in {@link Steps} (jump 1.125, step 0.6, safe drop 3) and its corner rule. */
@@ -167,5 +168,34 @@ class StepsTest {
         BlockWorld world = new BlockWorld().floor(-1, -1, 2, 1).solid(1, 1, 0);
         assertEquals(2.0, Steps.floorOf(world, new Cell(1, 2, 0)));
         assertEquals(2.0, Steps.floorOf(world, new Cell(0, 2, 0)));
+    }
+
+    /**
+     * A look back along the steps asks only the heights a step can come from: from {@link Steps#SAFE_DROP} above where it
+     * lands to {@link Steps#HIGHEST_CLIMB} below. Every step from every cell of 10 worlds, one it can't stand in too.
+     */
+    @Test
+    void noStepLandsHigherOrLowerThanTheStatedMost() {
+        Random random = new Random(458);
+        for (int i = 0; i < 10; i++) {
+            BlockWorld world = HillWorlds.next(random);
+            for (int x = 0; x < HillWorlds.SIDE; x++) {
+                for (int z = 0; z < HillWorlds.SIDE; z++) {
+                    for (int y = HillWorlds.LOWEST; y <= HillWorlds.HIGHEST; y++) {
+                        assertStepsLandWithinTheStatedMost(world, new Cell(x, y, z));
+                    }
+                }
+            }
+        }
+    }
+
+    private static void assertStepsLandWithinTheStatedMost(Terrain world, Cell from) {
+        for (int[] direction : Steps.DIRECTIONS) {
+            Steps.next(world, from, direction[0], direction[1]).ifPresent(to -> {
+                int up = to.y() - from.y();
+                assertTrue(up >= -Steps.SAFE_DROP && up <= Steps.HIGHEST_CLIMB, from + " to " + to);
+                assertEquals(from.offset(direction[0], up, direction[1]), to);
+            });
+        }
     }
 }

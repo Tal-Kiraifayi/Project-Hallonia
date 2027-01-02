@@ -46,6 +46,8 @@ public final class Steps {
      * by Hallonia's own rule above, the most a drop may fall from floor to floor.
      */
     public static final int SAFE_DROP = 3;
+    /** The most blocks a step lands above the cell it starts from: {@link #next} tries the level cell and the one above it. */
+    static final int HIGHEST_CLIMB = 1;
 
     /** The eight directions across, as (dx, dz): the four sides first, then the four corners. */
     static final int[][] DIRECTIONS = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {1, 1}, {1, -1}, {-1, 1}, {-1, -1}};
