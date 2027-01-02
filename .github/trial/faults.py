@@ -1,6 +1,6 @@
 # Not counted: planted faults of the job that goes on after a death and of the death's line (Book of Life, step 2b, branch
-# feat/job-after-death, which holds feat/book-log too). One start each in runs 1 and 3, two each in runs 2 and 4. Fifteen
-# results expected, all SHOWN: 4 (r1), 1 (r2), 2 (r3), 5 (r4), 1 (r5) and 2 (r6). What an order that waits at the death does,
+# feat/job-after-death, which holds feat/book-log too). One start each in runs 1 and 3, two each in runs 2 and 4. Seventeen
+# results expected, all SHOWN: 4 (r1), 1 (r2), 2 (r3), 7 (r4), 1 (r5) and 2 (r6). What an order that waits at the death does,
 # the order of the backlog and its room, and the counts in the book are the unit tests' (WorkloadTest, BacklogTest, DiaryTest).
 # Usage: as faults-main3.py, whose form, helpers and red proofs of the normal start (#510) this keeps.
 import os, re, shutil, subprocess, sys
@@ -59,7 +59,8 @@ STARTS = {
         ],
     },
     # The work is forgotten before a death in the same tick is told; the pause of the book is silent; on hold it does not
-    # walk back to its owner; and a second death before it goes on names no job.
+    # walk back to its owner; a second death before it goes on names no job; and an order before its first tick dead
+    # changes its work before the death is told.
     'r4': {
         'run': 4,
         'edits': [
@@ -67,6 +68,8 @@ STARTS = {
             (BOOK_READS, "            lastTold.getOrDefault(ownerId, List.of()).forEach(owner);\n", ""),
             (COMPANION, "        if (work.walksBackToItsOwner()) {\n", "        if (false) {\n"),
             (DEATH_NOTE, "companion.workload().inHandOrKeptOverADeath()", "companion.workload().inHand()"),
+            (COMPANION, "        tellDeathBeforeItsWorkChanges();\n        return refuses", "        return refuses"),
+            (COMPANION, "        tellDeathBeforeItsWorkChanges();\n        if (pack", "        if (pack"),
         ],
         'proofs': [
             ("A death in the tick of fresh names no job", "decision_log_death_just_before_fresh", 'FAIL',
@@ -77,6 +80,10 @@ STARTS = {
              r"the owner heard: \[Ranger's book, the newest last:(?![^\]]*Ranger's book)[^\]]*\], not "),
             ("On hold before the job, it stays at its bed", ON_HOLD, 'FAIL', r"timed out; .*companion_returned"),
             ("A second death before it goes on names no job", TWICE, 'FAIL', r"the job in a death's line: null, not "),
+            ("A hold just after its death takes the job out of the line", "decision_log_death_just_before_a_hold", 'FAIL',
+             r"the job: null, not "),
+            ("A new job just after its death is the one in the line", "decision_log_death_just_before_a_new_job", 'FAIL',
+             r"the job: \{[^}]*other chores"),
         ],
     },
     # A hold typed while it is dead does not hold the work back.
