@@ -1,0 +1,140 @@
+package dev.hallonia.spike.core.loop;
+
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.function.Function;
+import java.util.function.Predicate;
+import java.util.stream.Stream;
+
+/**
+ * Reads one companion's lines of the decision log from the newest back (the Book of Life's design, section 3), so that
+ * the newest entries are found without reading whole files. It holds one block and one line of a file at a time. Slow
+ * on a long log: never call it on the server's main thread.
+ */
+public final class DiaryReader {
+    static final int BLOCK = 64 * 1024;
+    /** A longer line is passed over, so that a broken file can't fill the memory; the log's own are far shorter. */
+    static final int LONGEST_LINE = 256 * 1024;
+
+    private final Path folder;
+    private final Function<String, Object> json;
+
+    /**
+     * @param folder the log's own ({@link DecisionLogFile#folder}); it may not be there yet
+     * @param json reads one line's text; throws for text that is no JSON, such as a line cut off, which is passed over
+     */
+    public DiaryReader(Path folder, Function<String, Object> json) {
+        this.folder = folder;
+        this.json = json;
+    }
+
+    /** The newest lines of this companion that are wanted, the newest first, {@code most} at most. */
+    public List<Map<String, Object>> newest(String companion, Predicate<Map<String, Object>> wanted, int most)
+            throws IOException {
+        List<Map<String, Object>> found = new ArrayList<>();
+        for (Path file : dayFilesNewestFirst()) {
+            boolean readToItsStart = backwards(file, text -> {
+                if (text.contains(companion)) {
+                    parsed(text).filter(line -> companion.equals(line.get("companion"))).filter(wanted)
+                            .ifPresent(found::add);
+                }
+                return found.size() < most;
+            });
+            if (!readToItsStart) {
+                break;
+            }
+        }
+        return found;
+    }
+
+    /** The day of the oldest file that names this companion; empty if none does. */
+    public Optional<LocalDate> firstDay(String companion) throws IOException {
+        for (Path file : dayFilesNewestFirst().reversed()) {
+            if (!backwards(file, text -> !text.contains(companion))) {
+                return LogKeeping.dayOf(file.getFileName().toString());
+            }
+        }
+        return Optional.empty();
+    }
+
+    private List<Path> dayFilesNewestFirst() throws IOException {
+        if (!Files.isDirectory(folder)) {
+            return List.of();
+        }
+        try (Stream<Path> files = Files.list(folder)) {
+            return files.filter(file -> LogKeeping.dayOf(file.getFileName().toString()).isPresent())
+                    .sorted(Comparator.reverseOrder()).toList();
+        }
+    }
+
+    private Optional<Map<String, Object>> parsed(String text) {
+        try {
+            if (json.apply(text) instanceof Map<?, ?> fields) {
+                Map<String, Object> line = new LinkedHashMap<>();
+                fields.forEach((name, value) -> line.put(String.valueOf(name), value));
+                return Optional.of(line);
+            }
+        } catch (RuntimeException notWhole) {
+            // Passed over, as the class says.
+        }
+        return Optional.empty();
+    }
+
+    /** Hands on the file's lines, the last first, until one is answered false; then it is false, too. */
+    private static boolean backwards(Path file, Predicate<String> goesOn) throws IOException {
+        try (FileChannel channel = FileChannel.open(file, StandardOpenOption.READ)) {
+            byte[] restOfTheLine = {};
+            long at = channel.size();
+            while (at > 0) {
+                byte[] block = new byte[(int) Math.min(BLOCK, at)];
+                at -= block.length;
+                fill(block, channel, at);
+                int end = block.length;
+                for (int i = end - 1; i >= 0; i--) {
+                    if (block[i] == '\n') {
+                        if (!goesOn.test(text(joined(block, i + 1, end, restOfTheLine)))) {
+                            return false;
+                        }
+                        restOfTheLine = new byte[0];
+                        end = i;
+                    }
+                }
+                restOfTheLine = joined(block, 0, end, restOfTheLine);
+            }
+            return goesOn.test(text(restOfTheLine));
+        }
+    }
+
+    private static void fill(byte[] block, FileChannel channel, long at) throws IOException {
+        ByteBuffer buffer = ByteBuffer.wrap(block);
+        while (buffer.hasRemaining()) {
+            if (channel.read(buffer, at + buffer.position()) < 0) {
+                throw new IOException("the file became shorter while it was read");
+            }
+        }
+    }
+
+    /** The bytes from {@code start} to {@code end}, then {@code rest}; null for a line too long, and it stays null. */
+    private static byte[] joined(byte[] block, int start, int end, byte[] rest) {
+        if (rest == null || end - start + rest.length > LONGEST_LINE) {
+            return null;
+        }
+        return ByteBuffer.allocate(end - start + rest.length).put(block, start, end - start).put(rest).array();
+    }
+
+    private static String text(byte[] line) {
+        return line == null ? "" : new String(line, StandardCharsets.UTF_8);
+    }
+}
