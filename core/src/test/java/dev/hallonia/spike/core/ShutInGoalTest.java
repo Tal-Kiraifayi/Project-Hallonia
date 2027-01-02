@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test;
 /**
  * {@link WayFinder#findUnlessShutIn} against {@link WayFinder#find}: the same way whenever there is one, and no way after
  * far fewer cells when the goal is shut in. Each pair of counts is the cells looked beyond without the look from the
- * goal's side and with it: 64 from the start before it begins, then one for one, and at most 200.
+ * goal's side and with it: 384 from the start before it begins, then at most 150 from the goal's side.
  *
  * <p>A test that says "catches" names the broken copy that would make it fail.
  */
@@ -47,7 +47,7 @@ class ShutInGoalTest {
         assertShutIn(before, after, world, START, goal, Set.of());
     }
 
-    /** The same way, for no more than as many cells again, and never more than the limit. */
+    /** The same way, after a look from the goal's side too, which costs no more cells than the limit. */
     private static Route assertSameWay(Terrain world, Cell start, Destination goal, Set<Step> leftOut) {
         Route all = WayFinder.find(world, start, goal, leftOut);
         Route early = WayFinder.findUnlessShutIn(world, start, goal, leftOut);
@@ -55,7 +55,7 @@ class ShutInGoalTest {
         assertEquals(Route.Outcome.FOUND, early.outcome());
         assertEquals(all.steps(), early.steps());
         int more = early.expanded() - all.expanded();
-        assertTrue(more >= 0 && more <= Math.min(all.expanded(), WayFinder.MOST_FROM_THE_GOAL), "looked at " + more + " more");
+        assertTrue(more > 0 && more <= WayFinder.MOST_FROM_THE_GOAL, "looked at " + more + " more");
         return early;
     }
 
@@ -70,20 +70,20 @@ class ShutInGoalTest {
         BlockWorld world = new BlockWorld().floor(0, 0, 47, 47)
                 .fill(17, 1, 18, 29, 3, 18).fill(17, 1, 28, 29, 3, 28)
                 .fill(17, 1, 18, 17, 3, 28).fill(29, 1, 18, 29, 3, 28);
-        assertShutIn(1_496, 286, world, new Cell(5, 1, 23), leaderIn(23, 1, 23), Set.of());
+        assertShutIn(1_496, 527, world, new Cell(5, 1, 23), leaderIn(23, 1, 23), Set.of());
     }
 
     @Test
     void aCellWalledIn() {
         BlockWorld world = field().wall(7, -1, 9, 1).remove(8, 1, 0).remove(8, 2, 0);
-        assertShutIn(2_000, 73, world, cell(8, 1, 0));
+        assertShutIn(2_000, 393, world, cell(8, 1, 0));
     }
 
     /** No cell of the goal can be stood in: nothing to look back from. */
     @Test
     void aGoalInsideABlockOrInTheAir() {
-        assertShutIn(2_000, 64, field().wall(7, -1, 9, 1), cell(8, 1, 0));
-        assertShutIn(2_000, 64, field(), leaderIn(8, 6, 0));
+        assertShutIn(2_000, 384, field().wall(7, -1, 9, 1), cell(8, 1, 0));
+        assertShutIn(2_000, 384, field(), leaderIn(8, 6, 0));
     }
 
     @Test
@@ -93,12 +93,38 @@ class ShutInGoalTest {
             world.block(11 + i, 1, -3, BlockWorld.FENCE).block(11 + i, 1, 3, BlockWorld.FENCE)
                     .block(8, 1, i, BlockWorld.FENCE).block(14, 1, i, BlockWorld.FENCE);
         }
-        assertShutIn(2_000, 113, world, Destination.near(11.5, 1.0, 0.5, 1.0, 1));
+        assertShutIn(2_000, 433, world, Destination.near(11.5, 1.0, 0.5, 1.0, 1));
+    }
+
+    /** A ledge of 15 by 10 cells, two blocks up: as many as are seen to be shut in. Catches a limit one lower. */
+    @Test
+    void aShutInPlaceOfAsManyCellsAsTheLimit() {
+        assertShutIn(2_000, 384 + 150, ledgeOfTheLimit(), leaderIn(13, 3, 0));
+    }
+
+    private static BlockWorld ledgeOfTheLimit() {
+        return field().fill(6, 1, -5, 20, 2, 4);
     }
 
     // Not worth a look, or not to be seen.
 
-    /** Found, or come to the end of its own side, within 64 cells: not one cell more. Catches a look before that. */
+    /**
+     * The same ledge and one cell more: the search goes on as without the look, to the same answer, and the look ended
+     * when it found cell 151, after 141. Catches a limit one higher, and a copy that takes the limit for shut in.
+     */
+    @Test
+    void aShutInPlaceOfOneCellMoreThanTheLimitIsSearchedForAsBefore() {
+        BlockWorld world = ledgeOfTheLimit().fill(21, 1, 0, 21, 2, 0);
+        Route all = WayFinder.find(world, START, leaderIn(13, 3, 0));
+        Route route = WayFinder.findUnlessShutIn(world, START, leaderIn(13, 3, 0), Set.of());
+        assertEquals(Route.Outcome.OUT_OF_BUDGET, all.outcome());
+        assertEquals(all.outcome(), route.outcome());
+        assertEquals(all.steps(), route.steps());
+        assertEquals(all.lookedAt(), route.lookedAt());
+        assertEquals(all.expanded() + 141, route.expanded());
+    }
+
+    /** Found, or come to the end of its own side, within 384 cells: not one cell more. Catches a look before that. */
     @Test
     void aShortSearchLooksAtNothingMore() {
         BlockWorld open = new BlockWorld().floor(-10, -10, 30, 10);
@@ -119,7 +145,7 @@ class ShutInGoalTest {
     void aLongWayIsFoundThoughTheGoalsSideIsNotLookedThrough() {
         BlockWorld world = new BlockWorld().floor(0, 0, 39, 29).wall(15, 0, 15, 24);
         Route route = assertSameWay(world, new Cell(2, 1, 2), leaderIn(30, 1, 2), Set.of());
-        assertEquals(565 + 200, route.expanded());
+        assertEquals(565 + 127, route.expanded());
     }
 
     /** A leader on a ledge of 21 by 21 cells, two blocks up: too large to see it is shut, so it runs out as before. */
@@ -128,7 +154,7 @@ class ShutInGoalTest {
         BlockWorld world = field().fill(6, 1, -10, 26, 2, 10);
         Route route = WayFinder.findUnlessShutIn(world, START, leaderIn(16, 3, 0), Set.of());
         assertEquals(Route.Outcome.OUT_OF_BUDGET, route.outcome());
-        assertEquals(WayFinder.MOST_EXPANDED + WayFinder.MOST_FROM_THE_GOAL, route.expanded());
+        assertEquals(WayFinder.MOST_EXPANDED + 105, route.expanded());
     }
 
     /** A goal beyond reach is still walked towards. Catches a copy that gives up on one that can't be stood at. */
@@ -164,7 +190,7 @@ class ShutInGoalTest {
 
     /**
      * A field nearer the goal than the way is, so the search looks through it first, and a path one cell wide from the
-     * start: 8 along x, 10 along z and 14 back, to (-6, top + 1, 10). When the goal's side begins, the search has not
+     * start: 20 along x, 10 along z and 26 back, to (-6, top + 1, 10). When the goal's side begins, the search has not
      * come far along the path. Beyond the path's end, a place of 3 by 3 cells at another height.
      */
     private static BlockWorld pathRoundAField(int top, int placeTop) {
@@ -172,8 +198,8 @@ class ShutInGoalTest {
     }
 
     private static BlockWorld pathRoundAField(int top) {
-        return new BlockWorld().fill(-12, top, -6, -1, top, 6)
-                .fill(0, top, 0, 8, top, 0).fill(8, top, 0, 8, top, 10).fill(-6, top, 10, 8, top, 10);
+        return new BlockWorld().fill(-25, top, -12, -1, top, 6)
+                .fill(0, top, 0, 20, top, 0).fill(20, top, 0, 20, top, 10).fill(-6, top, 10, 20, top, 10);
     }
 
     /** Down three into the goal's place, and never up again. Catches steps back taken as steps there, and drops missed. */
@@ -184,7 +210,7 @@ class ShutInGoalTest {
 
     @Test
     void aGoalInAPitTooDeepToDropInto() {
-        assertShutIn(189, 73, pathRoundAField(3, -1), new Cell(0, 4, 0), cell(-8, 0, 10), Set.of());
+        assertShutIn(532, 393, pathRoundAField(3, -1), new Cell(0, 4, 0), cell(-8, 0, 10), Set.of());
     }
 
     /** Catches a look back that misses the cell a climb starts from. */
@@ -195,7 +221,7 @@ class ShutInGoalTest {
 
     @Test
     void aGoalOnALedgeTooHighToClimb() {
-        assertShutIn(189, 73, pathRoundAField(0, 2), cell(-8, 3, 10));
+        assertShutIn(532, 393, pathRoundAField(0, 2), cell(-8, 3, 10));
     }
 
     /** A start it can't stand in, as in a berry bush: no step leads there, and its way is found all the same. */
@@ -207,23 +233,22 @@ class ShutInGoalTest {
     /** A step left out is left out that way only. Catches one left out both ways, or not at all. */
     @Test
     void aStepLeftOutIsLeftOutFromTheGoalsSideToo() {
-        Cell near = new Cell(8, 1, 4);
-        Cell far = new Cell(8, 1, 5);
+        Cell near = new Cell(20, 1, 4);
+        Cell far = new Cell(20, 1, 5);
         assertSameWay(pathRoundAField(0), START, cell(-6, 1, 10), Set.of(new Step(far, near)));
-        assertShutIn(169, 84, pathRoundAField(0), START, cell(-6, 1, 10), Set.of(new Step(near, far)));
+        assertShutIn(500, 416, pathRoundAField(0), START, cell(-6, 1, 10), Set.of(new Step(near, far)));
     }
 
     // Every kind of world.
 
     /**
      * Over 400 worlds from one seed, each again with the middle step of the way found left out: the same outcome and the
-     * same steps, and for a way found no more than 200 cells more. Catches, by a copy of both searches outside the build,
-     * steps back taken as steps there, no climbs, no drops and no corners. Not the limit taken for shut in: only
-     * {@link #aLongWayIsFoundThoughTheGoalsSideIsNotLookedThrough} catches that.
+     * same steps, and for a way found no more than 150 cells more. Catches, by a copy of both searches outside the build,
+     * steps back taken as steps there, no climbs, no drops, no corners and the limit taken for shut in.
      *
-     * <p>The two lowest counts at the end only show that the worlds still hold both cases. A reviewer's copy of both
-     * searches outside the build gave up early in 25 of the 400 worlds (Hypothesis: not counted by this test yet), so
-     * 20 is asked for.
+     * <p>The two lowest counts at the end only show that the worlds still hold both cases. That copy gave up early in 20
+     * of the 400 worlds and found a way after a look in 50 (Hypothesis: not counted by this test yet), so 15 and 30 are
+     * asked for.
      */
     @Test
     void theSameAnswerInManyWorlds() {
@@ -247,7 +272,7 @@ class ShutInGoalTest {
                 assertSameAnswer("world " + i + ", a step left out", world, start, goal, leftOut);
             }
         }
-        assertTrue(gaveUpEarly >= 20, "gave up early only " + gaveUpEarly + " times");
+        assertTrue(gaveUpEarly >= 15, "gave up early only " + gaveUpEarly + " times");
         assertTrue(foundAfterALook >= 30, "found a way after a look only " + foundAfterALook + " times");
     }
 

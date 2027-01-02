@@ -3,13 +3,13 @@ package dev.hallonia.spike.core;
 import java.util.Random;
 
 /**
- * Small worlds made from a fixed seed, for the tests that compare over many: 20 by 20 columns in patches of 4 by 4, each
+ * Small worlds made from a fixed seed, for the tests that compare over many: 40 by 40 columns in patches of 4 by 4, each
  * patch at a height of 0 to 4, with single blocks, walls, fences, boards, water and harmful cells strewn on it. Patches
  * one apart are climbed, patches two or three apart only dropped down, and four apart neither: most of them are not
  * walked the same both ways.
  */
 final class HillWorlds {
-    static final int SIDE = 20;
+    static final int SIDE = 40;
     /** Above and below every block of them, by more than a step goes. */
     static final int HIGHEST = 12;
     static final int LOWEST = -5;

@@ -43,14 +43,17 @@ public final class WayFinder {
     public static final double NEAR_ENOUGH = 1.0;
     /**
      * Hallonia's own: {@link #findUnlessShutIn} looks from the goal's side only once it has looked beyond this many
-     * cells from the start, so a short way, and a start that is shut in, cost nothing more.
+     * cells from the start, so a shorter search costs nothing more. A way just longer than this pays most for its length:
+     * about 2.5 times {@link #MOST_FROM_THE_GOAL} keeps it within a quarter more time, by what the look cost on uneven
+     * ground.
      */
-    static final int BEFORE_THE_GOAL_SIDE = 64;
+    static final int BEFORE_THE_GOAL_SIDE = 384;
     /**
-     * Hallonia's own: the most cells looked beyond from the goal's side. A closed box of up to 200 cells with its walls
-     * is seen to be shut; from a larger one the search goes on as without the look.
+     * Hallonia's own: the most cells a shut-in place is seen to have, wall tops counted where a body could drop in from
+     * them. In a closed place every cell found is looked beyond in the end, so once more than this are found the look
+     * ends, and the search goes on as without it. So it never looks beyond more cells than this either.
      */
-    static final int MOST_FROM_THE_GOAL = 200;
+    static final int MOST_FROM_THE_GOAL = 150;
 
     private WayFinder() {
     }
@@ -74,8 +77,9 @@ public final class WayFinder {
     /**
      * As {@link #find(Terrain, Cell, Destination, Set)}, and it gives up early when the goal is shut in: no way leads
      * out to it from anywhere but a small place round it (a closed room, a shut pen, inside a block, in the air). It
-     * then looks from the goal's side too, backwards ({@code GoalSide}), a cell for each cell looked beyond from the
-     * start. The search itself isn't changed by that, so a way it finds is the one {@code find} finds.
+     * looks once from the goal's side too, backwards ({@code GoalSide}), when it has looked beyond
+     * {@link #BEFORE_THE_GOAL_SIDE} cells from the start. The search itself isn't changed by that, so a way it finds is
+     * the one {@code find} finds.
      *
      * <p>Two things differ, both only when there is no way: {@link Route#lookedAt} isn't all the start can get to, so
      * who needs that asks {@code find}; and a search that would run out of its budget can say there is no route.
@@ -217,7 +221,7 @@ public final class WayFinder {
          * to its first cell after the start, and the search has reached that cell since its first look.
          *
          * <p>The goal is shut in when every cell of this side was looked beyond and the search has reached none of
-         * them. In any doubt it isn't: with cells left at the limit, or a destination that doesn't say its cells.
+         * them. In any doubt it isn't: with more cells found than the limit, or a destination that doesn't say its cells.
          */
         private final class GoalSide {
             private final Set<Cell> found = new HashSet<>();
@@ -235,10 +239,9 @@ public final class WayFinder {
                 }
             }
 
-            /** Goes on until it has looked beyond as many cells as the search has, or as it may. */
+            /** The first call looks, until the answer is known; later calls give the same answer and look at nothing. */
             boolean isShutIn() {
-                int allowed = Math.min(done.size(), MOST_FROM_THE_GOAL);
-                while (!mayBeOpen && !waiting.isEmpty() && lookedBeyond < allowed) {
+                while (!mayBeOpen && !waiting.isEmpty() && found.size() <= MOST_FROM_THE_GOAL) {
                     lookedBeyond++;
                     lookBackFrom(waiting.remove());
                 }

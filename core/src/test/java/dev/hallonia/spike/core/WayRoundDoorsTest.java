@@ -169,10 +169,11 @@ class WayRoundDoorsTest {
     }
 
     // Rule: a forbidden door anywhere its search came to is named, also far from it and with its leader shut in elsewhere.
-    // Catches: a copy that gives up early though a door was refused, and so never comes to the door.
+    // Catches: a copy that gives up early though a door was refused, and so never comes to the door (by a copy of the
+    // search outside the build, after 427 cells, where the look from the leader's side begins at 384).
     @Test
     void aForbiddenDoorFarOffIsStillNamedWhenItsLeaderIsShutInElsewhere() {
-        blocks.floor(-12, -6, 1, 6).floor(-22, -1, -19, 1);
+        blocks.floor(-16, -15, 1, 15).floor(-22, -1, -19, 1);
         refusedAtTheDoor();
         place = at(-10.5);
         leader = at(-20.5);
