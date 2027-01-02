@@ -226,7 +226,7 @@ final class CompanionCommand implements TabExecutor {
         if (args.length > 0 && args[0].equalsIgnoreCase("book")) {
             // First: it is there while they are dead or away too, and if nobody came the book says why.
             loop.tellBook(player.getUniqueId(), companionName,
-                    bookShowsPlacesAndWords, line -> player.sendMessage(Component.text(line)));
+                    bookShowsPlacesAndWords, player::isOnline, line -> player.sendMessage(Component.text(line)));
             return true;
         }
         if (companion == null || args.length == 0) {
