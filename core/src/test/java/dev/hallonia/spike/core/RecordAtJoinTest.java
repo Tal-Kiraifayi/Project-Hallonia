@@ -203,6 +203,8 @@ class RecordAtJoinTest {
                         + " the server. That isn't supported, so they came with an empty pack."),
                         join.takeTheOwnerLine()),
                 () -> assertEquals(Optional.empty(), join.takeTheOwnerLine(), "once"),
+                () -> assertEquals(Optional.of(KnownError.NEWER_FORMAT), join.takeTheError()),
+                () -> assertEquals(Optional.empty(), join.takeTheError(), "once"),
                 () -> assertEquals(List.of("the saved pack of owner 42 cannot be read, and the companion came with an"
                         + " empty pack and no kit: reason newer-format, format found 99, format known 1; the old bytes"
                         + " are set aside under a key of its own", KnownError.NEWER_FORMAT.line()), said));

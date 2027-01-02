@@ -53,9 +53,7 @@ final class CompanionSnapshot {
                 hungerState(companion.hunger(), presence, body),
                 companion.order() == Stance.Order.HOLD ? Snapshot.Order.HOLD : Snapshot.Order.FOLLOW,
                 here ? walking(companion.steering()) : null,
-                companion.workload().inHand()
-                        .map(errand -> new Snapshot.Job(errand.name(), errand.doing(), errand.progress()))
-                        .orElse(null),
+                job(companion),
                 waitingJobs(companion, owner),
                 pack(companion.pack().storage()),
                 held,
@@ -105,6 +103,12 @@ final class CompanionSnapshot {
         return steering.isWalkingBack() ? Snapshot.Walking.WALKING_BACK : Snapshot.Walking.FOLLOWING;
     }
 
+    /** The job in hand, or null with none. */
+    static Snapshot.Job job(DemoCompanion companion) {
+        return companion.workload().inHand()
+                .map(errand -> new Snapshot.Job(errand.name(), errand.doing(), errand.progress())).orElse(null);
+    }
+
     /** A job waiting in another world than its owner's has no distance, as {@code owner.blocks_away} has none. */
     private static List<Snapshot.WaitingJob> waitingJobs(DemoCompanion companion, Owner owner) {
         Location ownerAt = owner.location();
@@ -136,7 +140,7 @@ final class CompanionSnapshot {
                 ? FollowSteering.horizontalDistance(body.getLocation(), ownerAt) : null;
     }
 
-    private static Snapshot.Place place(Location at) {
+    static Snapshot.Place place(Location at) {
         return new Snapshot.Place(at.getWorld().getName(), at.getBlockX(), at.getBlockY(), at.getBlockZ());
     }
 }

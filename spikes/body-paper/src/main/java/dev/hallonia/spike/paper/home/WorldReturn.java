@@ -44,11 +44,15 @@ public final class WorldReturn implements ReturnWorld {
      *
      * @param letGo as the core's return takes it: run on the first tick dead, with where the next body goes
      * @param newBody as the core's return takes it: spawns the new body, false if there is none yet
+     * @param isBack run last, once the new body stands and is fed
      */
     public static Respawn fedReturn(String name, Owner owner, Ground ground, Hunger hunger, SessionLog say,
-            Consumer<Supplier<Arrival.Attempt>> letGo, BooleanSupplier newBody) {
+            Consumer<Supplier<Arrival.Attempt>> letGo, BooleanSupplier newBody, Runnable isBack) {
         return new Respawn(name, owner, new WorldReturn(owner), ground, say, letGo, newBody,
-                () -> HungerUpkeep.cameBack(hunger, say));
+                () -> {
+                    HungerUpkeep.cameBack(hunger, say);
+                    isBack.run();
+                });
     }
 
     @Override

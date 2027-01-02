@@ -1371,6 +1371,21 @@ public final class Loop {
         game.askOwner(key, asked);
     }
 
+    /**
+     * One line for what happened to this companion, if the loop knows it. An error's is written for one it does not
+     * know too, as the error may be why none came.
+     */
+    public void happened(String key, LifeEvent event) {
+        lock.lock();
+        try {
+            if (companions.containsKey(key) || event.kind() == LogLine.Kind.ERROR) {
+                game.log(DecisionLines.lifeEvent(game.now(), key, event));
+            }
+        } finally {
+            lock.unlock();
+        }
+    }
+
     /** One {@code table_row} line, for a companion the loop knows. */
     private void tableRow(String key, TableRow row) {
         lock.lock();

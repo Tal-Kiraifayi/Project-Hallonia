@@ -7,6 +7,7 @@ import dev.hallonia.spike.core.Triage;
 import dev.hallonia.spike.core.loop.AskRule;
 import dev.hallonia.spike.core.loop.DecisionLines;
 import dev.hallonia.spike.core.loop.Escalation;
+import dev.hallonia.spike.core.loop.LifeEvent;
 import dev.hallonia.spike.core.loop.TypedOrder;
 import dev.hallonia.spike.core.loop.TypedWords;
 import dev.hallonia.spike.paper.owner.Owner;
@@ -130,6 +131,10 @@ interface LoopCompanions {
 
     /** This owner joined and no companion came, for this reason; the AI app is told it. By default nothing is done. */
     default void didNotCome(UUID ownerId, String ownerName, KnownError why) {
+    }
+
+    /** Something happened to the companion that the decision log keeps ({@link LifeEvent}). By default nothing is done. */
+    default void happened(DemoCompanion companion, LifeEvent event) {
     }
 
     /** That owner left, and no companion had come. */

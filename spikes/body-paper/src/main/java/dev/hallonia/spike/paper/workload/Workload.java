@@ -86,7 +86,7 @@ public final class Workload implements WorkView {
     private final Owner owner;
     private final Consumer<String> say;
     private final Escalate escalate;
-    /** Told every answer either table gives, for the decision log (S0.2.5); it decides nothing. */
+    /** Told every answer either table gives and how each job ended, for the decision log; it decides nothing. */
     private final TableAnswers answers;
     private final CompanionEvents.Table table;
     /** What the companion's current body works with; read once as each call begins, and never changed inside one. */
@@ -560,6 +560,7 @@ public final class Workload implements WorkView {
      */
     private void errandEnded(Worker worker, EventDetail.GoalFinished ended) {
         TickParts steps = new TickParts();
+        steps.run(() -> answers.jobEnded(ended));
         if (ended.reasonCode() == EventDetail.ReasonCode.PACK_FULL) {
             steps.run(worker.fullPack()::tell);
         }
@@ -644,7 +645,10 @@ public final class Workload implements WorkView {
      */
     private Effect setAsideOrStop(Worker worker, Function<Errand, String> tellingHow) {
         if (!backlog.hasRoomFor(1)) {
-            tellOwner(lines.stoppedForGood(current.inHand().orElseThrow()));
+            Errand stopped = current.inHand().orElseThrow();
+            tellOwner(lines.stoppedForGood(stopped));
+            answers.jobEnded(new EventDetail.GoalFinished(stopped.name(), EventDetail.ReasonCode.OTHER,
+                    "no place left on the backlog", stopped.progress()));
             current.endEarly(worker);
             return Effect.JOB_STOPPED;
         }

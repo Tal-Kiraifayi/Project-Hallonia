@@ -57,6 +57,8 @@ public final class RecordAtJoin<I, M> {
     private final String owner;
     /** What the owner is still to be told of a pack that could not be read; empty once it is taken. */
     private Optional<String> ownerLine = Optional.empty();
+    /** Why a pack could not be read; empty once it is taken. */
+    private Optional<KnownError> error = Optional.empty();
     /** What the owner is still to be told of items that could not be read; told by the tick, not by the join. */
     private Optional<String> unreadLine = Optional.empty();
 
@@ -107,9 +109,17 @@ public final class RecordAtJoin<I, M> {
 
     private void sayWhy(String name, Reading reading, String oldBytes) {
         KnownError why = KnownError.of(reading.cause());
+        error = Optional.of(why);
         ownerLine = why.ownerLine(name);
         log.once(why.code(), JoinLines.unreadablePackForTheLog(reading, owner, oldBytes));
         log.once(why.line(), why.line());
+    }
+
+    /** Why this login's pack could not be read, once, for the companion's own log. Empty after that. */
+    public Optional<KnownError> takeTheError() {
+        Optional<KnownError> taken = error;
+        error = Optional.empty();
+        return taken;
     }
 
     /**

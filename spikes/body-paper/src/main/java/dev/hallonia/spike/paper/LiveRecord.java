@@ -248,6 +248,7 @@ final class LiveRecord implements OwnerRecord {
             tries.takeTheAnswer();
             WriteOutcome outcome = outcomeOf(keeper.compareAndWrite(settledPackOf(companion)));
             tellsOfWhatIsInNoRecord(outcome, companion);
+            join.takeTheError().ifPresent(companion::met);
             tellsOfThePackThatCouldNotBeRead(companion);
             tries.beginIfDue(() -> settledPackOf(companion));
             return outcome;

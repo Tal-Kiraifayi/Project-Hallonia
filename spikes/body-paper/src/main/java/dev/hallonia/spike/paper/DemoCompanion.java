@@ -34,6 +34,8 @@ import dev.hallonia.spike.core.WayRound;
 import dev.hallonia.spike.core.WayTurns;
 import dev.hallonia.spike.core.WorkLines;
 import dev.hallonia.spike.core.loop.Escalation;
+import dev.hallonia.spike.core.loop.EventDetail;
+import dev.hallonia.spike.core.loop.LifeEvent;
 import dev.hallonia.spike.core.loop.Outcome;
 import dev.hallonia.spike.core.loop.OwnerLine;
 import dev.hallonia.spike.core.loop.Standstill;
@@ -243,7 +245,7 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         this.owner = new RecordingOwner(owner);
         pack.moves().whenInDoubt(this::itemsAreInDoubt);
         this.meal = new Meal(pack, hunger, this::say, name, this.owner::tell);
-        this.events = events;
+        this.events = errorsToldOf(events);
         this.hungerUpkeep = new HungerUpkeep(name, hunger, this::say, this.owner::tell);
         this.fight = new Fight(this.owner, hunger, this::say);
         this.healthWatch = new HealthWatch(this::say, hungerUpkeep);
@@ -251,9 +253,9 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         this.wayTurns = beds.wayTurns();
         this.appearance = new Appearance(this.owner, sleep, () -> pack, this::say);
         this.presence = new BodyPresence<>(name, this.owner, GROUND,
-                making.apply(new MannequinMaker(held, name, appearance)), events,
-                new BodyChangesHere(), made -> WorldReturn.fedReturn(name, this.owner, GROUND, hunger, events,
-                        made::letGo, made::spawnBodyAsAsked));
+                making.apply(new MannequinMaker(held, name, appearance)), this.events,
+                new BodyChangesHere(), made -> WorldReturn.fedReturn(name, this.owner, GROUND, hunger, this.events,
+                        made::letGo, made::spawnBodyAsAsked, this::isBackFromDeath));
         this.bodyReset = new BodyReset<>(name, presence, this.owner, this::say, trouble, () -> asksToBeReplaced = true);
         this.noWay = new NoWayNotice(name, this.owner, this::say);
         this.stance = new Stance(this.owner);
@@ -569,10 +571,38 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
 
     /**
      * The loop they are driven by from now on: what their events table escalates goes there
-     * ({@link LoopCompanions#escalated}). Until a loop is told of them, it goes where it goes with no loop.
+     * ({@link LoopCompanions#escalated}). Until a loop is told of them, it goes where it goes with no loop; an error
+     * that already keeps their body out is told now.
      */
     void tellEscalationsTo(LoopCompanions driving) {
         loop = driving;
+        error().ifPresent(this::met);
+    }
+
+    /** A known error, told to the loop for the decision log. */
+    void met(KnownError error) {
+        loop.happened(this, LifeEvent.error(error));
+    }
+
+    private void isBackFromDeath() {
+        presence.body().ifPresent(body -> loop.happened(this,
+                LifeEvent.returned(CompanionSnapshot.place(body.mannequin().getLocation()))));
+    }
+
+    /** The log they were given; an error's line in it, as their making or return writes one, is told to the loop too. */
+    private SessionLog errorsToldOf(SessionLog given) {
+        return new SessionLog() {
+            @Override
+            public void line(String line) {
+                given.line(line);
+                KnownError.ofLine(line).ifPresent(DemoCompanion.this::met);
+            }
+
+            @Override
+            public void trouble(String line, RuntimeException trouble) {
+                given.trouble(line, trouble);
+            }
+        };
     }
 
     /**
@@ -588,6 +618,11 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
             @Override
             public void triaged(Triage.Decision answer) {
                 loop.triaged(DemoCompanion.this, answer);
+            }
+
+            @Override
+            public void jobEnded(EventDetail.GoalFinished how) {
+                loop.happened(DemoCompanion.this, LifeEvent.jobEnded(how));
             }
         };
     }
@@ -1400,6 +1435,8 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
             asksToBeReplaced = false;
             Mannequin body = gone.mannequin();
             TickParts parts = new TickParts();
+            // Before the work is forgotten: the line names the job in hand.
+            parts.run(() -> loop.happened(DemoCompanion.this, DeathNote.of(body, DemoCompanion.this)));
             parts.run(() -> sleep.ownerInBed(false));
             parts.run(() -> sleep.wake(body));
             parts.run(() -> meal.interrupt(body));

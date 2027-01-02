@@ -514,6 +514,34 @@ class WorkloadTest {
         return work.obey(word, () -> order = word).orElseThrow().outcome();
     }
 
+    /** The loop contract, section 5, {@code job_ended}: once for a job that ended by itself, with what it ended as. */
+    @Test
+    void aJobThatEndsByItselfIsToldOnceForTheLog() {
+        Job job = new Job("gather crops");
+        work.schedule(job);
+        work.work();
+        assertEquals(List.of(), logged.ended);
+        job.ends = true;
+        work.work();
+        work.idle();
+        assertEquals(List.of(new EventDetail.GoalFinished("gather crops", EventDetail.ReasonCode.OTHER, "", "")),
+                logged.ended);
+    }
+
+    /** As above: one with no place left to wait ends there. One that is set aside, or dropped with all, does not. */
+    @Test
+    void aJobStoppedForAFullBacklogIsToldForTheLogAndOneSetAsideIsNot() {
+        for (int job = 1; job <= Backlog.MOST_WAITING + 1; job++) {
+            work.schedule(new Job("job " + job));
+        }
+        assertEquals(List.of(), logged.ended);
+        obey("follow");
+        assertEquals(List.of("job " + (Backlog.MOST_WAITING + 1)),
+                logged.ended.stream().map(EventDetail.GoalFinished::errand).toList());
+        work.forgetAll();
+        assertEquals(1, logged.ended.size());
+    }
+
     private List<String> inHand() {
         return work.inHand().map(Errand::name).stream().toList();
     }
@@ -660,6 +688,13 @@ class WorkloadTest {
         @Override
         public void triaged(Triage.Decision answer) {
             triaged.add(answer);
+        }
+
+        private final List<EventDetail.GoalFinished> ended = new ArrayList<>();
+
+        @Override
+        public void jobEnded(EventDetail.GoalFinished how) {
+            ended.add(how);
         }
     }
 }

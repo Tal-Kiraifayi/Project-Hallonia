@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.hallonia.spike.core.CompanionEvents;
+import dev.hallonia.spike.core.KnownError;
 import dev.hallonia.spike.core.Triage;
 import java.time.Duration;
 import java.time.Instant;
@@ -517,6 +518,71 @@ class DecisionLogTest {
         assertEquals(1, line.get("tier"));
     }
 
+    private static final Snapshot.Place HERE = new Snapshot.Place("world", 120, 64, -310);
+
+    private Map<String, Object> onlyLineAfter(LifeEvent event) {
+        companionHere();
+        game.logged.clear();
+        loop.happened(KEY, event);
+        Map<String, Object> line = onlyLineOf(event.kind().wire());
+        assertEquals(KEY, line.get("companion"));
+        assertEquals(0, line.get("tier"));
+        return line;
+    }
+
+    /** The contract, section 5: a job's end as its {@code goal_finished} has it, whether or not an AI is attached. */
+    @Test
+    void jobEndedHasTheFieldsOfGoalFinished_atTier0() {
+        Map<String, Object> line = onlyLineAfter(LifeEvent.jobEnded(new EventDetail.GoalFinished("gather wood",
+                EventDetail.ReasonCode.PACK_FULL, "pack full", "5 of 8 logs")));
+        assertKeys(line, "errand", "reason_code", "reason", "tally");
+        assertEquals(List.of("gather wood", "pack_full", "pack full", "5 of 8 logs"),
+                List.of(line.get("errand"), line.get("reason_code"), line.get("reason"), line.get("tally")));
+    }
+
+    /** The owner, 2027-01-01 (A7): "Their cause of death goes in book of life and a note of their current task". */
+    @Test
+    void companionDiedHasThePlaceTheCauseWhoDidItAndTheJob_atTier0() {
+        Map<String, Object> line = onlyLineAfter(LifeEvent.died(HERE, "minecraft:explosion", "minecraft:creeper",
+                new Snapshot.Job("gather iron", "mining iron", "3 of 8")));
+        assertKeys(line, "at", "cause", "by", "job");
+        assertEquals(Map.of("world", "world", "x", 120, "y", 64, "z", -310), line.get("at"));
+        assertEquals("minecraft:explosion", line.get("cause"));
+        assertEquals("minecraft:creeper", line.get("by"));
+        assertEquals(Map.of("name", "gather iron", "doing", "mining iron", "progress", "3 of 8"), line.get("job"));
+    }
+
+    @Test
+    void aDeathWithNothingKnownButItsPlaceSaysSoWithNulls() {
+        Map<String, Object> line = onlyLineAfter(LifeEvent.died(HERE, null, null, null));
+        assertKeys(line, "at", "cause", "by", "job");
+        assertEquals(Arrays.asList(null, null, null),
+                Arrays.asList(line.get("cause"), line.get("by"), line.get("job")));
+    }
+
+    @Test
+    void companionReturnedHasItsPlace_atTier0() {
+        Map<String, Object> line = onlyLineAfter(LifeEvent.returned(HERE));
+        assertKeys(line, "at");
+        assertEquals(Map.of("world", "world", "x", 120, "y", 64, "z", -310), line.get("at"));
+    }
+
+    @Test
+    void anErrorHasItsCode_atTier0() {
+        Map<String, Object> line = onlyLineAfter(LifeEvent.error(KnownError.BODY_REFUSED));
+        assertKeys(line, "code");
+        assertEquals("body-refused", line.get("code"));
+    }
+
+    /** An error may be why no companion came; nothing else happens to one that is not there. */
+    @Test
+    void ofACompanionTheLoopDoesNotKnowOnlyAnErrorIsWritten() {
+        loop.happened("nobody", LifeEvent.returned(HERE));
+        loop.happened("nobody", LifeEvent.error(KnownError.EARLIER_BODY));
+        assertEquals(List.of("error"), kinds());
+        assertEquals("nobody", onlyLineOf("error").get("companion"));
+    }
+
     @Test
     void everyLineIsMadeAtTheTimeOfItsStep() {
         companionHere();
@@ -810,6 +876,12 @@ class DecisionLogTest {
         game.mainThreadBusy = false;
         longWait.raise(KEY, new EventDetail.NoRowMatches("owner_far"));
         longWait.stop();
+        longWait.happened(KEY, LifeEvent.jobEnded(new EventDetail.GoalFinished("gather wood",
+                EventDetail.ReasonCode.COUNT_REACHED, "done", "8")));
+        longWait.happened(KEY, LifeEvent.died(HERE, "minecraft:fall", null,
+                new Snapshot.Job("gather wood", "gathering wood", "")));
+        longWait.happened(KEY, LifeEvent.returned(HERE));
+        longWait.happened(KEY, LifeEvent.error(KnownError.UNKNOWN));
         longWait.companionEnded(KEY, DecisionLines.Ended.SERVER_STOP);
     }
 

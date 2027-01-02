@@ -196,6 +196,11 @@ public final class DecisionLines {
         return new LogLine(t, LogLine.Kind.TABLE_ROW, companion, LogLine.Tier.TABLE, fields);
     }
 
+    /** Game code saw it happen; nobody decided it. */
+    public static LogLine lifeEvent(Instant t, String companion, LifeEvent event) {
+        return new LogLine(t, event.kind(), companion, LogLine.Tier.GAME, event.fields());
+    }
+
     /**
      * Text the AI or the app sent, cut at 64 characters as {@code model} is (contract, section 5, "As built"); a value
      * that is not text, a number among them, as it was sent.

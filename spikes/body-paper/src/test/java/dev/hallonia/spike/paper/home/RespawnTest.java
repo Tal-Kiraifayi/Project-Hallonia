@@ -173,7 +173,9 @@ class RespawnTest {
     /** The plugin's return for this owner ({@link WorldReturn}); where the next body goes is left out here. */
     private static Respawn respawn(String name, Owner owner, Hunger hunger, SessionLog say, Runnable letGo,
             BooleanSupplier newBody) {
-        return WorldReturn.fedReturn(name, owner, new WorldGround(), hunger, say, whereTo -> letGo.run(), newBody);
+        return WorldReturn.fedReturn(name, owner, new WorldGround(), hunger, say, whereTo -> letGo.run(), newBody,
+                () -> {
+                });
     }
 
     /** Ticks a companion called Wren through its death, a countdown held for lack of ground, and its return. */

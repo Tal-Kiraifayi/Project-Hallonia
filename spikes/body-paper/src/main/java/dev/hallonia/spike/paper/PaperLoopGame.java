@@ -9,6 +9,7 @@ import dev.hallonia.spike.core.loop.AskRule;
 import dev.hallonia.spike.core.loop.DecisionLines;
 import dev.hallonia.spike.core.loop.DecisionLogFile;
 import dev.hallonia.spike.core.loop.Escalation;
+import dev.hallonia.spike.core.loop.LifeEvent;
 import dev.hallonia.spike.core.loop.LogLine;
 import dev.hallonia.spike.core.loop.Loop;
 import dev.hallonia.spike.core.loop.LoopGame;
@@ -117,9 +118,13 @@ final class PaperLoopGame implements LoopGame, LoopCompanions {
         loop.companionCameBack(ownerId.toString());
     }
 
-    /** Told of an owner whose companion the calls could act on, as {@link #candidates} says; of another, nothing. */
+    /**
+     * In the decision log for every owner. The AI app is told of an owner whose companion the calls could act on, as
+     * {@link #candidates} says; of another, nothing.
+     */
     @Override
     public void didNotCome(UUID ownerId, String ownerName, KnownError why) {
+        loop.happened(ownerId.toString(), LifeEvent.error(why));
         if (settings.drives(ownerName)) {
             loop.didNotCome(ownerId.toString(), why);
         }
@@ -169,6 +174,11 @@ final class PaperLoopGame implements LoopGame, LoopCompanions {
     @Override
     public void triaged(DemoCompanion companion, Triage.Decision answer) {
         keyOf(companion).ifPresent(key -> loop.triaged(key, answer));
+    }
+
+    @Override
+    public void happened(DemoCompanion companion, LifeEvent event) {
+        keyOf(companion).ifPresent(key -> loop.happened(key, event));
     }
 
     /**
