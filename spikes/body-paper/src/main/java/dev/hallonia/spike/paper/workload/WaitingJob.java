@@ -14,11 +14,22 @@ import org.bukkit.Location;
 public final class WaitingJob {
     private final Errand errand;
     private final Location setAsideAt;
+    private final boolean keptOverADeath;
     private boolean ownerToldWhereItWaits;
 
     WaitingJob(Errand errand, Location setAsideAt) {
+        this(errand, setAsideAt, false);
+    }
+
+    private WaitingJob(Errand errand, Location setAsideAt, boolean keptOverADeath) {
         this.errand = errand;
         this.setAsideAt = setAsideAt.clone();
+        this.keptOverADeath = keptOverADeath;
+    }
+
+    /** Not set aside: they died at it, here. */
+    static WaitingJob keptOverADeath(Errand errand, Location diedAt) {
+        return new WaitingJob(errand, diedAt, true);
     }
 
     public Errand errand() {
@@ -27,6 +38,10 @@ public final class WaitingJob {
 
     public Location place() {
         return errand.partDone().map(Errand.PartDone::place).orElse(setAsideAt).clone();
+    }
+
+    boolean isKeptOverADeath() {
+        return keptOverADeath;
     }
 
     boolean isNear(Owner owner) {

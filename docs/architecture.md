@@ -833,7 +833,8 @@ as it is, and taken up again later, carrying on from where it was.
 A death ends no work (the owner, 2027-01-01: [Book of Life](book-of-life-design.md), section 4). `Workload.died` puts
 the job in hand first on the backlog, also on a full one, and works the backlog off, so rows 5 and 5a take the job up
 after the return. The companion may return far from its owner, where row 2 would set a job aside for good, so
-`Workload.isOnTheWayBack` holds all work until it is near its owner for the first time. Not run yet.
+`Workload.isOnTheWayBack` holds all work until it is near its owner for the first time; with a job to do it walks there
+also on hold (`Workload.walksBackToItsOwner`). Not run yet.
 
 Code: [Errand](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/work/Errand.java),
 [CurrentErrand](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/workload/CurrentErrand.java),

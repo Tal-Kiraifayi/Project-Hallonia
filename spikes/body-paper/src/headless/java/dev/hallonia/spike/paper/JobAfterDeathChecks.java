@@ -200,8 +200,9 @@ final class JobAfterDeathChecks {
 
         @Override
         public String claim() {
-            return "Told to hold, then given a job and killed at it, with its bed 20 blocks from its owner, the companion"
-                    + " walks to its owner and does the steps that were left, its owner told once; it is on hold still";
+            return "Told to hold, then given a job and killed at it, with its bed 20 blocks from its owner, the"
+                    + " companion walks to its owner and does the steps that were left, its owner told once; it is on"
+                    + " hold still";
         }
 
         @Override

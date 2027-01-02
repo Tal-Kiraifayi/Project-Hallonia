@@ -128,7 +128,8 @@ class DiaryTest {
     void theSameDeathAndReturnInARowAreTwoSentencesWithACount() {
         assertEquals(List.of("Day 12: Ranger died at 1, 64, 0 by a zombie, while mining iron.",
                 "Day 12: Ranger came back at 120, 64, -310."), diary.sentences(deathsAndReturns(1)));
-        assertEquals(List.of("Day 12: Ranger died at 5, 64, 0 by a zombie, while mining iron. (5 times, the last one there)",
+        assertEquals(List.of(
+                "Day 12: Ranger died at 5, 64, 0 by a zombie, while mining iron. (5 times, the last one there)",
                 "Day 12: Ranger came back at 120, 64, -310. (5 times)"), diary.sentences(deathsAndReturns(5)));
         assertEquals(List.of("Day 12: Ranger died by a zombie, while mining iron. (5 times)",
                 "Day 12: Ranger came back. (5 times)"), bare.sentences(deathsAndReturns(5)));

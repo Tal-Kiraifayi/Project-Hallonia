@@ -9,6 +9,7 @@ import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -69,14 +70,15 @@ final class BookReads {
 
     private List<String> lines(String companion, String name, boolean placesAndWords) {
         try {
-            List<Map<String, Object>> newest =
-                    reader.newest(companion, line -> Diary.isEntry(line, placesAndWords), Diary.NEWEST_TOLD);
-            if (newest.isEmpty()) {
+            Optional<LocalDate> firstDay = reader.firstDay(companion);
+            if (firstDay.isEmpty()) {
                 return List.of(Diary.nothingYet(name));
             }
-            LocalDate firstDay = reader.firstDay(companion).orElseThrow();
-            return Stream.concat(Stream.of(Diary.heading(name)),
-                    new Diary(name, firstDay, placesAndWords).sentences(newest).stream()).toList();
+            Diary diary = new Diary(name, firstDay.get(), placesAndWords);
+            List<Map<String, Object>> newest =
+                    reader.newest(companion, line -> Diary.isEntry(line, placesAndWords), diary::isEnough);
+            return newest.isEmpty() ? List.of(Diary.nothingYet(name))
+                    : Stream.concat(Stream.of(Diary.heading(name)), diary.sentences(newest).stream()).toList();
         } catch (IOException | RuntimeException unreadable) {
             plugin.getLogger().warning("HALLONIA|book|not read: " + unreadable);
             return List.of(Diary.cannotBeRead(name));

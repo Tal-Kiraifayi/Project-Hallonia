@@ -43,9 +43,12 @@ public final class DiaryReader {
         this.json = json;
     }
 
-    /** The newest lines of this companion that are wanted, the newest first, {@code most} at most. */
-    public List<Map<String, Object>> newest(String companion, Predicate<Map<String, Object>> wanted, int most)
-            throws IOException {
+    /**
+     * The newest lines of this companion that are wanted, the newest first. {@code enough} is asked of them after each
+     * one found, and ends the reading.
+     */
+    public List<Map<String, Object>> newest(String companion, Predicate<Map<String, Object>> wanted,
+                                            Predicate<List<Map<String, Object>>> enough) throws IOException {
         List<Map<String, Object>> found = new ArrayList<>();
         Optional<LocalDate> first = firstDay(companion);
         if (first.isEmpty()) {
@@ -56,11 +59,11 @@ public final class DiaryReader {
                 break;
             }
             boolean readToItsStart = backwards(file, text -> {
-                if (text.contains(companion)) {
-                    parsed(text).filter(line -> companion.equals(line.get("companion"))).filter(wanted)
-                            .ifPresent(found::add);
-                }
-                return found.size() < most;
+                Optional<Map<String, Object>> line = text.contains(companion)
+                        ? parsed(text).filter(fields -> companion.equals(fields.get("companion"))).filter(wanted)
+                        : Optional.empty();
+                line.ifPresent(found::add);
+                return line.isEmpty() || !enough.test(found);
             });
             if (!readToItsStart) {
                 break;

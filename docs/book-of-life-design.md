@@ -43,7 +43,9 @@ Older days leave the book, not the log.
 
 **Proposed by the design spike, not the owner's words:**
 
-- The same result of the same job in a row is one line with a count. As built, so is any sentence that comes again.
+- The same result of the same job in a row is one line with a count. As built, so is any sentence that comes again, and
+  so are a death and the return after it: the same cause and job, on the same day, wherever it was, with the newest
+  place. One that dies 30 times so takes two lines, each "(30 times, the last one there)".
 - A second login within 120 seconds is the same visit. The owner asked for all logins: section 8, question 1.
 - The spike's diary without places or the owner's words is replaced by A10. The switch is
   `companion.book-shows-places-and-words`, on by default; off, a sentence has no place, a job's end only its code, and
@@ -67,8 +69,10 @@ it has enough. Hypothesis: about a second for each 100 MB when someone was away 
   what the owner asked the AI. It works while the companion is dead or away, and if nobody came. One read at a time
   for each owner, and a pause of 3 seconds after each answer: typed in it, the same answer is told again from memory.
 - Day 1 is the UTC day of the oldest file that names the companion, looked up by reading from the oldest file on, once
-  for each owner between two starts; nothing older is read for them. With fewer than 10 entries each request still
-  reads back to that day. The visit's number and the first day on each `companion_made` line, which page 1 and 2
+  for each owner between two starts; nothing older is read for them. Each request reads back until it has one entry
+  more than it tells, so that the counts are whole, or 200 lines, so a count goes no further back than those; with
+  neither it reads back to that day.
+  The visit's number and the first day on each `companion_made` line, which page 1 and 2
   need, are left to delivery 3.
 - A job that goes on after a death has no `job_ended` line then, as the death's line names it; nor has one dropped with
   all the companion's work, as a leave's or a fresh start's own line says why.
@@ -91,14 +95,17 @@ it has enough. Hypothesis: about a second for each 100 MB when someone was away 
 - The companion itself keeps the job over its return; it is not read back from the book. The job is carried on from where
   it was: a tree part cut is finished.
 - It goes on once it is near its owner again (16 blocks, as for all its work), not at the bed it comes back at if that
-  is far off. If the job's place is too far from the owner it waits, and the owner is told where, once.
+  is far off. It walks there also if it was on hold before the job; the hold stands, and it holds where the job ends.
+  If the job's place is too far from the owner it waits, and the owner is told where, once.
 - The jobs that waited are kept too. The job in hand comes first, before older ones. It always finds room, so the
-  backlog can hold 9 or 10 for a while; nothing new goes on it meanwhile.
+  backlog can hold 9 or 10 for a while; nothing new goes on it meanwhile. A new job is taken on all the same if the
+  companion has none in hand.
 - A job put aside for a follow or hold stays aside after a death, until `/companion resume`. A follow or hold that
   waited for a seed is obeyed at the death; an errand that waited for the tree or plot in hand goes first.
 - An order typed while it is dead counts as in life: after `follow` or `hold` the job waits for `/companion resume`, a
   new job comes before it, `/companion drop` forgets what waits.
-- Killed again before it has gone on, its second death's line names no job; the job goes on all the same.
+- Killed again before it has gone on, its second death's line names that job too, unless a `follow` or `hold` typed
+  since makes it wait.
 - If the job's target is gone, the job ends in its usual way: no tree in reach, and its owner is told.
 - Its owner hears no new line, only "Ranger is back to gathering wood." as after any wait.
 - A log-out, a server stop, `/companion fresh` or its leaving by itself before the return ends the job, as in life

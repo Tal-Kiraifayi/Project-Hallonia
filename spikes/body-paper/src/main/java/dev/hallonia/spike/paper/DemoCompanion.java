@@ -1220,7 +1220,7 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
             }, false);
             if (!fought) {
                 // No errand and no meal this tick: it follows or holds.
-                parts.run(() -> stance.followOrHold(steering.rules(), noWay));
+                parts.run(this::followOrHold);
             }
         } else {
             parts.run(() -> ShieldArm.lower(body));
@@ -1353,10 +1353,19 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
             }, false);
         }
         if (follows) {
-            parts.run(() -> stance.followOrHold(steering.rules(), noWay));
+            parts.run(this::followOrHold);
         }
         // Not counted toward a new body: the meal has its own limit.
         parts.runUncounted(() -> meal.tick(body));
+    }
+
+    /** By its order; on the way back from a death with a job to do, to its owner first ({@link Workload}). */
+    private void followOrHold() {
+        if (work.walksBackToItsOwner()) {
+            stance.walkToOwner(steering.rules(), noWay);
+        } else {
+            stance.followOrHold(steering.rules(), noWay);
+        }
     }
 
     /**

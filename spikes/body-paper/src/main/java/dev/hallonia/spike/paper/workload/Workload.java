@@ -133,6 +133,12 @@ public final class Workload implements WorkView {
         return current.inHand();
     }
 
+    @Override
+    public Optional<Errand> inHandOrKeptOverADeath() {
+        return inHand().or(() -> backlog.waiting().stream()
+                .filter(job -> workingOffBacklog && job.isKeptOverADeath()).findFirst().map(WaitingJob::errand));
+    }
+
     /** The jobs set aside, oldest first. The loop's snapshot reads them. */
     @Override
     public List<WaitingJob> waiting() {
@@ -248,12 +254,13 @@ public final class Workload implements WorkView {
 
     /**
      * Whether the backlog has room for what a new errand would set aside: the job in hand, and one that waits for the
-     * unit in hand. The one rule of that room, asked by {@link #takeOn} and by {@link #roomBeforeMovingFor}. It tells
-     * and logs nothing: whoever refuses tells.
+     * unit in hand. With neither there is room, also when more wait than the backlog holds, as after a death. The one
+     * rule of that room, asked by {@link #takeOn} and by {@link #roomBeforeMovingFor}. It tells and logs nothing:
+     * whoever refuses tells.
      */
     private boolean hasRoomForANewErrand() {
         int toSetAside = (hasErrand() ? 1 : 0) + (next == null ? 0 : 1);
-        return backlog.hasRoomFor(toSetAside);
+        return toSetAside == 0 || backlog.hasRoomFor(toSetAside);
     }
 
     /**
@@ -502,7 +509,7 @@ public final class Workload implements WorkView {
     }
 
     private void keepOverTheDeath(Errand job, Worker worker) {
-        backlog.putFirst(new WaitingJob(job, worker.body().getLocation()));
+        backlog.putFirst(WaitingJob.keptOverADeath(job, worker.body().getLocation()));
         workingOffBacklog = true;
         say.accept("errand kept over the death: " + job.name());
     }
@@ -510,11 +517,20 @@ public final class Workload implements WorkView {
     /**
      * After a death, until they are near their owner for the first time: they come back at home, which may be far off, and
      * a job begun or taken up there would be set aside at once for a far owner (row 2), and not go on by itself. Ask it
-     * before {@link #idle} and {@link #work} on each tick alive; while it is true they only follow or hold.
+     * before {@link #idle} and {@link #work} on each tick alive; while it is true they only walk to their owner
+     * ({@link #walksBackToItsOwner}), follow or hold.
      */
     public boolean isOnTheWayBack() {
         onTheWayBack = onTheWayBack && WorkArea.ownerIsFar(currentWorker.get());
         return onTheWayBack;
+    }
+
+    /**
+     * On the way back with a job to go on with or a new one in hand: they walk to their owner also if they are on hold,
+     * or nothing of it would ever be done. Without one, as after a hold typed meanwhile, their order says what they do.
+     */
+    public boolean walksBackToItsOwner() {
+        return onTheWayBack && (hasErrand() || workingOffBacklog);
     }
 
     /**

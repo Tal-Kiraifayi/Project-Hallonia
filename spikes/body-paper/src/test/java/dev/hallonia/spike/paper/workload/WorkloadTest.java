@@ -409,7 +409,7 @@ class WorkloadTest {
         assertFalse(work.walksBackToItsOwner());
     }
 
-    /** Nine wait after a death with a full backlog: a new job with the hand empty sets nothing aside, and is taken on. */
+    /** Nine wait after a death with a full backlog: with the hand empty a new job sets nothing aside. */
     @Test
     void aNewJobIsTakenOnWithTheHandEmptyHoweverManyWait() {
         fillTheBacklog();

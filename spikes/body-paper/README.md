@@ -465,7 +465,8 @@ The checks of story S0.2.5, the decision log (`DecisionLogChecks`, and through t
 | `decision_log_body_refused_at_the_return` | The same for the body it returns in after a death: `companion_died`, then that one `error`. Not run yet |
 | `decision_log_pack_that_cannot_be_read` | A stored pack in no known form: one `error` line with the code `not-our-shape`. Not run yet |
 | `job_after_death_goes_on_once_near_its_owner` | P-09: killed after 5 of 20 steps, its bed 20 blocks from its owner: back, it walks to its owner and does the 15 left by itself, none of them far from its owner, who hears "Ranger is back to ..." once. The log has the death with its job, the return and one `job_ended`. Not run yet |
-| `job_after_death_goes_on_after_two_deaths_in_a_row` | The same, killed again as it comes back. Not run yet |
+| `job_after_death_goes_on_after_two_deaths_in_a_row` | The same, killed again as it comes back; each death's line names the job. Not run yet |
+| `job_after_death_goes_on_also_if_it_was_on_hold_before` | Told to hold, then given the job and killed at it, its bed 20 blocks from its owner: back, it walks to its owner, does the steps that were left, and is on hold still. Not run yet |
 | `job_after_death_ends_by_itself_if_its_tree_is_gone` | Killed with a tree part cut, which is taken away while it is dead: back, it finds no tree and stops, told once, one `job_ended`. Not run yet |
 | `job_after_death_waits_if_its_owner_says_hold_while_it_is_dead` | It comes back, holds and does no step until `/companion resume`. Not run yet |
 | `job_after_death_is_over_once_its_owner_leaves` | The owner quits while it is dead and joins again: no job, no step, one `companion_died`. Not run yet |
