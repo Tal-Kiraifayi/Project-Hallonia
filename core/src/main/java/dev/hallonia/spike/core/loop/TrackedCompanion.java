@@ -43,6 +43,7 @@ final class TrackedCompanion {
     private final String id;
     private final EventQueue queue;
     private final TypedOrderPace typedOrders = new TypedOrderPace();
+    private final TypedOrderPace refusedOrders = new TypedOrderPace();
     private final Map<String, Delivered> delivered = new HashMap<>();
     /** The id of the event delivered last, or null. */
     private String lastDelivered;
@@ -80,6 +81,11 @@ final class TrackedCompanion {
 
     TypedOrderPace typedOrders() {
         return typedOrders;
+    }
+
+    /** Of the owner's orders refused as the backlog has no room, counted apart from those taken on. */
+    TypedOrderPace refusedOrders() {
+        return refusedOrders;
     }
 
     long version() {

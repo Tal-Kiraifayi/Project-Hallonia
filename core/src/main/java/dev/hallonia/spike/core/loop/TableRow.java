@@ -15,7 +15,8 @@ import java.util.Optional;
  *   <tr><th>Row</th><th>Line</th><th>Why</th></tr>
  *   <tr><td>1</td><td>One for each order weighed, typed or the AI's, with the triage table's answer as the decision
  *       ({@link #triaged}); of a typed follow or hold none while its owner's orders are only counted
- *       ({@link TypedOrderPace})</td><td>The order is carried out by that answer</td></tr>
+ *       ({@link TypedOrderPace}), and of their orders refused with no room on the backlog so many a minute, the rest
+ *       counted in one</td><td>The order is carried out by that answer</td></tr>
  *   <tr><td>2</td><td>One when the job is set aside for a far owner</td><td>Carried out by the workload on that
  *       answer, in the same tick</td></tr>
  *   <tr><td>3</td><td>None yet</td><td>One {@code stop_job_for_good} line, when the job has stopped, is Proposed. The

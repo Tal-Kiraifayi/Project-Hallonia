@@ -226,7 +226,8 @@ final class CompanionCommand implements TabExecutor {
         if (args.length > 0 && args[0].equalsIgnoreCase("book")) {
             // First: it is there while they are dead or away too, and if nobody came the book says why.
             loop.tellBook(player.getUniqueId(), companionName,
-                    bookShowsPlacesAndWords, player::isOnline, line -> player.sendMessage(Component.text(line)));
+                    bookShowsPlacesAndWords, player::isOnline,
+                    line -> presentLoginOf(player).sendMessage(Component.text(line)));
             return true;
         }
         if (companion == null || args.length == 0) {
@@ -267,6 +268,15 @@ final class CompanionCommand implements TabExecutor {
         };
         noteTypedOrder(player, takenOn);
         return true;
+    }
+
+    /**
+     * Who has this player's UUID by now: after a rejoin another object than the one that asked, which nobody hears any
+     * more. With nobody online, the one given.
+     */
+    private static Player presentLoginOf(Player player) {
+        Player online = player.getServer().getPlayer(player.getUniqueId());
+        return online == null ? player : online;
     }
 
     /** In a normal start the test words are for operators; in the demo they are everyone's, as far as each allows. */

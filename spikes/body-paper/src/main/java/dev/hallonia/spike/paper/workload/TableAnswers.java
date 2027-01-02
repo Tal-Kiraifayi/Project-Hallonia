@@ -18,6 +18,9 @@ public interface TableAnswers {
     /** The triage table's answer for a new order (E-06 row 1). */
     void triaged(Triage.Decision answer);
 
+    /** As {@link #triaged}, of a new errand the table takes on and the backlog has no room for: it is refused. */
+    void triagedAndRefused(Triage.Decision answer);
+
     /**
      * A job ended by itself, was stopped for a far owner, or was stopped with no place left on the backlog. Not told
      * of one that goes on after a death, whose line names it, nor of one dropped with all its companion's work: a

@@ -69,7 +69,7 @@ class TriageLinesTest {
         assertEquals("Wren already has 8 jobs waiting, so they have stopped gathering wood for good: nothing will finish the"
                 + " oak at 3 101 8, which is part cut.", new TriageLines("Wren").stoppedForGood(wood));
         assertEquals("Wren already has 8 jobs waiting, so they will not take on another. /companion backlog lists them,"
-                + " /companion drop forgets them.", new TriageLines("Wren").backlogFull());
+                + " /companion drop forgets them.", new TriageLines("Wren").backlogFull(8));
         assertEquals("Wren does not know how urgent or important \"hold\" is against their other work, so they have done"
                 + " nothing about it.", new TriageLines("Wren").cannotWeigh("hold"));
         assertEquals("Wren is back to gathering wood.", new TriageLines("Wren").backTo(wood));

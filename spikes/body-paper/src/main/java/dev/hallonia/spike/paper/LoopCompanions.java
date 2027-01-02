@@ -161,6 +161,10 @@ interface LoopCompanions {
     /** What the triage table answered for a new order to the companion (E-06 row 1). */
     void triaged(DemoCompanion companion, Triage.Decision answer);
 
+    /** As {@link #triaged}, of an order refused as the backlog has no room. By default nothing is done: no log. */
+    default void triagedAndRefused(DemoCompanion companion, Triage.Decision answer) {
+    }
+
     /**
      * The one rule for an order the owner gave in the game, typed after {@code /companion} or chosen on the request screen
      * as the typed word it stands for ({@code craft} or {@code smelt}): a word that changes what the companion does raises
