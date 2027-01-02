@@ -161,8 +161,17 @@ final class RealPlayer {
      * puts a client off that does so twice within 20 ticks, or within 20 ticks of its join.
      */
     void editBookNow(int slot, List<String> pages) {
+        sendBook(slot, pages, Optional.empty());
+    }
+
+    /** As above with "Sign" and this title, in the place of "Done". */
+    void signBookNow(int slot, List<String> pages, String title) {
+        sendBook(slot, pages, Optional.of(title));
+    }
+
+    private void sendBook(int slot, List<String> pages, Optional<String> title) {
         Inside.call(Inside.read(handle, "connection"), "handleEditBook", Inside.make(
-                "net.minecraft.network.protocol.game.ServerboundEditBookPacket", slot, pages, Optional.empty()));
+                "net.minecraft.network.protocol.game.ServerboundEditBookPacket", slot, pages, title));
     }
 
     /** Whether the server has shown this login a book by itself: the packet is in a bundle with the book's item. */

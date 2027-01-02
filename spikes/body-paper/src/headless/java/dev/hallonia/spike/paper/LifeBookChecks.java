@@ -46,7 +46,8 @@ final class LifeBookChecks {
 
     static List<Check> all() {
         return List.of(new EventHandsOverThePages(), new OwnersPagesAreKeptAndCut(), new PagesAfterALoginAndARestart(),
-                new AnotherPlayersAndForgedCopies(), new AStaleCopy(), new TheSlotNeverEmpties(),
+                new AnotherPlayersAndForgedCopies(), new AStaleCopy(), new OpenedAsItIsRenewed(), new ASignedCopy(),
+                new EmptiedByItsOwnerAlone(), new TheSlotNeverEmpties(),
                 new RenewedOnceASecond(), new WhileItStandsStill(), new WantedByNobody(), new TheFullestChestFits(),
                 new CompanionBookChecks.LifeBookDrawnFromTheLog());
     }
@@ -104,6 +105,18 @@ final class LifeBookChecks {
                 before[0] = edits.size();
                 player.editBookNow(0, with(held(), page, text));
             }), until(() -> edits.size() > before[0]), ticks(1));
+        }
+
+        /** Their client opens the copy in hand; what the server has there may be newer than what the client shows. */
+        final void opens() {
+            Bukkit.getPluginManager().callEvent(new PlayerInteractEvent(self(), Action.RIGHT_CLICK_AIR,
+                    self().getInventory().getItem(0), null, BlockFace.SELF, EquipmentSlot.HAND));
+        }
+
+        /** The stored pages, and a copy in hand that has them. */
+        final void has(String... owners) {
+            pack().ownerPagesAre(OwnerPages.in(LifeBookItem.pagesOf(copyOf(login.id(), owners))));
+            hold(copyOf(login.id(), owners));
         }
 
         /** What the owner wrote is in the pack, in the record and, if {@code inHand}, in the copy they hold. */
@@ -302,13 +315,125 @@ final class LifeBookChecks {
                 pack().ownerPagesAre(OwnerPages.in(LifeBookItem.pagesOf(copyOf(login.id(), "new"))));
                 hold(copyOf(login.id(), "old"));
                 asOpened = held();
-                Bukkit.getPluginManager().callEvent(new PlayerInteractEvent(self(), Action.RIGHT_CLICK_AIR,
-                        self().getInventory().getItem(0), null, BlockFace.SELF, EquipmentSlot.HAND));
+                opens();
             }), until(() -> held().get(3).equals("new")), doIt(() ->
                     player.editBookNow(0, with(asOpened, 5, HELLO))), until(() -> !edits.isEmpty()), ticks(1), () -> {
                 expectPages("written in an old copy", true, "new", HELLO);
                 return verdict("the pages " + stored());
             }));
+        }
+    }
+
+    /** The same, but the server renews the copy before it hears that it was opened: the client still shows the old one. */
+    private static final class OpenedAsItIsRenewed extends BookCheck {
+        private List<String> asOpened;
+
+        OpenedAsItIsRenewed() {
+            super(184);
+        }
+
+        @Override
+        public String id() {
+            return "life_book_opened_as_it_is_renewed_puts_no_old_page_back";
+        }
+
+        @Override
+        public String claim() {
+            return "An owner opens an old copy whose renewal is on its way to their client, and writes on page 5: page 5"
+                    + " is kept, and page 4 stays as it was written since";
+        }
+
+        @Override
+        List<Step> script() {
+            return oneAfterTheOther(List.of(ticks(25), doIt(() -> {
+                has("new");
+                hold(copyOf(login.id(), "old"));
+                asOpened = held();
+            }), until(() -> held().get(3).equals("new")), doIt(() -> {
+                opens();
+                player.editBookNow(0, with(asOpened, 5, HELLO));
+            }), until(() -> !edits.isEmpty()), ticks(2), () -> {
+                expectPages("opened as it was renewed", true, "new", HELLO);
+                return verdict("the pages " + stored());
+            }));
+        }
+    }
+
+    /** "Sign" in the editor: the game takes the writable pages out of the new data, so nothing of them can be read. */
+    private static final class ASignedCopy extends BookCheck {
+        ASignedCopy() {
+            super(185);
+        }
+
+        @Override
+        public String id() {
+            return "life_book_signed_copy_empties_no_page";
+        }
+
+        @Override
+        public String claim() {
+            return "An owner who signs a copy is told that it can't be signed; their pages stay as they were, the copy in"
+                    + " hand is no signed book, and what it would have become is not taken for the Book of Life";
+        }
+
+        @Override
+        List<Step> script() {
+            return oneAfterTheOther(List.of(ticks(25), doIt(() -> {
+                has("first", "second");
+                player.signBookNow(0, with(held(), 5, HELLO), "signed");
+            }), until(() -> !edits.isEmpty()), ticks(2), () -> {
+                expectPages("signed", true, "first", "second");
+                expect(player.told().stream().filter(line -> line.contains("can't be signed")).count() == 1,
+                        "signed: the owner was told " + player.told());
+                expect(!self().getInventory().getItem(0).hasData(DataComponentTypes.WRITTEN_BOOK_CONTENT),
+                        "the copy in hand is signed");
+                expect(LifeBookItem.ownerOf(LifeBookItem.of(edits.getFirst().getNewBookMeta())).isEmpty(),
+                        "a signed copy is taken for the Book of Life");
+                return verdict("the pages " + stored());
+            }));
+        }
+    }
+
+    /**
+     * A page that had text is blank only after its owner took the text away. The client leaves out the blank pages at a
+     * book's end, and a page of nothing but codes has no text to keep.
+     */
+    private static final class EmptiedByItsOwnerAlone extends BookCheck {
+        /** So long after a renewal the client shows the renewed copy. */
+        private static final int SEEN = 30;
+
+        EmptiedByItsOwnerAlone() {
+            super(186);
+        }
+
+        @Override
+        public String id() {
+            return "life_book_page_is_emptied_by_its_owner_alone";
+        }
+
+        @Override
+        public String claim() {
+            return "A page that is missing from what the client sends, or has nothing in it that can be kept, stays as it"
+                    + " was, and its owner is told; a page whose text its owner took away is blank";
+        }
+
+        @Override
+        List<Step> script() {
+            return oneAfterTheOther(List.of(ticks(25), doIt(() -> {
+                has("first", "second", "third");
+                List<String> written = with(held(), 4, "\u00a7\u0007");
+                player.editBookNow(0, written.subList(0, 5));
+            }), until(() -> !edits.isEmpty()), ticks(2), doIt(() -> {
+                expectPages("sent in part", true, "first", "second", "third");
+                List<String> told = player.told().stream().filter(line -> line.startsWith("Page ")).toList();
+                expect(told.size() == 2 && told.getFirst().startsWith("Page 4 ") && told.getLast().startsWith("Page 6 "),
+                        "sent in part: the owner was told " + told);
+                hold(copyOf(login.id(), "old"));
+            }), until(() -> held().get(3).equals("first")), ticks(SEEN), doIt(this::opens)),
+                    writes(4, ""), List.of(() -> {
+                        expectPages("emptied", true, "", "second", "third");
+                        return verdict("the pages " + stored());
+                    }));
         }
     }
 

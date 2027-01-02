@@ -78,6 +78,15 @@ class OwnerPagesTest {
         assertEquals(OwnerPages.in(book("", "")), now.edited(old, book("", "")).pages());
     }
 
+    /** What a signed copy leaves, and a client that cuts the blank pages off at the end. */
+    @Test
+    void aBookThatEndsBeforeAPageEmptiesNothing() {
+        OwnerPages now = OwnerPages.in(book("four", "five", "six"));
+        assertEquals(now, now.edited(now, List.of()).pages());
+        assertEquals(OwnerPages.in(book("four", "mine", "six")),
+                now.edited(now, List.of("1", "2", "3", "four", "mine")).pages());
+    }
+
     @Test
     void storedBytesComeBackAndBlankPagesHaveNone() {
         OwnerPages pages = OwnerPages.in(book("a\nb", "", "\u00e9", "", "", "last"));
