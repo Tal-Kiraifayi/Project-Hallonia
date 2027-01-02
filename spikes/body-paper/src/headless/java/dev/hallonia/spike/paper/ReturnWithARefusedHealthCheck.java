@@ -16,10 +16,10 @@ import org.bukkit.inventory.EquipmentSlot;
  * the companion then stands there alive proves little: before the mend it was steered by the steering of its dead body,
  * and its owner heard that it was back. So the binding itself is judged, by what it does: the new body walks to its
  * owner, and a job is given the new body and its steering. Then it dies again, in the middle of that job, and all of
- * it is asked once more: the whole wait, the line that it was killed, and a third body that walks and goes on with the
- * same job, as the owner asked on 2027-01-01 (docs/book-of-life-design.md, section 4). Two
- * more throws are staged in that second round: the job throws as the death puts it down, and the third body throws as
- * it is dressed, and wears its helmet all the same by the time it has walked to its owner.
+ * it is asked once more: the whole wait, the line that it was killed, and a third body that goes on with the same job
+ * where it stands, with no walk to its owner first, as the owner asked on 2027-01-01 (docs/book-of-life-design.md,
+ * section 4). Two more throws are staged in that second round: the job throws as the death puts it down, and the third
+ * body throws as it is dressed, and is dressed again all the same.
  */
 final class ReturnWithARefusedHealthCheck extends PutAwayChecks.Scene {
     /** The companion's own ticks from a kill to its return: the first starts a count of 100. */
@@ -90,8 +90,8 @@ final class ReturnWithARefusedHealthCheck extends PutAwayChecks.Scene {
     public String claim() {
         return "Killed, and its new body refuses its health as it returns: that body walks to its owner and a job is"
                 + " given that body and its steering; killed again in that job, its owner is told, it is back after"
-                + " the whole wait, and its third body walks too and goes on with the same job; the job throws as the"
-                + " death puts it down and that body as it is dressed, and it wears its helmet all the same";
+                + " the whole wait, and its third body goes on with the same job; the job throws as the death puts it"
+                + " down and that body as it is dressed, and it wears its helmet all the same";
     }
 
     @Override
@@ -147,7 +147,7 @@ final class ReturnWithARefusedHealthCheck extends PutAwayChecks.Scene {
         }
         seen.add("back at tick " + tick);
         player.moveTo(arena.at(OWNER_WAITS_AT_DX, 0, Arena.FACING_PLUS_X));
-        step = Step.WALKING;
+        step = job == null ? Step.WALKING : Step.WORKING;
         return null;
     }
 
@@ -158,12 +158,8 @@ final class ReturnWithARefusedHealthCheck extends PutAwayChecks.Scene {
             return null;
         }
         seen.add("walked to its owner by tick " + tick);
-        expectEqual(Material.IRON_HELMET, companion.body().getEquipment().getItem(EquipmentSlot.HEAD).getType(),
-                "what it wears on its head after death " + deaths);
-        if (job == null) {
-            job = new NotesItsWorker();
-            expect(companion.start(job), "cannot stage: the job was not taken on");
-        }
+        job = new NotesItsWorker();
+        expect(companion.start(job), "cannot stage: the job was not taken on");
         step = Step.WORKING;
         return wrong.isEmpty() ? null : finish();
     }
@@ -173,8 +169,13 @@ final class ReturnWithARefusedHealthCheck extends PutAwayChecks.Scene {
         return companion.workload().waitingJobs() + (companion.workload().hasErrand() ? 1 : 0);
     }
 
+    private boolean wearsItsHelmet() {
+        return companion.body().getEquipment().getItem(EquipmentSlot.HEAD).getType() == Material.IRON_HELMET;
+    }
+
+    /** Watched, not timed: a body whose job is not given to it, or that stays undressed, lets the check time out. */
     private Outcome untilItsJobIsWorked() {
-        if (job.given == null) {
+        if (job.given == null || !wearsItsHelmet()) {
             return null;
         }
         expect(job.given.body() == companion.body(), "its job is given another body after death " + deaths);
