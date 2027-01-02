@@ -116,12 +116,22 @@ class DiaryReaderTest {
     void oneLookFindsTheFirstDayOfEveryCompanionItMeets() throws IOException {
         day("2026-12-20", OTHER + "|1", WREN + "|1", OTHER + "|2");
         day("2026-12-21", WREN + "|2");
-        day("2027-01-01", "{\"companion\":\"late\"|1");
+        day("2027-01-01", "{\"companion\":\"late\"|1", WREN + "|3");
         DiaryReader reader = new DiaryReader(folder, DiaryReaderTest::parse);
         assertEquals(Optional.of(LocalDate.of(2026, 12, 20)), reader.firstDay(KEY));
         Files.delete(folder.resolve("2026-12-20.jsonl"));
         assertEquals(Optional.of(LocalDate.of(2026, 12, 20)), reader.firstDay("other"));
         assertEquals(Optional.of(LocalDate.of(2027, 1, 1)), reader.firstDay("late"), "the look goes on where it ended");
+        assertEquals(Optional.of(LocalDate.of(2026, 12, 20)), reader.firstDay(KEY), "a later day does not move a first");
+    }
+
+    /** A line about nobody, with a companion's key in the words an AI wrote later, counts for that companion not at all. */
+    @Test
+    void aLineWithNullThenAKeyInAnAIsWordsCountsForNobody() throws IOException {
+        day("2026-12-20", "{\"companion\":null,\"note\":\"x\"companion\":\"" + KEY + "\"|1");
+        day("2026-12-21", WREN + "|2");
+        DiaryReader reader = new DiaryReader(folder, DiaryReaderTest::parse);
+        assertEquals(Optional.of(LocalDate.of(2026, 12, 21)), reader.firstDay(KEY));
     }
 
     @Test

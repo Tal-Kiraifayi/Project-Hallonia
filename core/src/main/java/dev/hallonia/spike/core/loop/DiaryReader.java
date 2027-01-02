@@ -33,7 +33,7 @@ public final class DiaryReader {
      * As the log's writer puts it, in every line before anything a person wrote ({@link LogLine#toMap}); within a text it
      * can't come, as its quotes are escaped there. So no line is parsed for a first day.
      */
-    private static final String COMPANION_IS = "\"companion\":\"";
+    private static final String COMPANION_KEY = "\"companion\":";
     /** A longer line is passed over, so that a broken file can't fill the memory; the log's own are far shorter. */
     static final int LONGEST_LINE = 256 * 1024;
     /** So much is read back at most for the newest lines, over all files (Proposed, LIM-37): under a second's work. */
@@ -146,12 +146,19 @@ public final class DiaryReader {
         }
     }
 
-    /** Whose line this is, without reading the rest of it; empty for a line about nobody. */
+    /**
+     * Whose line this is, without reading the rest of it; empty for a line about nobody. Only the first
+     * {@code "companion":} of the line counts, and only with a quote right after it: a line with {@code null} there
+     * is about nobody, whatever an AI wrote later in its own words.
+     */
     private static Optional<String> companionOf(String text) {
-        int field = text.indexOf(COMPANION_IS);
-        int start = field + COMPANION_IS.length();
-        int end = field < 0 ? -1 : text.indexOf('"', start);
-        return end < 0 ? Optional.empty() : Optional.of(text.substring(start, end));
+        int field = text.indexOf(COMPANION_KEY);
+        int start = field + COMPANION_KEY.length();
+        if (field < 0 || start >= text.length() || text.charAt(start) != '"') {
+            return Optional.empty();
+        }
+        int end = text.indexOf('"', start + 1);
+        return end < 0 ? Optional.empty() : Optional.of(text.substring(start + 1, end));
     }
 
     /** Of one of {@link #dayFilesNewestFirst}, which all have a day. */
