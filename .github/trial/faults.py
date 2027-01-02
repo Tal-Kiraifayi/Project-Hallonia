@@ -1,6 +1,6 @@
 # Not counted: planted faults of the job that goes on after a death and of the death's line (Book of Life, step 2b, branch
-# feat/job-after-death, which holds feat/book-log too). One start in run 1, two each in runs 2 to 4. Twenty results
-# expected, all SHOWN: 4 (r1), 1 (r2), 2 (r3), 7 (r4), 1 (r5), 2 (r6) and 3 (r7, the mends after the reviews of #576; the
+# feat/job-after-death, which holds feat/book-log too). One start in run 1, two each in runs 2 to 4. Twenty-one results
+# expected, all SHOWN: 5 (r1; the fifth, a held-back line out of order, came with faults-rez3.py), 1 (r2), 2 (r3), 7 (r4), 1 (r5), 2 (r6) and 3 (r7, the mends after the reviews of #576; the
 # mend of a death just before fresh has its fault in r4). What an order that waits at the death does,
 # the order of the backlog and its room, and the counts in the book are the unit tests' (WorkloadTest, BacklogTest, DiaryTest).
 # Usage: as faults-main3.py, whose form, helpers and red proofs of the normal start (#510) this keeps.
@@ -28,18 +28,27 @@ DROPPED = "job_after_death_dropped_while_dead_leaves_it_on_hold"
 TYPED = "decision_log_follow_and_hold_typed_quickly_are_counted"
 DIARY_READER = CORE + "loop/DiaryReader.java"
 ORDER_PACE = CORE + "loop/TypedOrderPace.java"
+LOOP = CORE + "loop/Loop.java"
 
 # 'run' is the Paper job that makes the start. No proof is decided by another fault of its start.
 STARTS = {
-    # As before this step: a death forgets the work. Every check in which the job goes on waits for it in vain.
+    # As before this step: a death forgets the work. Every check in which the job goes on waits for it in vain. And a typed
+    # order held back is written before a line of its own companion's only, so after another owner's that came later.
     'r1': {
         'run': 1,
-        'edits': [(COMPANION, "parts.run(work::died);", "parts.run(work::forgetAll);")],
+        'edits': [
+            (COMPANION, "parts.run(work::died);", "parts.run(work::forgetAll);"),
+            (LOOP, "        writeHeldBack();\n        game.log(line);\n",
+             "        if (companions.containsKey(line.companion())) {\n            writeHeldBack();\n        }\n"
+             "        game.log(line);\n"),
+        ],
         'proofs': [
             ("A death forgets the job", ONCE, 'FAIL', r"timed out; .*companion_returned.*; steps 5 of 20"),
             ("Two deaths forget the job", TWICE, 'FAIL', r"timed out; .*companion_returned.*; steps 5 of 20"),
             ("A death forgets the tree", TREE, 'FAIL', r"timed out; "),
             ("A death forgets the job that was told to wait", HOLD, 'FAIL', r"timed out; wrong \[the jobs waiting: 0, not 1\]"),
+            ("A held-back order comes after another owner's later line", TYPED, 'FAIL',
+             r"the count and the other owner's line: \[error, order_typed\], not \[order_typed, error\]"),
         ],
     },
     # It works as soon as it is back, far from its owner: row 2 then sets the job aside, and nothing takes it up again.
