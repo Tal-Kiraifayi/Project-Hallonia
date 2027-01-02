@@ -439,7 +439,7 @@ final class CompanionBookChecks {
     private static final class ShortJob implements Errand {
         @Override
         public String name() {
-            return JOB;
+            return Scene.JOB;
         }
 
         @Override
