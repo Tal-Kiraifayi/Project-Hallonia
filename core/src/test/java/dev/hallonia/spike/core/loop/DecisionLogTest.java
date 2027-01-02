@@ -495,6 +495,88 @@ class DecisionLogTest {
         linesOf("event_dropped").forEach(dropped -> assertEquals("typed_order", dropped.get("why")));
     }
 
+    /** As the game does it: the triage table weighs a follow or hold, then its order is noted. */
+    private void typed(String word) {
+        loop.triaged(KEY, Triage.Decision.OBEY_NOW);
+        loop.typedOrderRaisedVersion(KEY, TypedOrder.of(word, Outcome.DONE));
+    }
+
+    private void followAndHold(int orders) {
+        for (int order = 1; order <= orders; order++) {
+            typed(order % 2 == 0 ? "hold" : "follow");
+        }
+    }
+
+    /** LIM-36: a log that keeps every file must not grow by a player typing follow and hold without end. */
+    @Test
+    void ofFollowAndHoldTypedQuicklyTenAMinuteAreWritten_andTheRestCountedInOneLine() {
+        companionHere();
+        game.logged.clear();
+        followAndHold(1000);
+        assertEquals(10, linesOf("order_typed").size());
+        assertEquals(10, linesOf("table_row").size());
+        moveClock(Duration.ofMinutes(1));
+        typed("follow");
+        List<Map<String, Object>> orders = linesOf("order_typed");
+        assertEquals(12, orders.size());
+        Map<String, Object> counted = orders.get(10);
+        assertKeys(counted, "word", "outcome", "version", "times");
+        assertEquals(List.of(T0, "hold", 1000L, 990),
+                List.of(counted.get("t"), counted.get("word"), counted.get("version"), counted.get("times")));
+        assertKeys(orders.get(11), "word", "outcome", "version");
+        assertEquals(1001L, orders.get(11).get("version"));
+        assertEquals(11, linesOf("table_row").size());
+    }
+
+    /** What is worth keeping is always written, each in its place, after the order it came after. */
+    @Test
+    void jobsDeathsAndReturnsAreAlwaysWritten_theOrderBeforeThemToo() {
+        companionHere();
+        followAndHold(12);
+        game.logged.clear();
+        for (int job = 0; job < 20; job++) {
+            loop.triaged(KEY, Triage.Decision.START_NOW);
+            loop.typedOrderRaisedVersion(KEY, new TypedOrder("gather", Map.of("kind", "wood"), Outcome.STARTED));
+        }
+        assertEquals(20, linesOf("table_row").size());
+        assertEquals(List.of("hold", "gather"),
+                linesOf("order_typed").stream().map(line -> line.get("word")).distinct().toList());
+        assertEquals(21, linesOf("order_typed").size());
+        game.logged.clear();
+        typed("follow");
+        loop.happened(KEY, LifeEvent.died(HERE, "minecraft:fall", null, null));
+        loop.happened(KEY, LifeEvent.returned(HERE));
+        assertEquals(List.of("order_typed", "companion_died", "companion_returned"), kinds());
+        assertKeys(lines().getFirst(), "word", "outcome", "version");
+    }
+
+    /** Nothing that was counted is lost with the companion: not at its end, nor if another takes its place. */
+    @Test
+    void whatWasCountedIsWrittenBeforeTheCompanionsEnd() {
+        companionHere();
+        followAndHold(13);
+        game.logged.clear();
+        loop.companionMade(KEY, DecisionLines.Made.FRESH);
+        assertEquals(List.of("order_typed", "companion_made"), kinds());
+        assertEquals(3, lines().getFirst().get("times"));
+        followAndHold(12);
+        game.logged.clear();
+        loop.companionEnded(KEY, DecisionLines.Ended.LEFT);
+        assertEquals(List.of("order_typed", "companion_ended"), kinds());
+        assertEquals(2, lines().getFirst().get("times"));
+    }
+
+    /** A clock set back does not silence the log until it has caught up. */
+    @Test
+    void aClockSetBackBeginsANewMinute() {
+        companionHere();
+        followAndHold(10);
+        game.logged.clear();
+        moveClock(Duration.ofHours(-1));
+        typed("hold");
+        assertEquals(List.of("table_row", "order_typed"), kinds());
+    }
+
     @Test
     void anEndedCompanionsQueuedEventsAreDroppedAfterItsEndLine() {
         companionHere();

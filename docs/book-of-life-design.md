@@ -71,7 +71,8 @@ it has enough. Hypothesis: about a second for each 100 MB when someone was away 
 - Day 1 is the UTC day of the oldest file that names the companion, looked up by reading from the oldest file on, once
   for each owner between two starts; nothing older is read for them. Each request reads back until the
   entries it tells have their whole count, or to that day, but 200 entries at most: a count cut off there says so,
-  "(at least 100 times)".
+  "(at least 100 times)". One request reads 64 MB at most and one is read at a time on the server
+  ([LIM-37](known-issues.md)).
   The visit's number and the first day on each `companion_made` line, which page 1 and 2
   need, are left to delivery 3.
 - A job that goes on after a death has no `job_ended` line then, as the death's line names it; nor has one dropped with
@@ -104,7 +105,7 @@ it has enough. Hypothesis: about a second for each 100 MB when someone was away 
 - A job put aside for a follow or hold stays aside after a death, until `/companion resume`. A follow or hold that
   waited for a seed is obeyed at the death; an errand that waited for the tree or plot in hand goes first.
 - An order typed while it is dead counts as in life: after `follow` or `hold` the job waits for `/companion resume`, a
-  new job comes before it, `/companion drop` forgets what waits.
+  new job comes before it, `/companion drop` forgets what waits; on hold before the job, it then holds at its bed.
 - Killed again before it has gone on, its second death's line names that job too, unless a `follow` or `hold` typed
   since makes it wait.
 - If the job's target is gone, the job ends in its usual way: no tree in reach, and its owner is told.

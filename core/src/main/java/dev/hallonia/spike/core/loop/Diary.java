@@ -80,12 +80,27 @@ public record Diary(String name, LocalDate firstDay, boolean placesAndWords) {
     }
 
     /**
+     * What {@code /companion book} answers. That nothing is written is said only of a log read whole: with nothing found
+     * before the read's bound, the book can't be read now.
+     */
+    public List<String> answer(DiaryReader.Found found) {
+        if (found.lines().isEmpty()) {
+            return List.of(found.cutOff() ? cannotBeRead(name) : nothingYet(name));
+        }
+        return Stream.concat(Stream.of(heading(name)), sentences(found.lines(), found.cutOff()).stream()).toList();
+    }
+
+    /**
      * The newest {@link #NEWEST_TOLD} entries, the oldest first. The same one again in a row is one with a count, and
      * so is the same death and return again, so that one that dies again and again does not fill the book (Proposed).
      */
-    public List<String> sentences(List<Map<String, Object>> newestFirst) {
+    List<String> sentences(List<Map<String, Object>> newestFirst) {
+        return sentences(newestFirst, false);
+    }
+
+    private List<String> sentences(List<Map<String, Object>> newestFirst, boolean mayBeOlder) {
         List<Entry> entries = entries(newestFirst);
-        int cutOff = newestFirst.size() >= MOST_READ ? notWholeYet(entries) : 0;
+        int cutOff = mayBeOlder || newestFirst.size() >= MOST_READ ? notWholeYet(entries) : 0;
         return IntStream.range(Math.max(0, entries.size() - NEWEST_TOLD), entries.size())
                 .mapToObj(at -> entries.get(at).told(at < cutOff)).toList();
     }

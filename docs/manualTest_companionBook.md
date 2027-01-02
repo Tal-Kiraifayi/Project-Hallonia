@@ -18,8 +18,8 @@ New on 2027-01-01. Nobody has played it, and the server checks that back it have
 
 | Result | Cases |
 |---|---|
-| Not run | 8 |
-| **Total** | **8** |
+| Not run | 9 |
+| **Total** | **9** |
 
 ## Cases
 
@@ -36,3 +36,4 @@ Ranger. Times are real seconds. `<place>` is three numbers, as in "120, 64, -310
 | BOK-06 | While Ranger is dead, and asked twice | Kill Ranger and type `/companion book` at once, then again within 3 seconds | Both times the same entries, the death last | P-08 | Not run | | |
 | BOK-07 | Places and words off | Stop the server. In `plugins/Hallonia/config.yml`, which you write yourself, set `book-shows-places-and-words: false` under `companion`. Start, join, `/companion book` with the entries of BOK-02 and BOK-03 there | The same entries with no numbers of a place; the job's end has only a short reason, such as "count reached"; nothing that you asked the AI is shown | P-08 | Not run | | Backed by `companion_book_with_places_off`. |
 | BOK-08 | Places and words on again | With an AI app attached and the switch off, `/companion ask stay here`; `/companion book`. Then set the switch to `true`, start again, `/companion book` | Off: no line of what you asked. On: "Day N: you asked: \"stay here\"", and the places are back in the older entries too, as the log kept them | P-08 | Not run | | With no AI attached an `ask` is not kept, so there is nothing to show. |
+| BOK-18 | Two players at once | Two players on the server, each with entries of their own. Both type `/companion book` at the same moment | Each hears their own companion's entries, once, with no wait to speak of | P-08 | Not run | | One book is read at a time. Backed by unit tests (`OneAtATimeTest`). |

@@ -527,10 +527,11 @@ public final class Workload implements WorkView {
 
     /**
      * On the way back with a job to go on with or a new one in hand: they walk to their owner also if they are on hold,
-     * or nothing of it would ever be done. Without one, as after a hold typed meanwhile, their order says what they do.
+     * or nothing of it would ever be done. Without one, as after a hold typed or the job dropped meanwhile, their order
+     * says what they do.
      */
     public boolean walksBackToItsOwner() {
-        return onTheWayBack && (hasErrand() || workingOffBacklog);
+        return onTheWayBack && (hasErrand() || workingOffBacklog && !backlog.isEmpty());
     }
 
     /**

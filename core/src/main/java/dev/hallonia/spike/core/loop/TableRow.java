@@ -14,7 +14,8 @@ import java.util.Optional;
  *   <caption>Rows of spike E-06, section 5, and their lines</caption>
  *   <tr><th>Row</th><th>Line</th><th>Why</th></tr>
  *   <tr><td>1</td><td>One for each order weighed, typed or the AI's, with the triage table's answer as the decision
- *       ({@link #triaged})</td><td>The order is carried out by that answer</td></tr>
+ *       ({@link #triaged}); of a follow or hold none while its owner's typed orders are only counted
+ *       ({@link TypedOrderPace})</td><td>The order is carried out by that answer</td></tr>
  *   <tr><td>2</td><td>One when the job is set aside for a far owner</td><td>Carried out by the workload on that
  *       answer, in the same tick</td></tr>
  *   <tr><td>3</td><td>None yet</td><td>One {@code stop_job_for_good} line, when the job has stopped, is Proposed. The
@@ -56,6 +57,14 @@ public record TableRow(String row, String decision) {
     /** Row 1: a new order weighed by the triage table, with its answer as the decision. */
     public static TableRow triaged(Triage.Decision answer) {
         return new TableRow("1", word(answer));
+    }
+
+    /** The answers for a follow or hold, which give no job. */
+    static boolean isObeyed(Triage.Decision answer) {
+        return switch (answer) {
+            case OBEY_NOW, OBEY_NOW_SHELVING_JOB, OBEY_AFTER_STEP -> true;
+            case START_NOW, START_NOW_SHELVING_JOB, FINISH_UNIT_THEN_START, ASK_OWNER -> false;
+        };
     }
 
     private static String word(Enum<?> answer) {

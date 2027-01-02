@@ -42,6 +42,7 @@ final class TrackedCompanion {
     private final String key;
     private final String id;
     private final EventQueue queue;
+    private final TypedOrderPace typedOrders = new TypedOrderPace();
     private final Map<String, Delivered> delivered = new HashMap<>();
     /** The id of the event delivered last, or null. */
     private String lastDelivered;
@@ -75,6 +76,10 @@ final class TrackedCompanion {
 
     EventQueue queue() {
         return queue;
+    }
+
+    TypedOrderPace typedOrders() {
+        return typedOrders;
     }
 
     long version() {
