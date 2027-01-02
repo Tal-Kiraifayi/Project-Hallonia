@@ -28,7 +28,7 @@
 | 6 | The AI loop acts on exactly one candidate; with two it refuses or drives none | `Loop.java:694, 708, 906, 998, 1021, 1062, 1292, 1462` | Epic 2 |
 | 7 | The roster: every question is asked by owner | `CompanionRoster.java:16-81` | 4 |
 | 8 | Seats, and "whose body is this" | `DemoMode.java:146, 725` | 3 |
-| 9 | Log-in and log-out handle one companion | `DemoMode.java:129, 840-852, 954-980` | 3 |
+| 9 | Log-in and log-out handle one companion | `DemoMode.java:129, 561-580, 814-819, 840-852, 954-980`; `records.ends(ownerId)` ends the record of a whole owner | 3 |
 | 10 | The tick: records and doors, one for each owner | `DemoMode.java:747-750, 758` | 3 |
 | 11 | Dispensed armour and used totems: from body to owner to "the" companion | `DispensedArmour.java:42-52`; `UsedTotems.java:42-56` | 4 |
 | 12 | Typed commands | `CompanionCommand.java:225, 285, 316, 329, 388, 453` | 4 |
@@ -93,7 +93,7 @@ Each merges alone. The limit is an argument of the session, 1 in both starts; te
 
 | Race | What fails | The rule |
 |---|---|---|
-| One record is frozen and saves the player while another isn't written yet | The try saves the whole file (`FreezeTries.java:80`), inside that record's turn in the tick. With two records the second is still of the last tick, the inventory is of now. A crash before the next save: an item twice or gone (Hypothesis) | Three rounds in each tick: end all moves, write all records, only then the tries |
+| One record is frozen and saves the player while another isn't written yet | The try saves the whole file (`FreezeTries.java:80`), inside that record's turn in the tick. With two records the second is still of the last tick, the inventory is of now. A crash before the next save: an item twice or gone (Hypothesis) | Rounds in each tick: end all moves; write all records; then begin the tries of all frozen ones, which alone write them (`RecordKeeper.compareAndWrite` writes nothing while frozen, Fact); only then save the player, once |
 | A second log-in of the account | The note of it is used up by the first question (`SecondLoginNotes.takeAtQuit`, Fact). Asked for each companion, the first waits and the others leave | Ask once for each log-out, then tell all |
 | An old log-in's log-out comes after the new join | The new one's companions would end. Today the old one is known by its record (`DemoMode.java:957`) | All records of a log-in begin and end together |
 | One companion's join throws, or waits for an old body | Today this is "the owner has nobody" | It counts for that key only; the others come |
@@ -134,14 +134,14 @@ Sum: 1,370 to 1,930 lines, against 900 in the plan. Why more: the listeners and 
 - **How many:** "One AI session drives 1 to 5 bots toward one shared goal." (M-01) **When:** "Build order: 1 bot, then 2, 3, 4 and 5." (M-04)
 - **Log-out:** "When the owner logs out, all their bots leave." (O-06) **Book:** "Each companion has a Book of Life" (P-08).
 - **An AI's call that could mean two:** "with more than one candidate the call is refused, never guessed" ([loop contract](epic-0-loop-contract.md), criterion 1, for the proof).
+- **Two AI apps at once:** "Each has its own budget." (O-08); "Each AI connection has a budget of 5 points in V1" (PT-01). So two apps can drive ten companions; a cap for each owner is the operator's (O-10, Proposed).
 
 **Open.** None stops a step; all are needed before the limit rises:
 
 1. **Two companions from one profile: what are they called?** Recommended: the profile's name, then a number: Ranger, Ranger 2.
 2. **You type an order and name nobody: who answers?** Recommended: the first companion, as today. Others by name, and a word for all. "The nearest" changes as they walk, so you'd have to guess.
 3. **You log in: who comes by itself?** Recommended: the first only. The others come when started, with the pack they had, as points are checked before a start (P-05).
-4. **You have two AI apps connected: five companions in all, or five for each?** Recommended: five in all for version 1. The cap for an owner is still open (O-10).
-5. **How heavy may the packs be together?** You said yes to "at most 1 MiB for each pack". Five could reach 5 MiB in one file; an operator's client reads 2 MiB at most ([stored record](companion-persistence-stored-record.md), P15). Recommended: 1 MiB for all of an owner's packs together.
+4. **How heavy may the packs be together?** This asks you to change a ruling: on 2026-12-28 you said yes to "at most 1 MiB for each pack". Five could reach 5 MiB in one file; an operator's client reads 2 MiB at most ([stored record](companion-persistence-stored-record.md), P15). Recommended: 1 MiB for all of an owner's packs together.
 
 ## 10. Risks
 
