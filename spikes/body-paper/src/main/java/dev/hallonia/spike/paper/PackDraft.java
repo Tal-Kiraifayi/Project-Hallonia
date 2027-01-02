@@ -151,9 +151,9 @@ final class PackDraft {
             return new SameRecordAgain.Signs(taken[0].changed(), taken[1].changed(), taken[0].failed(),
                     taken[1].failed(), dead ? HungerRules.MAX_FOOD : companion.hunger().foodLevel(),
                     dead ? HungerRules.START_SATURATION : companion.hunger().saturation(),
-                    dead ? OptionalDouble.empty() : companion.healthToStore());
+                    dead ? OptionalDouble.empty() : companion.healthToStore(), companion.pack().ownerPages());
         }, signs -> new CompanionRecord(taken[0].slots(), new ArrayList<>(taken[1].slots().values()), List.of(),
-                signs.food(), signs.saturation(), signs.health()));
+                signs.food(), signs.saturation(), signs.health(), signs.ownerPages()));
         List<String> without = new ArrayList<>();
         List<ItemStack> pieces = new ArrayList<>();
         taken[0].failed().forEach(slot -> {

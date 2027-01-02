@@ -22,12 +22,14 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
+import java.util.zip.Deflater;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
 
 /**
  * A player of the game's own with no person behind it: a real inventory, container, file, join, quit and clicks, on a
@@ -152,6 +154,78 @@ final class RealPlayer {
             }
         }
         return lines;
+    }
+
+    /**
+     * "Done" in the editor of the book in this hotbar slot, with all its pages, taken by the server at once. The server
+     * puts a client off that does so twice within 20 ticks, or within 20 ticks of its join.
+     */
+    void editBookNow(int slot, List<String> pages) {
+        sendBook(slot, pages, Optional.empty());
+    }
+
+    /** As above with "Sign" and this title, in the place of "Done". */
+    void signBookNow(int slot, List<String> pages, String title) {
+        sendBook(slot, pages, Optional.of(title));
+    }
+
+    private void sendBook(int slot, List<String> pages, Optional<String> title) {
+        Inside.call(Inside.read(handle, "connection"), "handleEditBook", Inside.make(
+                "net.minecraft.network.protocol.game.ServerboundEditBookPacket", slot, pages, title));
+    }
+
+    /** Whether the server has shown this login a book by itself: the packet is in a bundle with the book's item. */
+    boolean sawABookOpen() {
+        Inside.call(channel, "flush");
+        for (Object packet : (Iterable<?>) Inside.call(channel, "outboundMessages")) {
+            if (packet.getClass().getSimpleName().equals("ClientboundBundlePacket")) {
+                for (Object part : (Iterable<?>) Inside.call(packet, "subPackets")) {
+                    if (part.getClass().getSimpleName().equals("ClientboundOpenBookPacket")) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    /** The items that the trades of this server's data ask for, one for each price. */
+    static List<String> wantedInTrades() {
+        Object trades = Inside.call(Inside.call(server(), "registryAccess"), "lookupOrThrow",
+                Inside.read(Inside.type("net.minecraft.core.registries.Registries"), "VILLAGER_TRADE"));
+        List<String> wanted = new ArrayList<>();
+        for (Object trade : (Iterable<?>) trades) {
+            wanted.add(itemOf(Inside.read(trade, "wants")));
+            ((Optional<?>) Inside.read(trade, "additionalWants")).ifPresent(cost -> wanted.add(itemOf(cost)));
+        }
+        return wanted;
+    }
+
+    private static String itemOf(Object tradeCost) {
+        return String.valueOf(Inside.call(Inside.call(tradeCost, "item"), "getRegisteredName"));
+    }
+
+    /** A window's contents as the game encodes them for a client: the bytes whole, and deflated as they are sent. */
+    static int[] sizeForAClient(List<ItemStack> items) {
+        Class<?> craftItem = Inside.type("org.bukkit.craftbukkit.inventory.CraftItemStack");
+        List<Object> theirs = items.stream().map(item -> Inside.call(craftItem, "asNMSCopy", item)).toList();
+        String name = "net.minecraft.network.protocol.game.ClientboundContainerSetContentPacket";
+        Object packet = Inside.make(name, 1, 1, theirs, theirs.getFirst());
+        Object buffer = Inside.make("net.minecraft.network.RegistryFriendlyByteBuf",
+                Inside.call(Inside.type("io.netty.buffer.Unpooled"), "buffer"), Inside.call(server(), "registryAccess"));
+        Inside.call(Inside.read(Inside.type(name), "STREAM_CODEC"), "encode", buffer, packet);
+        byte[] whole = new byte[(int) Inside.call(buffer, "readableBytes")];
+        Inside.call(buffer, "getBytes", 0, whole);
+        Deflater deflater = new Deflater();
+        deflater.setInput(whole);
+        deflater.finish();
+        byte[] part = new byte[8192];
+        int deflated = 0;
+        while (!deflater.finished()) {
+            deflated += deflater.deflate(part);
+        }
+        deflater.end();
+        return new int[] {whole.length, deflated};
     }
 
     /** A left click on a slot of the screen that is open, from a client's thread; the server handles it later. */

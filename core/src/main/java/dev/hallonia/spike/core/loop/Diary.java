@@ -99,10 +99,20 @@ public record Diary(String name, LocalDate firstDay, boolean placesAndWords) {
     }
 
     private List<String> sentences(List<Map<String, Object>> newestFirst, boolean mayBeOlder) {
+        return told(newestFirst, mayBeOlder || newestFirst.size() >= MOST_READ).stream().limit(NEWEST_TOLD).toList()
+                .reversed();
+    }
+
+    /**
+     * All entries of these lines, the newest first, counted as in {@link #answer}.
+     *
+     * @param mayBeOlder the log may have older ones that were not read: a count they would add to says "at least"
+     */
+    List<String> told(List<Map<String, Object>> newestFirst, boolean mayBeOlder) {
         List<Entry> entries = entries(newestFirst);
-        int cutOff = mayBeOlder || newestFirst.size() >= MOST_READ ? notWholeYet(entries) : 0;
-        return IntStream.range(Math.max(0, entries.size() - NEWEST_TOLD), entries.size())
-                .mapToObj(at -> entries.get(at).told(at < cutOff)).toList();
+        int cutOff = mayBeOlder ? notWholeYet(entries) : 0;
+        return IntStream.range(0, entries.size())
+                .mapToObj(at -> entries.get(at).told(at < cutOff)).toList().reversed();
     }
 
     /**

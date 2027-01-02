@@ -154,7 +154,7 @@ class IdleLookCostTest {
         CompanionRecord record = sameRecord.look(() -> {
             taken[0] = changes.update(pack);
             return new SameRecordAgain.Signs(taken[0].changed(), false, taken[0].failed(), List.of(), 20, 5.0,
-                    OptionalDouble.empty());
+                    OptionalDouble.empty(), OwnerPages.BLANK);
         }, signs -> new CompanionRecord(taken[0].slots(), List.of(), List.of(), signs.food(), signs.saturation(),
                 signs.health()));
         List<Stack> withoutBytes = new ArrayList<>();

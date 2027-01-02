@@ -929,6 +929,7 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
     void isAsItWent(Restored<ItemStack> items, CompanionRecord record, PackHandOver.PackWrite write,
                     PackHandOver.PackLook look) {
         PackHandOver.restore(items.slots(), pack, write, look);
+        pack.ownerPagesAre(record.ownerPages());
         items.beside().forEach(meal::keepUntilThereIsRoom);
         isFedAs(record.food(), record.saturation());
         record.health().ifPresent(presence::firstBodyStartsAt);
@@ -973,6 +974,7 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
                  PackHandOver.PackLook look) {
         CompanionPack staged = new CompanionPack(name);
         PackHandOver.restore(items.slots(), staged, write, look);
+        staged.ownerPagesAre(record.ownerPages());
         hasOnly(staged, items.beside(), write, look);
         isFedAs(record.food(), record.saturation());
     }
@@ -1049,7 +1051,8 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
      * Killed since its last tick, or while it waited for a second login: its death is told now.
      *
      * @platform.paper death-before-the-end: LivingEntity#isDead of the body it still has, asked as the session ends it.
-     *     Not run yet (decision_log_death_just_before_a_quit, decision_log_death_during_a_second_logins_wait).
+     *     Tested on Paper in server run 199 at a0906d39 (decision_log_death_just_before_a_quit,
+     *     decision_log_death_during_a_second_logins_wait).
      * @platform.neoforge death-before-the-end: Not built: the mod keeps no decision log, so no death is told.
      */
     @Override

@@ -15,6 +15,7 @@ import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.Server;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryView;
 import org.bukkit.inventory.ItemStack;
@@ -101,8 +102,13 @@ final class StandInPlayer implements InvocationHandler {
                     case "getItemInMainHand" -> inMainHand;
                     case "getItemInOffHand" -> inOffHand;
                     case "getItem" -> args[0] instanceof Integer slot ? carried[slot]
+                            : args[0] instanceof EquipmentSlot hand && isHand(hand) ? inHand(hand)
                             : emptyAnswer(proxy, method, args);
                     case "setItem" -> {
+                        if (args[0] instanceof EquipmentSlot hand && isHand(hand)) {
+                            holdsIn(hand, (ItemStack) args[1]);
+                            yield null;
+                        }
                         if (!(args[0] instanceof Integer slot)) {
                             yield emptyAnswer(proxy, method, args);
                         }
@@ -121,6 +127,22 @@ final class StandInPlayer implements InvocationHandler {
     /** What its main hand holds, which is none of what it carries: nothing unless a check says so. */
     void holds(ItemStack item) {
         inMainHand = item;
+    }
+
+    private static boolean isHand(EquipmentSlot slot) {
+        return slot == EquipmentSlot.HAND || slot == EquipmentSlot.OFF_HAND;
+    }
+
+    private ItemStack inHand(EquipmentSlot hand) {
+        return hand == EquipmentSlot.HAND ? inMainHand : inOffHand;
+    }
+
+    private void holdsIn(EquipmentSlot hand, ItemStack item) {
+        if (hand == EquipmentSlot.HAND) {
+            inMainHand = item;
+        } else {
+            inOffHand = item;
+        }
     }
 
     /** The same for its other hand. */

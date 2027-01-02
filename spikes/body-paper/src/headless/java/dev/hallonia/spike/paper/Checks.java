@@ -147,6 +147,8 @@ final class Checks {
         checks.addAll(AiCallLimitChecks.all());
         // The same: what the AI app is told of a companion that does not come.
         checks.addAll(AiKnownErrorChecks.all());
+        // The same: the Book of Life as an item. Eleven of them on floors 176 to 186.
+        checks.addAll(LifeBookChecks.all());
         return checks;
     }
 

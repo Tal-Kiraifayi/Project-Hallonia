@@ -33,6 +33,7 @@ code, not taken from the plugin's name, which is a spike's today.
 | `unread` | Bytes this server could not read as an item, with their slot | Section 5 |
 | `food`, `saturation` | As they are | Exhaustion and the timers are not kept: less than one food point |
 | `health` | The body's; with no body, what `KeptHealth` holds | Absent: full. `KeptHealth` needs a way to be read without being used up |
+| `pages` | What the owner wrote on pages 4 to 9 of the [Book of Life](book-of-life-design.md), section 5: UTF-8 bytes, a form feed between two pages | Absent: blank. At most 6,149 bytes, counted for the bound (section 5). Read with the same limits as a typed page. A version from before the key keeps it unread, so `format` stays 1. Not run yet |
 
 - **The record is the proof that the kit was given.** No flag beside it. The kit goes only to an owner with no record.
 - **What the body wears is not read.** It wears copies; so does an errand's tool in the hand (`ToolHand`).
