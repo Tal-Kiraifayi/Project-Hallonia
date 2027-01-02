@@ -65,6 +65,19 @@ class BacklogTest {
         assertEquals(List.of("far wood", "near charcoal"), backlog.waiting());
     }
 
+    /** After a death the job in hand goes on first, and a death turns no job away (the Book of Life's design, section 4). */
+    @Test
+    void aJobPutFirstIsTakenBeforeTheOlderOnesAlsoWithAFullBacklog() {
+        for (int job = 1; job <= 8; job++) {
+            backlog.add("job " + job);
+        }
+        backlog.putFirst("in hand");
+        assertEquals(9, backlog.size());
+        assertFalse(backlog.hasRoomFor(1));
+        assertEquals(Optional.of("in hand"), backlog.takeOldest(job -> true));
+        assertEquals("job 1", backlog.waiting().getFirst());
+    }
+
     @Test
     void withNoJobReadyNothingIsTaken() {
         backlog.add("far wood");

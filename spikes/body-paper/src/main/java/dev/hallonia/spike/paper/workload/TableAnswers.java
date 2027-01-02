@@ -20,7 +20,8 @@ public interface TableAnswers {
 
     /**
      * A job ended by itself, was stopped for a far owner, or was stopped with no place left on the backlog. Not told
-     * of one dropped with all its companion's work: a death's line names it, and a leave's or a fresh start's says why.
+     * of one that goes on after a death, whose line names it, nor of one dropped with all its companion's work: a
+     * leave's or a fresh start's line says why.
      */
     void jobEnded(EventDetail.GoalFinished how);
 }

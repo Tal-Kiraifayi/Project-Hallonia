@@ -59,8 +59,9 @@ import java.util.function.Supplier;
  * <p>A follow or hold that comes after a crop is harvested and before its seed is planted back waits for that step
  * ({@link #afterThePlot}, heuristic F2), and so does all that is asked after it. When the step is over they are carried
  * out in the order they were given, each as if nothing had waited; earlier if the errand ends or is set aside, a fight
- * starts or the companion goes to bed ({@link #carryOutWhatWaits}). {@link #forgetAll} drops them, so a companion who
- * dies in the wait comes back to the order they had before it.
+ * starts, the companion goes to bed or they die ({@link #carryOutWhatWaits}). {@link #forgetAll} drops them.
+ *
+ * <p>A death ends no work ({@link #died}): what they were at goes on by itself once they are back with their owner.
  *
  * <p>Every errand that ends by its own tick ends through {@link #work}: a full pack's ending is followed there by the
  * owner's full-pack line ({@link FullPackNotice}; the loop contract, W4), for the gathering, crafting and smelting
@@ -97,6 +98,8 @@ public final class Workload implements WorkView {
     private final Deque<Runnable> afterThePlot = new ArrayDeque<>();
     /** True after an errand ends, until a follow or hold order: waiting jobs are taken up as they come in range. */
     private boolean workingOffBacklog;
+    /** From a death until they are near their owner again; see {@link #isOnTheWayBack}. */
+    private boolean onTheWayBack;
 
     /**
      * {@code table}: the core's own, {@link CompanionEvents#TABLE}, in play; another only in a check.
@@ -475,11 +478,52 @@ public final class Workload implements WorkView {
     }
 
     /**
-     * The companion is made fresh, its owner leaves, or it dies: the errand in hand ends early and nothing waits, a
+     * They died (the Book of Life's design, section 4; the owner, 2027-01-01: "it will keep going"). What they were at
+     * goes on by itself after every death, by rows 5 and 5a: it is put first on the backlog, as it is, and the backlog is
+     * worked off. An errand that waited for the unit in hand goes before that unit's job, as it does when the unit is
+     * done. A follow or hold that waited for a seed is obeyed now, so its job waits until the owner says so, as it would
+     * have. With nothing in hand nothing changes: what was set aside for an order stays aside. A job that throws as it is
+     * put down is kept all the same; what was thrown goes on to the caller.
+     */
+    public void died() {
+        onTheWayBack = true;
+        TickParts steps = new TickParts();
+        steps.run(this::carryOutWhatWaits);
+        Worker worker = currentWorker.get();
+        current.takeOut().ifPresent(job -> {
+            keepOverTheDeath(job, worker);
+            steps.run(() -> job.pause(worker));
+        });
+        if (next != null) {
+            keepOverTheDeath(next, worker);
+            next = null;
+        }
+        steps.finish();
+    }
+
+    private void keepOverTheDeath(Errand job, Worker worker) {
+        backlog.putFirst(new WaitingJob(job, worker.body().getLocation()));
+        workingOffBacklog = true;
+        say.accept("errand kept over the death: " + job.name());
+    }
+
+    /**
+     * After a death, until they are near their owner for the first time: they come back at home, which may be far off, and
+     * a job begun or taken up there would be set aside at once for a far owner (row 2), and not go on by itself. Ask it
+     * before {@link #idle} and {@link #work} on each tick alive; while it is true they only follow or hold.
+     */
+    public boolean isOnTheWayBack() {
+        onTheWayBack = onTheWayBack && WorkArea.ownerIsFar(currentWorker.get());
+        return onTheWayBack;
+    }
+
+    /**
+     * The companion is made fresh, or its owner leaves: the errand in hand ends early and nothing waits, a
      * follow or hold that waited for a seed included. What waits is forgotten first: an errand that throws as it is put
-     * down must not carry an order, or a job, over a death or a putting away. What was thrown goes on to the caller.
+     * down must not carry an order, or a job, over a putting away. What was thrown goes on to the caller.
      */
     public void forgetAll() {
+        onTheWayBack = false;
         next = null;
         afterThePlot.clear();
         workingOffBacklog = false;

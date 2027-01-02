@@ -1305,6 +1305,9 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         }
         parts.run(() -> sleep.leave(body, steering));
         boolean follows = parts.ask(() -> {
+            if (work.isOnTheWayBack()) {
+                return true;
+            }
             if (!work.hasErrand()) {
                 work.idle();
             }
@@ -1435,12 +1438,12 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
             asksToBeReplaced = false;
             Mannequin body = gone.mannequin();
             TickParts parts = new TickParts();
-            // Before the work is forgotten: the line names the job in hand.
+            // Before the work is put by: the line names the job in hand.
             parts.run(() -> loop.happened(DemoCompanion.this, DeathNote.of(body, DemoCompanion.this)));
             parts.run(() -> sleep.ownerInBed(false));
             parts.run(() -> sleep.wake(body));
             parts.run(() -> meal.interrupt(body));
-            parts.run(work::forgetAll);
+            parts.run(work::died);
             parts.finish();
         }
     }
