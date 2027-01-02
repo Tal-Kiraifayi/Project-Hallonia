@@ -9,6 +9,7 @@ import dev.hallonia.spike.core.MonsterClearance;
 import dev.hallonia.spike.core.Position;
 import dev.hallonia.spike.core.Respawn;
 import dev.hallonia.spike.core.ReturnWorld;
+import dev.hallonia.spike.core.SessionLog;
 import dev.hallonia.spike.core.Standing;
 import dev.hallonia.spike.paper.owner.Locations;
 import dev.hallonia.spike.paper.owner.Owner;
@@ -44,7 +45,7 @@ public final class WorldReturn implements ReturnWorld {
      * @param letGo as the core's return takes it: run on the first tick dead, with where the next body goes
      * @param newBody as the core's return takes it: spawns the new body, false if there is none yet
      */
-    public static Respawn fedReturn(String name, Owner owner, Ground ground, Hunger hunger, Consumer<String> say,
+    public static Respawn fedReturn(String name, Owner owner, Ground ground, Hunger hunger, SessionLog say,
             Consumer<Supplier<Arrival.Attempt>> letGo, BooleanSupplier newBody) {
         return new Respawn(name, owner, new WorldReturn(owner), ground, say, letGo, newBody,
                 () -> HungerUpkeep.cameBack(hunger, say));

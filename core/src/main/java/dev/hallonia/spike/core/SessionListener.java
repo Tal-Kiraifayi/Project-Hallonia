@@ -51,6 +51,17 @@ public interface SessionListener<O extends Owner, M extends SessionMember> {
     default void cameBack(UUID id) {
     }
 
+    /**
+     * An owner has joined and has no companion, for this reason: its join threw, or waits for the body of an earlier one
+     * to be out of the world. It may come after all ({@link #made}). Default: nothing.
+     */
+    default void didNotCome(UUID id, O owner, KnownError why) {
+    }
+
+    /** An owner of whom {@link #didNotCome} was told left, and no companion had come. Default: nothing. */
+    default void leftWithNobody(UUID id) {
+    }
+
     /** For a platform with nobody to tell. */
     static <O extends Owner, M extends SessionMember> SessionListener<O, M> none() {
         return new SessionListener<>() {

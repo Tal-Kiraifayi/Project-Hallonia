@@ -229,8 +229,9 @@ final class AiCallLimitChecks {
         @Override
         public String claim() {
             return "One call short of the limit a stop, and the next attach has all " + LIMIT + " calls again and ends at"
-                    + " the one after; then 120 seconds with no call, on a clock the check moves, and the next wait call"
-                    + " attaches the AI and has all " + LIMIT + " again";
+                    + " the one after; a call 119 seconds after that held one was answered is ended too, on a clock the"
+                    + " check moves; then 120 seconds with no call, and the next wait call attaches the AI and has all "
+                    + LIMIT + " again";
         }
 
         @Override
@@ -241,6 +242,8 @@ final class AiCallLimitChecks {
             served(LIMIT, "after the stop");
             expectEqual(ENDED, one("wait_for_event", Map.of()), "the call past the second count");
             expect(!attached(), "still attached past the second count");
+            clock.reach(clock.nanos() + Duration.ofSeconds(119).toNanos());
+            expectEqual(ENDED, one("wait_for_event", Map.of()), "a call 119 seconds after a held one was answered");
             clock.reach(clock.nanos() + Duration.ofSeconds(120).toNanos());
             served(LIMIT, "after two minutes with no call");
             expectEqual(ENDED, one("wait_for_event", Map.of()), "the call past the third count");

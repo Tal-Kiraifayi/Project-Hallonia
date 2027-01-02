@@ -54,7 +54,7 @@ public final class SessionCompanion<B extends BodyLife & BodyPose & SteeredBody>
     private Supplier<Optional<Foe>> looksRound = Optional::empty;
 
     private SessionCompanion(String name, Owner owner, Ground ground, WayTurns turns, BodyMaker<B> maker,
-            Consumer<B> onBodyMade, ReturnWorld returnWorld, Consumer<String> say, BodyTrouble trouble) {
+            Consumer<B> onBodyMade, ReturnWorld returnWorld, SessionLog say, BodyTrouble trouble) {
         this.name = name;
         this.say = say;
         this.owner = owner;
@@ -88,8 +88,8 @@ public final class SessionCompanion<B extends BodyLife & BodyPose & SteeredBody>
     public static <O extends Owner, B extends BodyLife & BodyPose & SteeredBody>
             MemberMaker<O, SessionCompanion<B>> maker(SessionWords words,
             Function<String, ? extends BodyMaker<B>> bodies, Ground ground, WayTurns turns, Consumer<B> onBodyMade,
-            Function<OwnerSeat<O>, ReturnWorld> returnWorld, Consumer<String> log) {
-        Consumer<String> say = event -> log.accept(words.line(event));
+            Function<OwnerSeat<O>, ReturnWorld> returnWorld, SessionLog log) {
+        SessionLog say = words.linesTo(log);
         return new MemberMaker<>() {
             @Override
             public SessionCompanion<B> make(OwnerSeat<O> owner) {

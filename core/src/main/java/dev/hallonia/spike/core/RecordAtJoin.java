@@ -106,8 +106,10 @@ public final class RecordAtJoin<I, M> {
     }
 
     private void sayWhy(String name, Reading reading, String oldBytes) {
-        ownerLine = Optional.of(JoinLines.cannotReadWhatTheyCarry(name, reading.cause()));
-        log.once(reading.cause().code(), JoinLines.unreadablePackForTheLog(reading, owner, oldBytes));
+        KnownError why = KnownError.of(reading.cause());
+        ownerLine = why.ownerLine(name);
+        log.once(why.code(), JoinLines.unreadablePackForTheLog(reading, owner, oldBytes));
+        log.once(why.line(), why.line());
     }
 
     /**

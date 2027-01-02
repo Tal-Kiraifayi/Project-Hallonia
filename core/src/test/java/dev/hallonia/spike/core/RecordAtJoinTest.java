@@ -205,7 +205,7 @@ class RecordAtJoinTest {
                 () -> assertEquals(Optional.empty(), join.takeTheOwnerLine(), "once"),
                 () -> assertEquals(List.of("the saved pack of owner 42 cannot be read, and the companion came with an"
                         + " empty pack and no kit: reason newer-format, format found 99, format known 1; the old bytes"
-                        + " are set aside under a key of its own"), said));
+                        + " are set aside under a key of its own", KnownError.NEWER_FORMAT.line()), said));
     }
 
     @Test
@@ -217,7 +217,8 @@ class RecordAtJoinTest {
                 () -> assertEquals(Optional.of("Wren's saved pack can't be read: it is not in a form this version of"
                         + " the server knows. That isn't supported, so they came with an empty pack."),
                         join.takeTheOwnerLine()),
-                () -> assertEquals(1, said.size()),
+                () -> assertEquals(2, said.size()),
+                () -> assertEquals(KnownError.NOT_OUR_SHAPE.line(), said.getLast()),
                 () -> assertTrue(said.getFirst().contains("reason not-our-shape, format found none, format known 1;"),
                         said.getFirst()));
     }
@@ -237,7 +238,8 @@ class RecordAtJoinTest {
         keeper.quit(pack(STAGED));
         RecordAtJoin<String, String> next = login();
         assertEquals("as it went {3=ruby, 7=bread} food 7", next.make("Wren", maker));
-        assertAll(() -> assertEquals(Optional.empty(), next.takeTheOwnerLine()), () -> assertEquals(1, said.size()));
+        assertAll(() -> assertEquals(Optional.empty(), next.takeTheOwnerLine()),
+                () -> assertEquals(2, said.size(), "the first login's two lines: " + said));
     }
 
     /** All or nothing: nothing is set over it before the maker has made the companion, and a throw leaves it so. */
@@ -428,7 +430,8 @@ class RecordAtJoinTest {
                 () -> assertEquals(Optional.of("Wren's saved pack can't be read: it was saved by a newer version of"
                         + " the server. That isn't supported, so they came with an empty pack."),
                         join.takeTheOwnerLine()),
-                () -> assertEquals(1, said.size()));
+                () -> assertEquals(2, said.size()),
+                () -> assertEquals(KnownError.NEWER_FORMAT.line(), said.getLast()));
     }
 
     @Test

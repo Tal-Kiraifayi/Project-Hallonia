@@ -1,7 +1,7 @@
 # The Book of Life: design
 
 Status: the layout, the free copies, the kept log and the job after a death are **Confirmed** (the owner, 2027-01-01,
-section 1). How they are built, sections 3 to 7, and what section 2 marks so are **Proposed**. Nothing on this page is Tested: statements about the game's
+section 1). How they are built, sections 3 to 7, and what section 2 marks so are **Proposed**. Nothing on this page is Tested but delivery 1 (section 7): statements about the game's
 or our own code were read by a design spike on 2027-01-01 and not run, sizes were computed by its script.
 
 Every companion gets a book: name and first day, every visit, facts about them, six pages for its owner to write on,
@@ -111,7 +111,7 @@ an unknown error also logs its stack trace. Counting a code over all books shows
 
 | # | Delivery | Size (estimate) |
 |---|---|---|
-| 1 | The error table; codes to the log and the AI | 200 to 300 lines |
+| 1 | The error table; codes to the log and the AI. Built; Tested on Paper in server run 193 at 2f4ab26c (GitHub run 53217059412), 2027-01-01, and its lines on the mod | 200 to 300 lines |
 | 2 | The log: always on, the four kinds, the backward read, `/companion book`; the job after a death (put here by this page, Proposed) | 250 to 400 lines, without the job |
 | 3 | The book, its guards, one played case | 400 to 600 lines |
 

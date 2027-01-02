@@ -177,15 +177,26 @@ At this commit:
 - An hour of an AI playing: [0 of 4](manualTest_theHour.md).
 - Earlier builds, started as the project's demo and not as a normal start, were played in a client: the
   [body](manualTest_companionBody.md) plan has 33 cases passed of 138, [crafting](manualTest_companionCrafting.md) 23 of 50,
-  [gathering](manualTest_companionGathering.md) 35 of 58 and [the AI's orders](manualTest_aiLoopOrders.md) 14 of 14.
+  [gathering](manualTest_companionGathering.md) 35 of 58 and [the AI's orders](manualTest_aiLoopOrders.md) 14 of 15.
 - The saving of packs was not seen by a person ([HAL-DEF-21](known-issues.md)).
 - What a machine has run: the project's headless checks on a test server, 794 of 798 passing in five of five runs, with
   4 known gaps listed ([HAL-DEF-32](known-issues.md), server run 155). The same run started the server
   the way you do and found no difficulty changed, nobody made an operator and the AI port closed.
 
+## When a companion does not come
+
+The server's log has one line for it: `HALLONIA|error|<code>|<where>|<cause>|do: <what to do>`. Do what it says after
+`do:`. With a code other than `unknown` the cause is known, and no stack trace is needed. `unknown` is anything else:
+its stack trace is in the log once, near the line. The line is a warning or an error of the log, never information.
+Every code is in one table in the code,
+[KnownError](../core/src/main/java/dev/hallonia/spike/core/KnownError.java). (Tested on Paper in server run 193,
+2027-01-01: the lines `unknown`, of a join, `body-refused` and `earlier-body`, each as a warning. Tested by unit tests
+only: the line of a server of another version, where a method is missing.)
+
 ## Report a fault
 
 Open an issue on [the project's issues page](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues). Say the
 version line from your log (`HALLONIA|build|...`), what you did and what you saw. Post only the log lines that start
-with `HALLONIA|`, and take out player names and addresses first. Do not post `server.properties`, the decision log, or
-a whole server log. Do not post a password, token or key; if one leaks, see [SECURITY.md](../SECURITY.md).
+with `HALLONIA|`. For an error with the code `unknown`, post its stack trace too: the lines near it that name what was
+thrown, and the lines below that start with `at` or `Caused by`. First take out player names, addresses and folder
+paths, in the stack trace as well. Do not post `server.properties`, the decision log, or a whole server log. Do not post a password, token or key; if one leaks, see [SECURITY.md](../SECURITY.md).

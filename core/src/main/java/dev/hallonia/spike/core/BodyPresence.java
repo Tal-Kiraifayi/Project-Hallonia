@@ -105,7 +105,7 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
     /** The name of the companion whose body it is, which every body and every line it tells carries. */
     private final String name;
     private final Owner owner;
-    private final Consumer<String> say;
+    private final SessionLog say;
     /** Asked whether the chunk where a body stood is loaded, on the tick it is found gone and at a try in a run. */
     private final Ground ground;
     private final BodyMaker<B> maker;
@@ -149,7 +149,7 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
      * @param deathReturn makes what happens while they are dead, given this presence: asked last, once the rest is
      *     made
      */
-    public BodyPresence(String name, Owner owner, Ground ground, BodyMaker<B> maker, Consumer<String> say,
+    public BodyPresence(String name, Owner owner, Ground ground, BodyMaker<B> maker, SessionLog say,
                         BodyChanges<B> changes, Function<BodyPresence<B>, DeathReturn> deathReturn) {
         this.name = name;
         this.owner = owner;
@@ -177,7 +177,7 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
 
     private void requireEarlierBodiesOut() {
         if (!earlierBodiesOut.getAsBoolean()) {
-            throw new IllegalStateException("a body of this owner's earlier companion is not out of the world yet");
+            throw new EarlierBodyStands();
         }
     }
 
@@ -221,6 +221,11 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
      */
     public boolean waitsUnloaded() {
         return presence() == Presence.AWAY;
+    }
+
+    /** The error while the world refusing the body is why there is none: what the AI app is told. */
+    public Optional<KnownError> error() {
+        return refusal.error();
     }
 
     /**
@@ -308,7 +313,7 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
             spawnBody();
         } catch (RuntimeException threw) {
             ticksToTryAgain = Resurrection.TRY_EVERY_TICKS - 1;
-            makingsThatThrew.tell(threw, "a new body threw again, for another cause: ", say);
+            makingsThatThrew.tell(threw, "making the body", "a new body threw again, for another cause", say);
         }
     }
 

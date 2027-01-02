@@ -60,6 +60,16 @@ class SessionListenersTest {
         public void cameBack(UUID id) {
             write("came back");
         }
+
+        @Override
+        public void didNotCome(UUID id, Owner owner, KnownError why) {
+            write("did not come " + why.code());
+        }
+
+        @Override
+        public void leftWithNobody(UUID id) {
+            write("left with nobody");
+        }
     }
 
     @Test
@@ -70,9 +80,12 @@ class SessionListenersTest {
         both.isPutAway(ID, 3);
         both.cameBack(ID);
         both.ended(ID, SessionListener.Ended.LEFT);
+        both.didNotCome(ID, null, KnownError.UNKNOWN);
+        both.leftWithNobody(ID);
         assertEquals(List.of("first made JOINED", "second made JOINED", "first waits", "second waits", "first is back",
                 "second is back", "first is put away 3", "second is put away 3", "first came back",
-                "second came back", "first ended LEFT", "second ended LEFT"), told);
+                "second came back", "first ended LEFT", "second ended LEFT", "first did not come unknown",
+                "second did not come unknown", "first left with nobody", "second left with nobody"), told);
     }
 
     @Test

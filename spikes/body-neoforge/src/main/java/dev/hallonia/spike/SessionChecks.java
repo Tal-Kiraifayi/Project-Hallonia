@@ -11,6 +11,7 @@ import dev.hallonia.spike.core.Facing;
 import dev.hallonia.spike.core.Gait;
 import dev.hallonia.spike.core.Ground;
 import dev.hallonia.spike.core.HeldBodies;
+import dev.hallonia.spike.core.KnownError;
 import dev.hallonia.spike.core.Pose;
 import dev.hallonia.spike.core.Position;
 import dev.hallonia.spike.core.SessionCompanion;
@@ -51,6 +52,7 @@ final class SessionChecks {
     private static final String WAIT_LOGGED = SessionCheck.LINE
             + "waiting: no ground beside their owner or within 16 blocks of them";
     private static final String WAIT_TOLD = "Ranger is waiting: there is no ground under you they can stand on.";
+    private static final String UNKNOWN_ERROR = "HALLONIA|error|unknown|joining|";
     private static final String JOIN_THREW = SessionCheck.LINE + "joining threw; the companion is taken out: ";
     private static final String TICK_THREW = SessionCheck.LINE
             + "its tick threw; the other companions carry on, and this is not logged again while it lasts: ";
@@ -867,9 +869,10 @@ final class SessionChecks {
                         !session.hasCompanion(thrower) && made.size() == madeBefore);
                 List<String> logged = List.copyOf(lines.subList(linesBefore, lines.size()));
                 answers.record(fmt("lines of that join: %s (the joining line, then \"%s\" and the trouble, then"
-                        + " \"%s\")", logged, JOIN_THREW, COULD_NOT_JOIN), logged.size() == 3
+                        + " \"%s\" and its cause, then \"%s\")", logged, JOIN_THREW, UNKNOWN_ERROR, COULD_NOT_JOIN),
+                        logged.size() == 4
                         && logged.get(0).equals(JOINING) && logged.get(1).startsWith(JOIN_THREW)
-                        && logged.get(2).equals(COULD_NOT_JOIN));
+                        && logged.get(2).startsWith(UNKNOWN_ERROR) && logged.get(3).equals(COULD_NOT_JOIN));
                 answers.record(fmt("told: the thrower %s, the other owner %s ([%s], [%s])", throwing.told(),
                         sound.told(), COULD_NOT_JOIN, WELCOME), throwing.told().equals(List.of(COULD_NOT_JOIN))
                         && sound.told().equals(List.of(WELCOME)));
@@ -1073,6 +1076,9 @@ final class SessionChecks {
             session.joined(thrower, ownerAt(arena, -6, 0));
             answers.record(fmt("bodies made by a later join for the thrower's id while its first body cannot be taken"
                     + " out (issue 447): %d (0)", made.size() - madeBefore), made.size() - madeBefore == 0);
+            long earlierBodyLines = count(lines, KnownError.EARLIER_BODY.line());
+            answers.record(fmt("the log's lines of that join with the code earlier-body: %d (1)", earlierBodyLines),
+                    earlierBodyLines == 1);
             int linesBefore = lines.size();
             session.left(thrower);
             List<String> logged = List.copyOf(lines.subList(linesBefore, lines.size()));

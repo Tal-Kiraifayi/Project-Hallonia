@@ -139,6 +139,7 @@ final class CompanionPacks implements SessionListener<ModOwner, SessionCompanion
             if (pack.inTheLog != unread) {
                 pack.inTheLog = unread;
                 log.line(unread.forTheLog(ownerInTheLog));
+                unread.error().ifPresent(why -> log.line(why.line()));
             }
             pack.owner.tell(unread.forItsOwner(companionName));
             items.isToldOf();

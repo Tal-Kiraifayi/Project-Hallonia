@@ -1,6 +1,7 @@
 package dev.hallonia.spike;
 
 import dev.hallonia.spike.core.JoinLines;
+import dev.hallonia.spike.core.KnownError;
 import dev.hallonia.spike.core.Reading;
 import java.util.Optional;
 
@@ -23,6 +24,11 @@ record UnreadPack(int items, String oldRecord) {
     String forItsOwner(String companionName) {
         return items == 0 ? JoinLines.cannotReadWhatTheyCarry(companionName, Reading.Cause.NOT_OUR_SHAPE)
                 : JoinLines.cannotReadSomeOfWhatTheyCarry(items);
+    }
+
+    /** The known error, if it was the whole record: the log has its line after {@link #forTheLog}. */
+    Optional<KnownError> error() {
+        return items == 0 ? Optional.of(KnownError.NOT_OUR_SHAPE) : Optional.empty();
     }
 
     String forTheLog(String owner) {

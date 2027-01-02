@@ -18,7 +18,7 @@ import check_server  # noqa: E402  (the path line above has to come first)
 import demo_start_check as start_check  # noqa: E402
 import normal_start_check as check  # noqa: E402
 
-OFF = check.Shown(up=True, stayed_up=True, ended_by_stop=True, not_started=True, normal_start=False, ready=False,
+OFF = check.Shown(up=True, stayed_up=True, ended_by_stop=True, not_started=True, start_mode_error=True, normal_start=False, ready=False,
                   failed=False, difficulty="Easy", operators=1, operators_changed=False)
 NORMAL = replace(OFF, not_started=False, normal_start=True, ready=True)
 
@@ -36,6 +36,7 @@ port = int(re.search(r"port: (\\d+)", config).group(1))
 held = None
 if off:
     say("[Hallonia] HALLONIA|not started: made up")
+    say("[Hallonia] HALLONIA|error|start-mode|made up")
 else:
     if how == "sets peaceful":
         difficulty = "Peaceful"
@@ -80,6 +81,7 @@ class JudgingTest(unittest.TestCase):
                 (OFF, replace(NORMAL, ready=False), "did not start its normal start"),
                 (OFF, replace(NORMAL, failed=True), "did not start its normal start"),
                 (replace(OFF, not_started=False), NORMAL, "nothing to compare with"),
+                (replace(OFF, start_mode_error=False), NORMAL, "no line of the known error start-mode"),
                 (replace(OFF, difficulty="Peaceful"), replace(NORMAL, difficulty="Peaceful"), "proves nothing")):
             with self.subTest(said=said):
                 [problem] = check.problems(off, normal)
@@ -137,6 +139,7 @@ class SharedWithThePluginTest(unittest.TestCase):
                   / "CompanionPlugin.java").read_text(encoding="utf-8")
         self.assertIn(f'"{check.NORMAL_START}', plugin)
         self.assertIn(f'"{check.NOT_STARTED}', plugin)
+        self.assertIn("KnownError.START_MODE.line()", plugin)
         self.assertFalse([part for part in check.command("java", Path("paper-1.jar")) if "hallonia" in part])
 
 

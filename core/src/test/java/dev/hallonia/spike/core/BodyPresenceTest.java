@@ -711,9 +711,23 @@ class BodyPresenceTest {
         assertThrows(IllegalStateException.class, presence::tick);
         List<List<String>> each = run(presence, 5 * Resurrection.TRY_EVERY_TICKS);
         assertEquals(7, made.size(), "the first try, then a try each second: " + each.size());
-        assertTrue(done.stream().noneMatch(line -> line.startsWith("log: ")), "the same cause is not logged: " + done);
+        assertEquals(1, done.stream().filter(line -> line.startsWith("log: HALLONIA|error|unknown|")).count(),
+                "the cause has its error's line once: " + done);
+        assertEquals(1, done.stream().filter(line -> line.startsWith("log: ")).count(), "and no other: " + done);
         assertEquals(Optional.empty(), presence.body());
         assertEquals(0, made.stream().filter(FakeBody::isInTheWorld).count(), "every try was rolled back: " + made);
+    }
+
+    /** The return by the contact while the owner's earlier body stands: a known error, not an unknown one. */
+    @Test
+    void aContactReturnHeldByTheGateForEarlierBodiesIsLoggedAsThatKnownError() {
+        BodyPresence<FakeBody> presence = putAwayAndHurt();
+        presence.gateBodiesOn(() -> false);
+        assertThrows(IllegalStateException.class, presence::tick);
+        run(presence, 2 * Resurrection.TRY_EVERY_TICKS);
+        List<String> errors = done.stream().filter(line -> line.startsWith("log: HALLONIA|error|")).toList();
+        assertEquals(List.of("log: " + KnownError.lineOf("making the body", new EarlierBodyStands())), errors);
+        assertTrue(errors.getFirst().startsWith("log: HALLONIA|error|earlier-body|making the body|"), "" + errors);
     }
 
     /** The return by the contact, the health refused once: the body is bound and dressed, the cause logged once. */

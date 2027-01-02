@@ -5,6 +5,7 @@ import dev.hallonia.spike.core.CompanionSettings;
 import dev.hallonia.spike.core.JoinLines;
 import dev.hallonia.spike.core.OwnerSeat;
 import dev.hallonia.spike.core.Restored;
+import dev.hallonia.spike.core.SessionLog;
 import dev.hallonia.spike.paper.companion.StartingItems;
 import dev.hallonia.spike.paper.owner.Owner;
 import dev.hallonia.spike.paper.owner.PassingOwner;
@@ -22,7 +23,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.function.Consumer;
 import java.util.function.UnaryOperator;
 import java.util.logging.Handler;
 import java.util.logging.Level;
@@ -186,7 +186,7 @@ final class SessionTroubleChecks {
         }
 
         /** Where the companion's event lines go: each is noted, and throws if the fault says so. */
-        private Consumer<String> eventsOf(OwnerSeat<PlayerOwner> seat) {
+        private SessionLog eventsOf(OwnerSeat<PlayerOwner> seat) {
             Fault fault = faultOf(seat);
             return event -> {
                 fault.seen.add(event);

@@ -49,7 +49,7 @@ import org.bukkit.plugin.java.JavaPlugin;
  */
 final class PresenceWaitsWhileRefusedCheck implements Check, Listener {
     private static final String NAME = "Ranger";
-    private static final String REFUSED = "body refused: ";
+    private static final String REFUSED = "HALLONIA|error|body-refused|";
     private static final String SPAWNED = "body spawned";
     /** The listener cancels on scene ticks 0 to 199. */
     private static final int REFUSING_TICKS = 200;

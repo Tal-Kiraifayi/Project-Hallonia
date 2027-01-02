@@ -1,6 +1,7 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.CompanionEvents;
+import dev.hallonia.spike.core.KnownError;
 import dev.hallonia.spike.core.Presence;
 import dev.hallonia.spike.core.Triage;
 import dev.hallonia.spike.core.loop.AskRule;
@@ -124,6 +125,14 @@ interface LoopCompanions {
 
     /** Their owner brought them back after {@link #isPutAway}: a companion a call may act on again. */
     default void cameBack(UUID ownerId) {
+    }
+
+    /** This owner joined and no companion came, for this reason; the AI app is told it. By default nothing is done. */
+    default void didNotCome(UUID ownerId, String ownerName, KnownError why) {
+    }
+
+    /** That owner left, and no companion had come. */
+    default void leftWithNobody(UUID ownerId) {
     }
 
     /** What the triage table answered for a new order to the companion (E-06 row 1). */
